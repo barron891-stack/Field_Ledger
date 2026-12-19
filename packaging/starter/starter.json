@@ -1118,6 +1118,7 @@
       "shops": [],
       "locations": [
         "Route 29",
+        "Route 30",
         "Route 37",
         "Route 38",
         "Ruins of Alph"
@@ -2500,6 +2501,7 @@
       "sell_value": 48,
       "shops": [],
       "locations": [
+        "Route 30",
         "Ruins of Alph"
       ]
     },

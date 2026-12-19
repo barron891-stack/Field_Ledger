@@ -6,7 +6,14 @@
 AppId={{8F3C2A71-6B14-4E9A-9C2D-71A4B8E0F215}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=PokeForce Wiki
+AppPublisher=BarronDevWorks
+AppPublisherURL=https://github.com/barron891-stack/PokeForce_Grabber
+VersionInfoCompany=BarronDevWorks
+VersionInfoCopyright=Copyright (c) 2026 BarronDevWorks
+VersionInfoDescription=PokeForce Wiki Grabber Setup
+VersionInfoProductName=PokeForce Wiki Grabber
+VersionInfoVersion=1.0.0
+VersionInfoProductVersion=1.0.0
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

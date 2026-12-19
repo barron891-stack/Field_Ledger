@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / "packaging" / "grabber.ico"
 STARTER = ROOT / "packaging" / "starter"
+VERSION = ROOT / "packaging" / "file_version_info.txt"
 
 a = Analysis(
     [str(ROOT / "grabber.py")],
@@ -31,6 +32,7 @@ exe = EXE(
     upx=False,
     console=False,
     icon=str(ICON) if ICON.is_file() else None,
+    version=str(VERSION) if VERSION.is_file() else None,
 )
 coll = COLLECT(
     exe,
