@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from grabber.export import _harvest_rows
+from grabber.store import delete_events, update_event
 from grabber.wiki_index import canonical_title
 
 _SAFE_NAME = re.compile(r"[^\w .()-]+", re.UNICODE)
@@ -18,6 +19,7 @@ _STORE_ALIASES = {
     "silph department store": "Silph Co Department Store",
     "silph co department store": "Silph Co Department Store",
     "silph co. department store": "Silph Co Department Store",
+    "azalea market": "Azalea Farmers Market",
 }
 
 
@@ -517,13 +519,61 @@ def resolve_store_name(conn, title: str) -> str:
             return store
     for store in stores:
         folded = store.casefold()
-        if key in folded or folded in key:
+        if len(key) >= 8 and (key in folded or folded in key):
             return store
     if "silph" in key:
         return "Silph Co Department Store"
-    if "iolet silph" in key:
-        return "Silph Co Department Store"
-    return cleaned
+    if "violet market" in key:
+        return "Violet Market"
+    if "azalea" in key and "market" in key:
+        return "Azalea Farmers Market"
+    if "cherrygrove" in key:
+        return "Cherrygrove Mart"
+    return ""
+
+
+def clean_shop_stores(conn) -> int:
+    """Drop shop titles that are not a known store, and keep the wiki store name."""
+    changed = 0
+    rows = conn.execute("SELECT item, shops FROM item_info").fetchall()
+    for row in rows:
+        item = row["item"]
+        raw = row["shops"]
+        shops = parse_shops(raw)
+        cleaned: list[dict] = []
+        dropped_cost = None
+        for entry in shops:
+            store = resolve_store_name(conn, entry.get("store") or "")
+            cost = entry.get("cost") if isinstance(entry.get("cost"), int) else None
+            if not store:
+                if dropped_cost is None:
+                    dropped_cost = cost
+                continue
+            cleaned = merge_shop(cleaned, store, cost)
+        if not cleaned and dropped_cost is not None and _market_item(item):
+            cleaned = [{"store": "Azalea Farmers Market", "cost": dropped_cost}]
+        if cleaned != shops:
+            record = item_record(conn, item)
+            save_item_record(
+                conn,
+                item,
+                description=record["description"],
+                thumbnail=record["thumbnail"],
+                wiki_page=record["wiki_page"],
+                thumbnail_source=record["thumbnail_source"],
+                thumbnail_rank=record["thumbnail_rank"],
+                category=record["category"],
+                sell_value=record["sell_value"],
+                clear_value=record["sell_value"] is None,
+                shops=cleaned,
+            )
+            changed += 1
+    return changed
+
+
+def _market_item(item: str) -> bool:
+    folded = (item or "").casefold()
+    return folded.endswith(" seed") or folded.endswith(" apricorn")
 
 
 def _wiki_store_names(conn) -> list[str]:
@@ -759,3 +809,217 @@ def _harvest_location(conn, event_id: int) -> str:
         if isinstance(fields, dict) and fields.get("location"):
             return str(fields["location"])
     return location_before(conn, event_id)
+
+
+def _event_fields(row) -> dict:
+    try:
+        fields = json.loads(row["fields_json"] or "{}")
+    except json.JSONDecodeError:
+        fields = {}
+    return fields if isinstance(fields, dict) else {}
+
+
+def _item_name_matches(value, item: str) -> bool:
+    return str(value or "").strip().casefold() == item.strip().casefold()
+
+
+def _row_has_item(row, item: str) -> bool:
+    fields = _event_fields(row)
+    if _item_name_matches(fields.get("item"), item):
+        return True
+    for drop in fields.get("drops") or []:
+        if isinstance(drop, dict) and _item_name_matches(drop.get("item"), item):
+            return True
+    return False
+
+
+def item_log_entries(conn, item: str) -> list[dict]:
+    """Harvest and battle rows that recorded this item."""
+    name = item.strip()
+    if not name:
+        return []
+    entries = []
+    for row in conn.execute(
+        """
+        SELECT id, status, kind, subject, summary, fields_json, created_at
+        FROM events
+        WHERE kind IN ('xp', 'battle')
+        ORDER BY id
+        """
+    ):
+        if not _row_has_item(row, name):
+            continue
+        entries.append(
+            {
+                "event_id": int(row["id"]),
+                "status": row["status"],
+                "kind": row["kind"],
+                "subject": row["subject"],
+                "summary": row["summary"],
+                "created_at": row["created_at"],
+            }
+        )
+    return entries
+
+
+def _replace_item_name(text: str, old: str, new: str) -> str:
+    if not text or not old:
+        return text
+    return re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", new, text, flags=re.IGNORECASE)
+
+
+def _rename_event_item(conn, row, old: str, new: str) -> None:
+    from grabber.xp_watch import _loot_record
+
+    fields = _event_fields(row)
+    summary = row["summary"] or ""
+    changed = False
+    drops = []
+    for drop in fields.get("drops") or []:
+        if not isinstance(drop, dict):
+            continue
+        updated = dict(drop)
+        if _item_name_matches(updated.get("item"), old):
+            updated["item"] = new
+            changed = True
+        drops.append(updated)
+    if drops:
+        fields["drops"] = drops
+        if changed and all(drop.get("item") and drop.get("verb") and isinstance(drop.get("quantity"), int) for drop in drops):
+            fields.update(_loot_record(drops))
+        elif changed and fields.get("loot"):
+            fields["loot"] = _replace_item_name(str(fields["loot"]), old, new)
+    if _item_name_matches(fields.get("item"), old):
+        fields["item"] = new
+        changed = True
+    elif changed and isinstance(fields.get("item"), str):
+        fields["item"] = _replace_item_name(fields["item"], old, new)
+    rewritten = _replace_item_name(summary, old, new)
+    if rewritten != summary:
+        summary = rewritten
+        changed = True
+    if changed:
+        update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
+
+
+def _saved_item_name(conn, item: str) -> str:
+    row = conn.execute("SELECT item FROM item_info WHERE item = ? COLLATE NOCASE", (item,)).fetchone()
+    return row["item"] if row is not None else ""
+
+
+def _move_item_thumbnail(db_path: Path, old: str, new: str, thumbnail: str) -> str:
+    source = Path(thumbnail) if thumbnail else thumbnail_dest(db_path, old)
+    dest = thumbnail_dest(db_path, new)
+    if source.is_file():
+        if source.resolve() != dest.resolve() and not dest.is_file():
+            dest.write_bytes(source.read_bytes())
+        if is_item_thumbnail(source, db_path) and source.resolve() != dest.resolve():
+            source.unlink(missing_ok=True)
+    if dest.is_file():
+        return str(dest)
+    return thumbnail if thumbnail and Path(thumbnail).is_file() else ""
+
+
+def rename_item(conn, db_path: Path, old: str, new: str) -> str:
+    """Rename an item, and merge it when the new name is already saved."""
+    old_name = old.strip()
+    new_name = " ".join(new.split())
+    if not old_name or not new_name:
+        raise ValueError("Enter the item name.")
+    if old_name == new_name:
+        return old_name
+    for row in conn.execute(
+        "SELECT id, subject, summary, fields_json FROM events WHERE kind IN ('xp', 'battle')"
+    ):
+        if _row_has_item(row, old_name):
+            _rename_event_item(conn, row, old_name, new_name)
+    old_saved = _saved_item_name(conn, old_name)
+    new_saved = _saved_item_name(conn, new_name)
+    old_record = item_record(conn, old_saved or old_name)
+    if new_saved and new_saved.casefold() != old_name.casefold():
+        kept = item_record(conn, new_saved)
+        shops = list(kept["shops"])
+        for shop in old_record["shops"]:
+            shops = merge_shop(shops, shop.get("store") or "", shop.get("cost"))
+        thumbnail = kept["thumbnail"]
+        source = kept["thumbnail_source"]
+        rank = kept["thumbnail_rank"]
+        if not (thumbnail and Path(thumbnail).is_file()) and old_record["thumbnail"]:
+            thumbnail = _move_item_thumbnail(db_path, old_name, new_saved, old_record["thumbnail"])
+            source = old_record["thumbnail_source"]
+            rank = old_record["thumbnail_rank"]
+        elif old_record["thumbnail"]:
+            old_thumb = Path(old_record["thumbnail"])
+            if is_item_thumbnail(old_thumb, db_path) and old_thumb.is_file():
+                kept_thumb = Path(thumbnail) if thumbnail else None
+                if kept_thumb is None or old_thumb.resolve() != kept_thumb.resolve():
+                    old_thumb.unlink(missing_ok=True)
+        save_item_record(
+            conn,
+            new_saved,
+            description=kept["description"] or old_record["description"],
+            thumbnail=thumbnail,
+            wiki_page=kept["wiki_page"] or old_record["wiki_page"],
+            thumbnail_source=source,
+            thumbnail_rank=rank,
+            category=kept["category"] or old_record["category"],
+            sell_value=kept["sell_value"] if kept["sell_value"] is not None else old_record["sell_value"],
+            clear_value=kept["sell_value"] is None and old_record["sell_value"] is None,
+            shops=shops,
+        )
+        if old_saved:
+            conn.execute("DELETE FROM item_info WHERE item = ?", (old_saved,))
+        conn.commit()
+        return new_saved
+    thumbnail = _move_item_thumbnail(db_path, old_name, new_name, old_record["thumbnail"])
+    if old_saved:
+        conn.execute("DELETE FROM item_info WHERE item = ?", (old_saved,))
+    if old_saved or old_record["description"] or thumbnail or old_record["shops"]:
+        save_item_record(
+            conn,
+            new_name,
+            description=old_record["description"],
+            thumbnail=thumbnail,
+            wiki_page=old_record["wiki_page"],
+            thumbnail_source=old_record["thumbnail_source"],
+            thumbnail_rank=old_record["thumbnail_rank"],
+            category=old_record["category"],
+            sell_value=old_record["sell_value"],
+            clear_value=old_record["sell_value"] is None,
+            shops=old_record["shops"],
+        )
+    else:
+        conn.commit()
+    return new_name
+
+
+def delete_item(conn, db_path: Path, item: str) -> int:
+    """Remove an item and the harvest or battle rows that recorded it."""
+    name = item.strip()
+    if not name:
+        raise ValueError("Choose an item to delete.")
+    entries = item_log_entries(conn, name)
+    ids = [entry["event_id"] for entry in entries]
+    if ids:
+        delete_events(conn, ids)
+    record = item_record(conn, name)
+    saved = _saved_item_name(conn, name)
+    if saved:
+        conn.execute("DELETE FROM item_info WHERE item = ?", (saved,))
+    conn.commit()
+    thumbs = []
+    if record["thumbnail"]:
+        thumbs.append(Path(record["thumbnail"]))
+    thumbs.append(thumbnail_dest(db_path, name))
+    seen = set()
+    for thumb in thumbs:
+        try:
+            resolved = thumb.resolve()
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if thumb.is_file() and is_item_thumbnail(thumb, db_path):
+            thumb.unlink(missing_ok=True)
+    return len(ids)

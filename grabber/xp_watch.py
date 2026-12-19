@@ -86,6 +86,18 @@ _BATTLE_WILD = re.compile(
     re.IGNORECASE,
 )
 _GENERIC_CATCH = {"pokemon", "pokémon", "the", "mon", "a"}
+_GRABBER_UI = (
+    "add a note from the game",
+    "save a screenshot",
+    "auto screenshot",
+    "add loot line",
+    "shiny tracker",
+    "mark raw",
+    "mark user",
+    "wiki page",
+    "confirm reject",
+    "summary detail",
+)
 _NOT_SKILL = re.compile(r"\.(?:png|jpe?g)\b|file explorer|clipchamp|visual search", re.IGNORECASE)
 _CLOCK = re.compile(r"\b\d{1,2}:\d{2}\s*[ap]m\b", re.IGNORECASE)
 _WEATHER = re.compile(r"weather\s*:", re.IGNORECASE)
@@ -134,6 +146,7 @@ public class GrabXp {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int processId);
   [StructLayout(LayoutKind.Sequential)]
   public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
   public static IntPtr GameWindow;
@@ -166,6 +179,35 @@ $rect = New-Object GrabXp+RECT
 $winW = $rect.Right - $rect.Left
 $winH = $rect.Bottom - $rect.Top
 if ($winW -lt 50 -or $winH -lt 50) { exit 0 }
+$script:CoverRects = New-Object System.Collections.Generic.List[object]
+$grabPid = 0
+[void][int]::TryParse($env:GRAB_PID, [ref]$grabPid)
+if ($grabPid -gt 0) {
+  $coverCallback = [GrabXp+EnumProc] {
+    param($hwnd, $lparam)
+    if (-not [GrabXp]::IsWindowVisible($hwnd) -or [GrabXp]::IsIconic($hwnd)) { return $true }
+    $windowPid = 0
+    [void][GrabXp]::GetWindowThreadProcessId($hwnd, [ref]$windowPid)
+    if ($windowPid -ne $grabPid) { return $true }
+    $cover = New-Object GrabXp+RECT
+    [void][GrabXp]::GetWindowRect($hwnd, [ref]$cover)
+    if (($cover.Right - $cover.Left) -ge 20 -and ($cover.Bottom - $cover.Top) -ge 20) {
+      $script:CoverRects.Add($cover)
+    }
+    return $true
+  }
+  [void][GrabXp]::EnumWindows($coverCallback, [IntPtr]::Zero)
+}
+function Test-Covered([int]$x, [int]$y, [int]$w, [int]$h) {
+  $right = $x + $w
+  $bottom = $y + $h
+  foreach ($cover in $script:CoverRects) {
+    if ($x -lt $cover.Right -and $right -gt $cover.Left -and $y -lt $cover.Bottom -and $bottom -gt $cover.Top) {
+      return $true
+    }
+  }
+  return $false
+}
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 })[0]
@@ -182,6 +224,7 @@ function Read-Region($fx, $fy, $fw, $fh, $outPath, $prefix, $scale) {
   $y = $rect.Top + [int]($winH * $fy)
   $w = [Math]::Max(20, [int]($winW * $fw))
   $h = [Math]::Max(20, [int]($winH * $fh))
+  if (Test-Covered $x $y $w $h) { return }
   $shot = New-Object System.Drawing.Bitmap $w, $h
   $shotGraphics = [System.Drawing.Graphics]::FromImage($shot)
   $shotGraphics.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size $w, $h))
@@ -551,9 +594,26 @@ def _clean_battle_name(name: str) -> str:
     return cleaned
 
 
+def grabber_ui_text(text: str) -> bool:
+    """True when OCR read the grabber window instead of the game."""
+    lowered = " ".join(text.casefold().split())
+    return any(marker in lowered for marker in _GRABBER_UI)
+
+
+def usable_battle_item(name: str) -> bool:
+    cleaned = " ".join(name.split())
+    if not cleaned or len(cleaned) > 40 or len(cleaned.split()) > 4:
+        return False
+    if cleaned.casefold() in {"", "hp", "the", "a", "an"}:
+        return False
+    if grabber_ui_text(cleaned):
+        return False
+    return bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9'’.\-() ]*", cleaned))
+
+
 def _clean_battle_item(name: str) -> str:
     cleaned = " ".join(name.strip(" .!:-").split())
-    if cleaned.casefold() in {"", "hp", "the", "a", "an"}:
+    if not usable_battle_item(cleaned):
         return ""
     return cleaned
 
@@ -561,6 +621,8 @@ def _clean_battle_item(name: str) -> str:
 def parse_battle(lines: list[str]) -> list[dict]:
     """Read catch, Exp. Points, and item lines from the left combat log."""
     text = " ".join(" ".join(line.split()) for line in lines)
+    if grabber_ui_text(text):
+        return []
     events: list[dict] = []
     seen: set[str] = set()
     wild_seen: list[str] = []
@@ -783,6 +845,7 @@ def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path]
             "GRAB_BATTLE": str(battle),
             "GRAB_HUD": str(hud),
             "GRAB_AREA": str(area),
+            "GRAB_PID": str(os.getpid()),
         },
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=False,

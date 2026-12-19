@@ -10,7 +10,7 @@ from pathlib import Path
 from grabber.items import location_before
 from grabber.pokemon import usable_route
 from grabber.store import delete_events, insert_event, update_event
-from grabber.xp_watch import ocr_saved_image, parse_battle
+from grabber.xp_watch import grabber_ui_text, ocr_saved_image, parse_battle, usable_battle_item
 
 
 def _fields(row) -> dict:
@@ -122,7 +122,7 @@ def _partial_item(lines: list[str]) -> str:
     if not match:
         return ""
     item = " ".join(match.group(1).strip(" .!:-").split())
-    if item.casefold() in _BAD_ITEMS or len(item) < 3:
+    if item.casefold() in _BAD_ITEMS or len(item) < 3 or not usable_battle_item(item):
         return ""
     return item
 
@@ -186,7 +186,7 @@ def recover_battle_items(conn) -> int:
         for event in events:
             item = event.get("item")
             species = event.get("species")
-            if not item or not species or str(item).casefold() in _BAD_ITEMS:
+            if not item or not species or str(item).casefold() in _BAD_ITEMS or not usable_battle_item(str(item)):
                 continue
             key = (str(item).casefold(), str(species).casefold())
             if key in known_items:
@@ -281,7 +281,8 @@ def associate_battles(conn) -> int:
             item_fields = _fields(item_row)
             if not _is_item_battle(item_row, item_fields):
                 continue
-            if str(item_fields.get("screenshot") or "") != shot:
+            item_shot = str(item_fields.get("screenshot") or "")
+            if not shot or item_shot != shot:
                 continue
             species = str(item_fields.get("species") or item_row["subject"])
             if species and species not in named:
@@ -317,10 +318,16 @@ def associate_battles(conn) -> int:
 
 def drop_bad_battle_items(conn) -> int:
     doomed = []
-    for row in conn.execute("SELECT id, kind, fields_json FROM events WHERE kind = 'battle'"):
+    for row in conn.execute("SELECT id, kind, summary, fields_json FROM events WHERE kind = 'battle'"):
         fields = _fields(row)
         item = str(fields.get("item") or "")
-        if item and item.casefold() in _BAD_ITEMS:
+        summary = str(row["summary"] or "")
+        if item and (
+            item.casefold() in _BAD_ITEMS
+            or not usable_battle_item(item)
+            or grabber_ui_text(item)
+            or grabber_ui_text(summary)
+        ):
             doomed.append(int(row["id"]))
     if doomed:
         delete_events(conn, doomed)

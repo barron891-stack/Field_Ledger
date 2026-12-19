@@ -171,6 +171,15 @@ def read_shop_image(image: Image.Image, cursor: tuple[int, int] | None = None) -
         )
         price_lines = _ocr_crop(image.crop(price_box), "grabber-shop-price-") or []
         chosen = parse_shop_selection(list(selected_lines) + price_lines)
+    if chosen is None:
+        name = ""
+        for line in selected_lines:
+            cleaned = _clean_shop_item_name(line)
+            if cleaned and not name:
+                name = cleaned
+        cost = _shop_price_from_glyphs(image, layout["selected"])
+        if name and cost is not None:
+            chosen = {"item": name, "buy_cost": cost}
     store = parse_shop_title(title_lines)
     if chosen is None or not store:
         return None
@@ -196,14 +205,7 @@ def find_shop_layout(image: Image.Image, cursor: tuple[int, int] | None = None) 
     if selected is None:
         return None
     picture = _shop_picture_box(image, selected)
-    title_left = picture[0] - 90 if picture else selected[0] - 520
-    title_bottom = (picture[1] - 8) if picture else selected[1] - 8
-    title = (
-        max(0, title_left),
-        max(0, title_bottom - 150),
-        selected[0] + 40,
-        max(0, title_bottom),
-    )
+    title = _shop_title_box(image, selected, picture)
     description = _shop_description_box(image, selected)
     if title[2] - title[0] < 80 or title[3] - title[1] < 24 or description is None:
         return None
@@ -231,11 +233,11 @@ def parse_shop_selection(lines: list[str]) -> dict | None:
         if price is not None:
             cost = price
             item_name = _clean_shop_item_name(label)
-            if item_name:
+            if item_name and not name:
                 name = item_name
             continue
         item_name = _clean_shop_item_name(line)
-        if item_name:
+        if item_name and not name:
             name = item_name
     if not name or cost is None:
         return None
@@ -276,15 +278,21 @@ def parse_shop_description(lines: list[str]) -> str:
 def crop_shop_icon(image: Image.Image, picture: tuple[int, int, int, int]) -> Image.Image | None:
     """Crop the large shop sprite from the item picture panel."""
     left, top, right, bottom = picture
-    screen_bottom = top + max(40, int((bottom - top) * 0.58))
-    inset = 28
+    crt = _shop_crt_screen(image, picture)
+    if crt is not None:
+        left, top, right, bottom = crt
+        screen_bottom = bottom
+        inset = 4
+    else:
+        screen_bottom = top + max(40, int((bottom - top) * 0.58))
+        inset = 28
     pixels = image.load()
     colored: set[tuple[int, int]] = set()
     bright: set[tuple[int, int]] = set()
     for y in range(top + inset, min(image.size[1], screen_bottom - 8)):
         for x in range(left + inset, min(image.size[0], right - inset)):
             red, green, blue = pixels[x, y]
-            if _shop_frame(red, green, blue):
+            if _shop_frame(red, green, blue) or _shop_crt_bezel(red, green, blue):
                 continue
             chroma = max(red, green, blue) - min(red, green, blue)
             if chroma > 24:
@@ -354,8 +362,13 @@ def _shop_sprite_pixels(colored: set[tuple[int, int]], bright: set[tuple[int, in
     return list(grown or sprite)
 
 
-def _ocr_crop(crop: Image.Image, prefix: str) -> list[str] | None:
-    scaled = crop.resize((max(1, crop.width * 3), max(1, crop.height * 3)), Image.Resampling.NEAREST)
+def _ocr_crop(
+    crop: Image.Image,
+    prefix: str,
+    scale: int = 3,
+    resample: int = Image.Resampling.NEAREST,
+) -> list[str] | None:
+    scaled = crop.resize((max(1, crop.width * scale), max(1, crop.height * scale)), resample)
     handle, name = tempfile.mkstemp(prefix=prefix, suffix=".png")
     path = Path(name)
     try:
@@ -371,6 +384,9 @@ def _ocr_crop(crop: Image.Image, prefix: str) -> list[str] | None:
 
 
 def _selected_shop_row(image: Image.Image, cursor: tuple[int, int] | None = None) -> tuple[int, int, int, int] | None:
+    gold_row = _gold_selected_row(image)
+    if gold_row is not None:
+        return gold_row
     width, height = image.size
     pixels = image.load()
     bands: list[list[int]] = []
@@ -455,7 +471,7 @@ def _shop_picture_box(image: Image.Image, selected: tuple[int, int, int, int]) -
     }
     frame = _largest_orange_frame(found)
     if frame is None:
-        return None
+        return _shop_crt_box(image, selected)
     left, top, right, bottom = frame
     below = [
         point
@@ -504,30 +520,97 @@ def _shop_row_lines(image: Image.Image, selected: tuple[int, int, int, int]) -> 
     """OCR the selected shop row, skipping the item icon that can confuse the name."""
     left, top, right, bottom = selected
     width = right - left
-    name_box = (left + max(72, width // 10), top, left + int(width * 0.62), bottom)
+    name_lines = _shop_name_lines(image, selected)
     price_box = (left + int(width * 0.50), top, right, bottom)
-    name_lines = _ocr_crop(image.crop(name_box), "grabber-shop-name-")
     price_lines = _ocr_crop(image.crop(price_box), "grabber-shop-price-")
     if name_lines is None and price_lines is None:
         return None
     return list(name_lines or []) + list(price_lines or [])
 
 
+def _shop_name_lines(image: Image.Image, selected: tuple[int, int, int, int]) -> list[str] | None:
+    """Read the selected shop item name, retrying when a short name such as HP Up is missed."""
+    left, top, right, bottom = selected
+    width = right - left
+    name_right = left + int(width * 0.62)
+    attempts = (
+        (left + max(72, width // 10), 3, Image.Resampling.NEAREST),
+        (left + 72, 3, Image.Resampling.NEAREST),
+        (left + 64, 3, Image.Resampling.NEAREST),
+        (left + max(72, width // 10), 4, Image.Resampling.LANCZOS),
+        (left + 56, 4, Image.Resampling.LANCZOS),
+        (left + 72, 4, Image.Resampling.LANCZOS),
+    )
+    seen: set[tuple[int, int, int]] = set()
+    last_lines: list[str] | None = None
+    for start, scale, resample in attempts:
+        key = (start, scale, resample)
+        if key in seen or start >= name_right:
+            continue
+        seen.add(key)
+        lines = _ocr_crop(image.crop((start, top, name_right, bottom)), "grabber-shop-name-", scale, resample)
+        if lines is None:
+            continue
+        last_lines = lines
+        if _shop_name_from_lines(lines):
+            return lines
+    return last_lines
+
+
+def _shop_name_from_lines(lines: list[str]) -> str:
+    """Return the first usable shop item name in OCR lines."""
+    for line in lines:
+        name = _clean_shop_item_name(line)
+        if name and name.casefold() != "up":
+            return name
+    return ""
+
+
+def _price_like_name(text: str) -> bool:
+    """Return True when OCR text is a shop price rather than an item name."""
+    cleaned = " ".join((text or "").split()).strip(" .")
+    return bool(re.fullmatch(r"(?:₽|[Pp])?\s*[\dOo,]+", cleaned))
+
+
 def _clean_shop_item_name(text: str) -> str:
     """Drop OCR junk in front of a shop item name, such as a misread icon."""
-    raw = " ".join((text or "").split()).strip(" .")
+    raw = _restore_shop_item_spacing(_shop_price_label(text))
+    if not raw or _price_like_name(raw):
+        return ""
     parts = raw.split()
     if len(parts) >= 2 and (not parts[0][:1].isalnum() or "'" in parts[0] or "`" in parts[0]):
-        rest = " ".join(parts[1:]).strip(" .'`\"")
-        if _NAME.match(rest) and rest.casefold() not in _SKIP_NAMES and rest.casefold() not in _SHOP_SKIP:
+        rest = _restore_shop_item_spacing(" ".join(parts[1:]).strip(" .'`\""))
+        if _usable_shop_item_name(rest):
+            return rest
+    if len(parts) >= 2 and len(parts[0]) == 1 and parts[0].casefold() != "x":
+        rest = _restore_shop_item_spacing(" ".join(parts[1:]).strip(" .'`\""))
+        if _usable_shop_item_name(rest):
             return rest
     cleaned = raw.strip(" .'`\"")
-    if _NAME.match(cleaned) and cleaned.casefold() not in _SKIP_NAMES and cleaned.casefold() not in _SHOP_SKIP:
+    if _usable_shop_item_name(cleaned):
         return cleaned
     stripped = re.sub(r"^[^A-Za-z0-9]+", "", cleaned)
-    if stripped != cleaned and _NAME.match(stripped) and stripped.casefold() not in _SKIP_NAMES:
+    if stripped != cleaned and _usable_shop_item_name(stripped):
         return stripped
     return ""
+
+
+def _restore_shop_item_spacing(text: str) -> str:
+    """Put back the space OCR drops from short shop names such as HP Up."""
+    spaced = " ".join((text or "").split())
+    spaced = re.sub(r"\bHP\s*Up\b", "HP Up", spaced, flags=re.IGNORECASE)
+    spaced = re.sub(r"\bPP\s*Up\b", "PP Up", spaced, flags=re.IGNORECASE)
+    return spaced
+
+
+def _usable_shop_item_name(text: str) -> bool:
+    return bool(
+        text
+        and not _price_like_name(text)
+        and _NAME.match(text)
+        and text.casefold() not in _SKIP_NAMES
+        and text.casefold() not in _SHOP_SKIP
+    )
 
 
 def _shop_description_box(image: Image.Image, selected: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
@@ -555,11 +638,11 @@ def _shop_description_box(image: Image.Image, selected: tuple[int, int, int, int
 
 
 def _shop_price(line: str) -> int | None:
-    """Read a shop price without treating item names such as Potion as a cost."""
+    """Read a shop price without treating item names such as HP Up as a cost."""
     text = " ".join(line.replace(",", "").split())
     if not text:
         return None
-    marked = re.search(r"(?:₽|[Pp]|buy|cost)\s*([\dOo]+)\s*$", text, re.IGNORECASE)
+    marked = re.search(r"(?:₽|(?<![A-Za-z])[Pp]|buy|cost)\s*([\dOo]+)\s*$", text, re.IGNORECASE)
     if marked is not None:
         digits = marked.group(1)
     elif re.fullmatch(r"[\dOo]+", text):
@@ -573,8 +656,439 @@ def _shop_price(line: str) -> int | None:
 
 
 def _shop_price_label(line: str) -> str:
-    text = re.sub(r"[₽Pp]\s*[\dOo,]+.*$", "", line).strip(" .")
+    text = " ".join((line or "").split())
+    text = re.sub(r"(?:₽|(?<![A-Za-z])[Pp]|buy|cost)\s*[\dOo,]+\s*$", "", text, flags=re.IGNORECASE).strip(" .")
+    text = re.sub(r"\s+[\dOo,]+\s*$", "", text).strip(" .")
     return text
+
+
+_SHOP_GLYPHS = {
+    "P": (
+        "001111111000",
+        "001111111110",
+        "001110000111",
+        "001110000011",
+        "001110000011",
+        "001110000011",
+        "001110000011",
+        "001110011110",
+        "111111111000",
+        "001110000000",
+        "001110000000",
+        "111111111000",
+        "111111111000",
+        "001110000000",
+        "001110000000",
+        "001110000000",
+    ),
+    "0": (
+        "000011110000",
+        "011111111110",
+        "111100001111",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111000000011",
+        "111100001111",
+        "011111111110",
+        "000011110000",
+    ),
+    "1": (
+        "000001111111",
+        "111111111111",
+        "111000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+        "000000011111",
+    ),
+    "2": (
+        "000011100000",
+        "011111111100",
+        "111000001110",
+        "110000000110",
+        "110000000110",
+        "000000001110",
+        "000000001110",
+        "000000011100",
+        "000000111000",
+        "000001110000",
+        "000111100000",
+        "000111000000",
+        "001110000000",
+        "111100000000",
+        "111111111111",
+        "111111111111",
+    ),
+    "3": (
+        "011111111111",
+        "011111111111",
+        "000000001110",
+        "000000011100",
+        "000000111000",
+        "000001110000",
+        "000011111000",
+        "000001011110",
+        "000000000111",
+        "000000000111",
+        "000000000011",
+        "111000000011",
+        "011000000111",
+        "011100000110",
+        "001111111110",
+        "000011110000",
+    ),
+    "4": (
+        "000001100000",
+        "000011100000",
+        "000111000000",
+        "000111000000",
+        "000110000000",
+        "000110000000",
+        "001100001100",
+        "001100001100",
+        "011000001100",
+        "011000001100",
+        "111111111111",
+        "111111111111",
+        "000000001100",
+        "000000001100",
+        "000000001100",
+        "000000001100",
+    ),
+    "5": (
+        "111111111110",
+        "111111111110",
+        "110000000000",
+        "110000000000",
+        "110000000000",
+        "110000000000",
+        "111111111100",
+        "111111111100",
+        "111000001110",
+        "000000000110",
+        "000000000111",
+        "000000000111",
+        "111000000110",
+        "011100001110",
+        "011111111100",
+        "000011110000",
+    ),
+    "6": (
+        "000011110000",
+        "011111111100",
+        "111000001110",
+        "111000000110",
+        "111000000000",
+        "111000000000",
+        "111011111000",
+        "111111111100",
+        "111000001110",
+        "111000000110",
+        "111000000111",
+        "111000000111",
+        "111000000111",
+        "011100001110",
+        "011111111100",
+        "000011110000",
+    ),
+    "7": (
+        "111111111111",
+        "111111111111",
+        "110000000111",
+        "000000001110",
+        "000000001110",
+        "000000001100",
+        "000000011100",
+        "000000011100",
+        "000000111000",
+        "000000111000",
+        "000001110000",
+        "000001110000",
+        "000001100000",
+        "000011100000",
+        "000011000000",
+        "000111000000",
+    ),
+    "8": (
+        "000011110000",
+        "011111111110",
+        "111100001111",
+        "111000000111",
+        "111000000111",
+        "111000000111",
+        "011100011110",
+        "001111111100",
+        "011100001111",
+        "111000001111",
+        "110000000111",
+        "110000000111",
+        "111000000111",
+        "111100001111",
+        "011111111110",
+        "000011110000",
+    ),
+    "9": (
+        "000011110000",
+        "011111111110",
+        "011100001110",
+        "111000000111",
+        "111000000111",
+        "111000000111",
+        "111000000111",
+        "011100001111",
+        "001111111111",
+        "000011100111",
+        "000000000111",
+        "011000000111",
+        "011000000111",
+        "011100001111",
+        "011111111110",
+        "000011110000",
+    ),
+}
+
+
+def _shop_gold(red: int, green: int, blue: int) -> bool:
+    return red > 180 and green > 150 and blue < 120
+
+
+def _gold_selected_row(image: Image.Image) -> tuple[int, int, int, int] | None:
+    """Find the shop row outlined in gold."""
+    pixels = image.load()
+    width, height = image.size
+    points = [
+        (x, y)
+        for y in range(height)
+        for x in range(width)
+        if _shop_gold(*pixels[x, y])
+    ]
+    if len(points) < 40:
+        return None
+    unused = set(points)
+    corners: list[tuple[int, int, int, int]] = []
+    while unused:
+        start = unused.pop()
+        blob = [start]
+        stack = [start]
+        while stack:
+            x, y = stack.pop()
+            for point in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if point in unused:
+                    unused.remove(point)
+                    blob.append(point)
+                    stack.append(point)
+        if len(blob) < 18:
+            continue
+        left = min(point[0] for point in blob)
+        top = min(point[1] for point in blob)
+        right = max(point[0] for point in blob) + 1
+        bottom = max(point[1] for point in blob) + 1
+        if 18 <= right - left <= 28 and 18 <= bottom - top <= 28:
+            corners.append((left, top, right, bottom))
+    if len(corners) < 4:
+        return None
+    best = None
+    for index, first in enumerate(corners):
+        for second in corners[index + 1 :]:
+            if abs(first[0] - second[0]) > 8:
+                continue
+            top = min(first[1], second[1])
+            bottom = max(first[3], second[3])
+            if not 40 <= bottom - top <= 140:
+                continue
+            side_left = min(first[0], second[0])
+            partners = [
+                corner
+                for corner in corners
+                if corner[0] > side_left + 400 and top - 8 <= corner[1] <= bottom
+            ]
+            if len(partners) < 2:
+                partners = [
+                    corner
+                    for corner in corners
+                    if corner[2] < side_left - 400 and top - 8 <= corner[1] <= bottom
+                ]
+                if len(partners) < 2:
+                    continue
+                left = min(corner[0] for corner in partners)
+                right = max(first[2], second[2])
+            else:
+                left = side_left
+                right = max(corner[2] for corner in partners)
+            if right - left < 500:
+                continue
+            row = (left, top, right, bottom)
+            if best is None or (row[2] - row[0]) > (best[2] - best[0]):
+                best = row
+    return best
+
+
+def _shop_list_top(
+    image: Image.Image,
+    selected: tuple[int, int, int, int],
+    picture: tuple[int, int, int, int] | None,
+) -> int:
+    """Return the top of the shop list, even when a lower row is selected."""
+    top = selected[1]
+    if picture is not None:
+        top = min(top, picture[1])
+    left, _selected_top, right, _bottom = selected
+    pixels = image.load()
+    price_left = left + int((right - left) * 0.55)
+    search_top = max(0, selected[1] - 640)
+    bands: list[tuple[int, int]] = []
+    band_top = None
+    band_bottom = None
+    for y in range(search_top, selected[1]):
+        gold = sum(1 for x in range(price_left, right) if _shop_gold(*pixels[x, y]))
+        if gold >= 4:
+            if band_top is None:
+                band_top = y
+            band_bottom = y
+        elif band_top is not None and band_bottom is not None:
+            bands.append((band_top, band_bottom))
+            band_top = None
+            band_bottom = None
+    if band_top is not None and band_bottom is not None:
+        bands.append((band_top, band_bottom))
+    kept_top = None
+    previous_top = selected[1]
+    for band_top, band_bottom in reversed(bands):
+        if previous_top - band_bottom > 90:
+            break
+        if picture is not None and band_top < picture[1] - 40:
+            break
+        kept_top = band_top
+        previous_top = band_top
+    if kept_top is not None:
+        top = min(top, max(0, kept_top - 24))
+    return top
+
+
+def _shop_title_box(
+    image: Image.Image,
+    selected: tuple[int, int, int, int],
+    picture: tuple[int, int, int, int] | None,
+) -> tuple[int, int, int, int]:
+    """Find the shop name above the item list."""
+    left = max(0, (picture[0] if picture else selected[0] - 420) - 20)
+    right = min(image.size[0], selected[0] + 80)
+    list_top = _shop_list_top(image, selected, picture)
+    search_bottom = max(1, list_top - 8)
+    search_top = max(0, list_top - 220)
+    pixels = image.load()
+    bright_rows = []
+    for y in range(search_top, max(search_top + 1, search_bottom)):
+        bright = sum(
+            1
+            for x in range(left, right, 2)
+            if pixels[x, y][0] > 180 and pixels[x, y][1] > 180 and pixels[x, y][2] > 180
+        )
+        if bright >= 8:
+            bright_rows.append(y)
+    if not bright_rows:
+        return (left, max(0, search_bottom - 160), right, max(24, search_bottom))
+    bands: list[tuple[int, int]] = []
+    band_top = bright_rows[0]
+    band_bottom = bright_rows[0]
+    for y in bright_rows[1:]:
+        if y - band_bottom > 12:
+            bands.append((band_top, band_bottom))
+            band_top = y
+        band_bottom = y
+    bands.append((band_top, band_bottom))
+    band_top, band_bottom = bands[-1]
+    return (left, max(0, band_top - 8), right, min(image.size[1], band_bottom + 10))
+
+
+def _shop_price_from_glyphs(image: Image.Image, selected: tuple[int, int, int, int]) -> int | None:
+    """Read the gold shop price from the selected row when OCR misses it."""
+    left, top, right, bottom = selected
+    crop = image.crop((left + int((right - left) * 0.55), top + 8, right - 10, bottom - 8))
+    pixels = crop.load()
+    seen: set[tuple[int, int]] = set()
+    glyphs: list[tuple[int, Image.Image]] = []
+    for y in range(crop.size[1]):
+        for x in range(crop.size[0]):
+            if (x, y) in seen or not _shop_gold(*pixels[x, y]):
+                continue
+            stack = [(x, y)]
+            seen.add((x, y))
+            blob = []
+            while stack:
+                cx, cy = stack.pop()
+                blob.append((cx, cy))
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if (nx, ny) in seen or not (0 <= nx < crop.size[0] and 0 <= ny < crop.size[1]):
+                        continue
+                    if _shop_gold(*pixels[nx, ny]):
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(blob) < 16:
+                continue
+            glyph_left = min(point[0] for point in blob)
+            glyph_top = min(point[1] for point in blob)
+            glyph_right = max(point[0] for point in blob) + 1
+            glyph_bottom = max(point[1] for point in blob) + 1
+            if glyph_right - glyph_left > 18 or glyph_bottom - glyph_top < 12:
+                continue
+            glyphs.append((glyph_left, crop.crop((glyph_left, glyph_top, glyph_right, glyph_bottom))))
+    if not glyphs:
+        return None
+    glyphs.sort(key=lambda item: item[0])
+    chars = []
+    for _x, glyph in glyphs:
+        label = _classify_shop_glyph(glyph)
+        if not label:
+            return None
+        chars.append(label)
+    text = "".join(chars)
+    if text.startswith("P"):
+        text = text[1:]
+    if not text.isdigit():
+        return None
+    return int(text)
+
+
+def _classify_shop_glyph(glyph: Image.Image) -> str:
+    gray = Image.new("L", glyph.size, 0)
+    src = glyph.convert("RGB").load()
+    dst = gray.load()
+    for y in range(glyph.size[1]):
+        for x in range(glyph.size[0]):
+            if _shop_gold(*src[x, y]):
+                dst[x, y] = 255
+    scaled = gray.resize((12, 16), Image.Resampling.NEAREST)
+    bits = []
+    pixels = scaled.load()
+    for y in range(16):
+        bits.append("".join("1" if pixels[x, y] else "0" for x in range(12)))
+    best = ""
+    best_score = 999
+    for label, template in _SHOP_GLYPHS.items():
+        score = sum(a != b for row_a, row_b in zip(bits, template) for a, b in zip(row_a, row_b))
+        if score < best_score:
+            best_score = score
+            best = label
+    if best_score > 48:
+        return ""
+    return best
 
 
 def _shop_selected(red: int, green: int, blue: int) -> bool:
@@ -592,6 +1106,75 @@ def _shop_frame(red: int, green: int, blue: int) -> bool:
     if 140 <= red <= 190 and 50 <= green <= 100 and blue < 30 and red > green + 50:
         return True
     return red > 220 and 160 <= green <= 210 and 50 <= blue <= 100 and red > green + 30
+
+
+def _shop_crt_bezel(red: int, green: int, blue: int) -> bool:
+    """Match the light gray Azalea Market monitor frame."""
+    return 160 <= red <= 200 and 175 <= green <= 215 and 185 <= blue <= 225 and blue >= red
+
+
+def _shop_crt_box(image: Image.Image, selected: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
+    """Find the gray monitor that shows the selected shop item."""
+    pixels = image.load()
+    left_limit = max(0, selected[0] - 520)
+    top = max(0, selected[1] - 640)
+    bottom = min(image.size[1], selected[1] + 560)
+    found = {
+        (x, y)
+        for y in range(top, bottom)
+        for x in range(left_limit, selected[0])
+        if _shop_crt_bezel(*pixels[x, y])
+    }
+    frame = _largest_orange_frame(found)
+    if frame is None:
+        return None
+    left, top, right, bottom = frame
+    if right - left < 180 or bottom - top < 180:
+        return None
+    return frame
+
+
+def _shop_crt_screen(image: Image.Image, picture: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
+    """Return the inner CRT screen when the picture box is the gray monitor."""
+    left, top, right, bottom = picture
+    if right - left < 180 or bottom - top < 180:
+        return None
+    pixels = image.load()
+    bezel = 0
+    samples = 0
+    for x in range(left, right, 4):
+        for y in (top + 2, bottom - 3):
+            if 0 <= x < image.size[0] and 0 <= y < image.size[1]:
+                samples += 1
+                if _shop_crt_bezel(*pixels[x, y]):
+                    bezel += 1
+    if samples == 0 or bezel < samples * 0.35:
+        return None
+    inner_left = left
+    inner_right = right
+    inner_top = top
+    inner_bottom = bottom
+    mid_y = (top + bottom) // 2
+    mid_x = (left + right) // 2
+    for x in range(left, right):
+        if not _shop_crt_bezel(*pixels[x, mid_y]):
+            inner_left = x
+            break
+    for x in range(right - 1, left, -1):
+        if not _shop_crt_bezel(*pixels[x, mid_y]):
+            inner_right = x + 1
+            break
+    for y in range(top, bottom):
+        if not _shop_crt_bezel(*pixels[mid_x, y]):
+            inner_top = y
+            break
+    for y in range(bottom - 1, top, -1):
+        if not _shop_crt_bezel(*pixels[mid_x, y]):
+            inner_bottom = y + 1
+            break
+    if inner_right - inner_left < 80 or inner_bottom - inner_top < 80:
+        return None
+    return (inner_left, inner_top, inner_right, inner_bottom)
 
 
 def _shop_panel_border(red: int, green: int, blue: int) -> bool:

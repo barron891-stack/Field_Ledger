@@ -7,7 +7,7 @@ import os
 import threading
 from datetime import datetime
 from pathlib import Path
-from tkinter import END, BOTH, LEFT, HORIZONTAL, Menu, RIGHT, VERTICAL, WORD, X, Y, Canvas, PanedWindow, StringVar, Text, Tk, Toplevel, filedialog, ttk, messagebox
+from tkinter import END, BOTH, LEFT, HORIZONTAL, Menu, RIGHT, TOP, VERTICAL, WORD, X, Y, Canvas, Frame, PanedWindow, StringVar, Text, Tk, Toplevel, filedialog, ttk, messagebox
 
 from PIL import Image, ImageTk
 
@@ -15,13 +15,17 @@ from grabber.export import export_harvests, export_packs, refresh_harvest_sheet
 from grabber.items import (
     backfill_harvest_locations,
     backfill_loot_thumbnails,
+    clean_shop_stores,
     confirmed_item_catalog,
+    delete_item,
     is_item_thumbnail,
+    item_log_entries,
     item_record,
     keep_item_thumbnails,
     latest_map_place,
     remember_loot_icons_for,
     remember_scanned_item,
+    rename_item,
     resolve_store_name,
     save_item_record,
     save_thumbnail,
@@ -128,7 +132,11 @@ class GrabberApp:
         root.title("PokéForce wiki grabber")
         root.geometry("1180x900")
         self.item_choice = StringVar()
+        self.item_name_var = StringVar()
         self.item_missing_only = StringVar(value="0")
+        self.item_category_filter = StringVar(value=get_setting(self.conn, "item_category_filter", "All categories"))
+        self._item_sort_column = get_setting(self.conn, "item_sort_column", "item")
+        self._item_sort_reverse = get_setting(self.conn, "item_sort_reverse", "0") == "1"
         self.item_wiki_var = StringVar()
         self.item_hint_var = StringVar()
         self.item_stats_var = StringVar()
@@ -141,9 +149,11 @@ class GrabberApp:
         backfill_tracker_locations(self.conn)
         drop_johto_tracker_rows(self.conn)
         refresh_battles(self.conn)
+        drop_unreferenced_pictures(self.conn, self.db_path.parent / "screenshots")
         keep_item_thumbnails(self.conn, self.db_path)
         backfill_loot_thumbnails(self.conn, self.db_path)
         keep_item_thumbnails(self.conn, self.db_path)
+        clean_shop_stores(self.conn)
         self._build()
         self._start_hotkey()
         self._load_cached_pages()
@@ -296,6 +306,15 @@ class GrabberApp:
         self.item_box = ttk.Combobox(top, textvariable=self.item_choice, width=28, state="readonly")
         self.item_box.pack(side=LEFT, padx=(6, 12))
         self.item_box.bind("<<ComboboxSelected>>", lambda _event: self._show_selected_item())
+        ttk.Label(top, text="Category").pack(side=LEFT)
+        self.item_category_box = ttk.Combobox(
+            top,
+            textvariable=self.item_category_filter,
+            width=22,
+            state="readonly",
+        )
+        self.item_category_box.pack(side=LEFT, padx=(6, 12))
+        self.item_category_box.bind("<<ComboboxSelected>>", lambda _event: self._on_item_category_filter())
         ttk.Checkbutton(
             top,
             text="Show only items missing a thumbnail or description",
@@ -315,25 +334,36 @@ class GrabberApp:
         list_pane = ttk.Frame(self.item_split)
         columns = ("item", "category", "value", "buy", "stores", "harvests", "average", "thumbnail", "description", "wiki")
         self.item_tree = ttk.Treeview(list_pane, columns=columns, show="headings", selectmode="browse", height=10)
-        headings = {
-            "item": ("Item", 150),
-            "category": ("Category", 110),
+        self._item_headings = {
+            "item": ("Item", 160),
+            "category": ("Category", 140),
             "value": ("Value", 60),
             "buy": ("Buy", 70),
-            "stores": ("Stores", 220),
+            "stores": ("Stores", 360),
             "harvests": ("Harvests", 70),
             "average": ("Average XP", 80),
             "thumbnail": ("Thumbnail", 80),
             "description": ("Description", 90),
             "wiki": ("Wiki page", 140),
         }
-        for key, (label, width) in headings.items():
-            self.item_tree.heading(key, text=label)
-            self.item_tree.column(key, width=width, stretch=key == "item")
+        saved_widths = self._saved_item_column_widths()
+        for key, (label, width) in self._item_headings.items():
+            self.item_tree.heading(key, text=label, command=lambda column=key: self._sort_items_by(column))
+            self.item_tree.column(
+                key,
+                width=saved_widths.get(key, width),
+                minwidth=36,
+                stretch=False,
+            )
+        self.item_tree.bind("<ButtonRelease-1>", self._save_item_column_widths, add="+")
         item_scroll = ttk.Scrollbar(list_pane, orient=VERTICAL, command=self.item_tree.yview)
-        self.item_tree.configure(yscrollcommand=item_scroll.set)
-        self.item_tree.pack(side=LEFT, fill=BOTH, expand=True)
-        item_scroll.pack(side=LEFT, fill=Y)
+        item_xscroll = ttk.Scrollbar(list_pane, orient=HORIZONTAL, command=self.item_tree.xview)
+        self.item_tree.configure(yscrollcommand=item_scroll.set, xscrollcommand=item_xscroll.set)
+        list_pane.rowconfigure(0, weight=1)
+        list_pane.columnconfigure(0, weight=1)
+        self.item_tree.grid(row=0, column=0, sticky="nsew")
+        item_scroll.grid(row=0, column=1, sticky="ns")
+        item_xscroll.grid(row=1, column=0, sticky="ew")
         self.item_tree.bind("<<TreeviewSelect>>", self._pick_item_from_list)
         self.item_split.add(list_pane, stretch="always", minsize=240)
 
@@ -360,6 +390,15 @@ class GrabberApp:
         thumb_buttons.pack(anchor="w", pady=(6, 8))
         ttk.Button(thumb_buttons, text="Set picture", command=self._set_item_picture).pack(side=LEFT)
         ttk.Button(thumb_buttons, text="Clear picture", command=self._clear_item_picture).pack(side=LEFT, padx=(6, 0))
+        ttk.Button(thumb_buttons, text="Show in log", command=self._show_item_in_log).pack(side=LEFT, padx=(12, 0))
+        ttk.Button(thumb_buttons, text="Edit entry", command=self._edit_item_log_entry).pack(side=LEFT, padx=(6, 0))
+
+        name_row = ttk.Frame(detail)
+        name_row.pack(fill=X, pady=(0, 8))
+        ttk.Label(name_row, text="Item name").pack(side=LEFT)
+        ttk.Entry(name_row, textvariable=self.item_name_var, width=18).pack(side=LEFT, fill=X, expand=True, padx=(6, 6))
+        ttk.Button(name_row, text="Rename", command=self._rename_selected_item).pack(side=LEFT)
+        ttk.Button(name_row, text="Delete", command=self._delete_selected_item).pack(side=LEFT, padx=(6, 0))
 
         facts = ttk.Frame(detail)
         facts.pack(fill=X, pady=(0, 8))
@@ -376,8 +415,8 @@ class GrabberApp:
 
         ttk.Label(detail, text="Description").pack(anchor="w")
         self.item_description = Text(detail, height=5, width=20, wrap=WORD)
-        self.item_description.pack(fill=X, pady=(4, 6))
-        ttk.Button(detail, text="Save description", command=self._save_item_notes).pack(anchor="w")
+        self._pack_resizable_field(detail, self.item_description, "item", "description", 96)
+        ttk.Button(detail, text="Save description", command=self._save_item_notes).pack(anchor="w", pady=(6, 0))
 
         wiki_row = ttk.Frame(detail)
         wiki_row.pack(fill=X, pady=(10, 0))
@@ -391,13 +430,13 @@ class GrabberApp:
         self.item_stats_label.pack(anchor="w", pady=(8, 0))
 
         ttk.Label(detail, text="Sold at").pack(anchor="w", pady=(10, 0))
-        self.item_shops = Text(detail, height=4, width=20, wrap=WORD)
-        self.item_shops.pack(fill=X, pady=(4, 0))
+        self.item_shops = Text(detail, height=6, width=28, wrap=WORD)
+        self._pack_resizable_field(detail, self.item_shops, "item", "shops", 110)
         self.item_shops.configure(state="disabled")
 
         ttk.Label(detail, text="Locations found").pack(anchor="w", pady=(10, 0))
         self.item_locations = Text(detail, height=5, width=20, wrap=WORD)
-        self.item_locations.pack(fill=X, pady=(4, 0))
+        self._pack_resizable_field(detail, self.item_locations, "item", "locations", 90)
         self.item_locations.configure(state="disabled")
 
         ttk.Label(detail, text="Harvest XP").pack(anchor="w", pady=(10, 0))
@@ -411,8 +450,214 @@ class GrabberApp:
         ):
             self.item_harvests.heading(key, text=label)
             self.item_harvests.column(key, width=width, stretch=key == "location")
-        self.item_harvests.pack(fill=BOTH, expand=True, pady=(4, 0))
+        self._pack_resizable_field(detail, self.item_harvests, "item", "harvests", 168)
+        self.item_harvests.bind("<Double-1>", self._edit_item_harvest)
+
+        ttk.Label(detail, text="Log entries").pack(anchor="w", pady=(10, 0))
+        log_columns = ("status", "kind", "summary")
+        self.item_log_tree = ttk.Treeview(detail, columns=log_columns, show="headings", height=6, selectmode="browse")
+        for key, label, width in (
+            ("status", "Status", 80),
+            ("kind", "Kind", 70),
+            ("summary", "Summary", 280),
+        ):
+            self.item_log_tree.heading(key, text=label)
+            self.item_log_tree.column(key, width=width, stretch=key == "summary")
+        self._pack_resizable_field(detail, self.item_log_tree, "item", "logs", 132)
+        self.item_log_tree.bind("<Double-1>", self._edit_item_log_entry)
+        self.item_log_hint_var = StringVar()
+        self.item_log_hint_label = ttk.Label(detail, textvariable=self.item_log_hint_var, wraplength=420, justify=LEFT)
+        self.item_log_hint_label.pack(anchor="w", pady=(4, 0))
         self._refresh_items_tab()
+
+    def _saved_item_column_widths(self) -> dict[str, int]:
+        raw = get_setting(self.conn, "item_column_widths", "")
+        if not raw:
+            return {}
+        try:
+            saved = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        widths = {}
+        if not isinstance(saved, dict):
+            return {}
+        for key, value in saved.items():
+            if isinstance(value, int) and value >= 36:
+                widths[str(key)] = value
+        return widths
+
+    def _save_item_column_widths(self, _event=None) -> None:
+        if not hasattr(self, "item_tree"):
+            return
+        widths = {
+            key: int(self.item_tree.column(key, "width"))
+            for key in self._item_headings
+        }
+        set_setting(self.conn, "item_column_widths", json.dumps(widths))
+
+    def _on_item_category_filter(self) -> None:
+        set_setting(self.conn, "item_category_filter", self.item_category_filter.get())
+        self._refresh_items_tab()
+
+    def _sort_items_by(self, column: str) -> None:
+        if self._item_sort_column == column:
+            self._item_sort_reverse = not self._item_sort_reverse
+        else:
+            self._item_sort_column = column
+            self._item_sort_reverse = False
+        set_setting(self.conn, "item_sort_column", self._item_sort_column)
+        set_setting(self.conn, "item_sort_reverse", "1" if self._item_sort_reverse else "0")
+        self._refresh_items_tab()
+
+    def _item_category_names(self, catalog: list[dict]) -> list[str]:
+        names = set()
+        blank = False
+        for row in catalog:
+            parts = [part.strip() for part in str(row.get("category") or "").split(",") if part.strip()]
+            if not parts:
+                blank = True
+                continue
+            names.update(parts)
+        ordered = ["All categories", *sorted(names, key=str.casefold)]
+        if blank:
+            ordered.append("(No category)")
+        return ordered
+
+    def _item_matches_category(self, row: dict, chosen: str) -> bool:
+        if chosen in {"", "All categories"}:
+            return True
+        parts = [part.strip() for part in str(row.get("category") or "").split(",") if part.strip()]
+        if chosen == "(No category)":
+            return not parts
+        return any(part.casefold() == chosen.casefold() for part in parts)
+
+    def _item_sort_key(self, row: dict):
+        column = self._item_sort_column
+        if column == "item":
+            value = row["item"].casefold()
+        elif column == "category":
+            value = (row.get("category") or "").casefold()
+        elif column == "value":
+            value = row["sell_value"] if isinstance(row.get("sell_value"), int) else -1
+        elif column == "buy":
+            buy = row.get("buy_cost")
+            if isinstance(buy, int):
+                value = buy
+            elif str(buy).isdigit():
+                value = int(buy)
+            elif str(buy) == "varies":
+                value = 10**9
+            else:
+                value = -1
+        elif column == "stores":
+            value = shops_summary(row.get("shops") or []).casefold()
+        elif column == "harvests":
+            value = row.get("harvest_count") or 0
+        elif column == "average":
+            average = row.get("average_xp")
+            value = average if isinstance(average, (int, float)) else -1
+        elif column == "thumbnail":
+            value = 1 if row.get("has_thumbnail") else 0
+        elif column == "description":
+            value = 1 if row.get("has_description") else 0
+        elif column == "wiki":
+            value = (row.get("wiki_page") or "").casefold()
+        else:
+            value = row["item"].casefold()
+        return (value, row["item"].casefold())
+
+    def _update_item_headings(self) -> None:
+        for key, (label, _width) in self._item_headings.items():
+            mark = ""
+            if key == self._item_sort_column:
+                mark = " ▼" if self._item_sort_reverse else " ▲"
+            self.item_tree.heading(key, text=f"{label}{mark}", command=lambda column=key: self._sort_items_by(column))
+
+    def _field_holders(self, group: str) -> dict:
+        name = f"_{group}_field_holders"
+        holders = getattr(self, name, None)
+        if holders is None:
+            holders = {}
+            setattr(self, name, holders)
+        return holders
+
+    def _field_setting(self, group: str) -> str:
+        return "item_field_heights" if group == "item" else "pokemon_field_heights"
+
+    def _saved_field_heights(self, group: str) -> dict[str, int]:
+        raw = get_setting(self.conn, self._field_setting(group), "")
+        if not raw:
+            return {}
+        try:
+            saved = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        heights = {}
+        if not isinstance(saved, dict):
+            return {}
+        for key, value in saved.items():
+            if isinstance(value, int) and 48 <= value <= 480:
+                heights[str(key)] = value
+        return heights
+
+    def _pack_resizable_field(self, parent: ttk.Frame, widget, group: str, key: str, default: int) -> None:
+        holders = self._field_holders(group)
+        height = self._saved_field_heights(group).get(key, default)
+        bg = ttk.Style().lookup("TFrame", "background") or "#f0f0f0"
+        holder = Frame(parent, height=height, highlightthickness=0, borderwidth=0, bg=bg)
+        holder.pack(fill=X, pady=(4, 0))
+        holder.pack_propagate(False)
+        widget.pack(in_=holder, fill=BOTH, expand=True)
+        widget.lift()
+        holders[key] = holder
+        grip = Frame(parent, height=8, cursor="sb_v_double_arrow", highlightthickness=0, borderwidth=0, bg=bg)
+        grip.pack(fill=X, pady=(1, 0))
+        grip.pack_propagate(False)
+        bar = ttk.Separator(grip, orient=HORIZONTAL)
+        bar.pack(fill=X, pady=3)
+        for target in (grip, bar):
+            target.bind("<ButtonPress-1>", lambda event, tab=group, field=key: self._start_field_resize(event, tab, field))
+            target.bind("<B1-Motion>", self._drag_field_resize)
+            target.bind("<ButtonRelease-1>", self._finish_field_resize)
+
+    def _start_field_resize(self, event, group: str, key: str) -> None:
+        holder = self._field_holders(group).get(key)
+        if holder is None:
+            return
+        self._field_resize = (group, key, event.y_root, holder.winfo_height())
+
+    def _drag_field_resize(self, event) -> None:
+        resize = getattr(self, "_field_resize", None)
+        if not resize:
+            return
+        group, key, start_y, start_height = resize
+        holder = self._field_holders(group).get(key)
+        if holder is None:
+            return
+        height = max(48, min(480, start_height + event.y_root - start_y))
+        holder.configure(height=height)
+        if group == "item":
+            self._sync_item_detail_scroll()
+        else:
+            self._sync_pokemon_detail_scroll()
+
+    def _finish_field_resize(self, _event=None) -> None:
+        resize = getattr(self, "_field_resize", None)
+        self._field_resize = None
+        self.root.update_idletasks()
+        if resize:
+            self._save_field_heights(resize[0])
+
+    def _save_field_heights(self, group: str) -> None:
+        holders = getattr(self, f"_{group}_field_holders", None)
+        if not holders:
+            return
+        heights = {key: holder.winfo_height() for key, holder in holders.items()}
+        set_setting(self.conn, self._field_setting(group), json.dumps(heights))
+
+    def _save_item_field_heights(self) -> None:
+        self._save_field_heights("item")
+        self._save_field_heights("pokemon")
 
     def _sync_item_detail_scroll(self, _event=None) -> None:
         if not hasattr(self, "item_detail_canvas"):
@@ -422,11 +667,27 @@ class GrabberApp:
         self.item_detail_canvas.itemconfigure(self._item_detail_window, width=width)
         if hasattr(self, "item_stats_label"):
             self.item_stats_label.configure(wraplength=max(180, width - 28))
+        if hasattr(self, "item_log_hint_label"):
+            self.item_log_hint_label.configure(wraplength=max(180, width - 28))
 
     def _scroll_item_detail(self, event) -> None:
         if not hasattr(self, "item_detail_canvas"):
             return
         self.item_detail_canvas.yview_scroll(int(-event.delta / 120), "units")
+
+    def _sync_pokemon_detail_scroll(self, _event=None) -> None:
+        if not hasattr(self, "pokemon_detail_canvas"):
+            return
+        self.pokemon_detail_canvas.configure(scrollregion=self.pokemon_detail_canvas.bbox("all"))
+        width = max(1, self.pokemon_detail_canvas.winfo_width())
+        self.pokemon_detail_canvas.itemconfigure(self._pokemon_detail_window, width=width)
+        if hasattr(self, "pokemon_stats_label"):
+            self.pokemon_stats_label.configure(wraplength=max(180, width - 28))
+
+    def _scroll_pokemon_detail(self, event) -> None:
+        if not hasattr(self, "pokemon_detail_canvas"):
+            return
+        self.pokemon_detail_canvas.yview_scroll(int(-event.delta / 120), "units")
 
     def _restore_item_split(self) -> None:
         if not hasattr(self, "item_split"):
@@ -476,12 +737,26 @@ class GrabberApp:
         pokemon_scroll.pack(side=LEFT, fill=Y)
         self.pokemon_tree.bind("<<TreeviewSelect>>", self._pick_pokemon_from_list)
 
-        detail = ttk.Frame(body, padding=(12, 0, 0, 0))
-        detail.pack(side=LEFT, fill=BOTH, expand=True)
-        ttk.Label(detail, textvariable=self.pokemon_stats_var, wraplength=420, justify=LEFT).pack(anchor="w")
+        detail_pane = ttk.Frame(body)
+        detail_pane.pack(side=LEFT, fill=BOTH, expand=True)
+        detail_pane.columnconfigure(0, weight=1)
+        detail_pane.rowconfigure(0, weight=1)
+        self.pokemon_detail_canvas = Canvas(detail_pane, highlightthickness=0, borderwidth=0)
+        pokemon_detail_scroll = ttk.Scrollbar(detail_pane, orient=VERTICAL, command=self.pokemon_detail_canvas.yview)
+        self.pokemon_detail_canvas.configure(yscrollcommand=pokemon_detail_scroll.set)
+        self.pokemon_detail_canvas.grid(row=0, column=0, sticky="nsew")
+        pokemon_detail_scroll.grid(row=0, column=1, sticky="ns")
+        detail = ttk.Frame(self.pokemon_detail_canvas, padding=(12, 0, 8, 8))
+        self._pokemon_detail_window = self.pokemon_detail_canvas.create_window((0, 0), window=detail, anchor="nw")
+        detail.bind("<Configure>", self._sync_pokemon_detail_scroll)
+        self.pokemon_detail_canvas.bind("<Configure>", self._sync_pokemon_detail_scroll)
+        detail_pane.bind("<Enter>", lambda _event: self.pokemon_detail_canvas.bind_all("<MouseWheel>", self._scroll_pokemon_detail))
+        detail_pane.bind("<Leave>", lambda _event: self.pokemon_detail_canvas.unbind_all("<MouseWheel>"))
+        self.pokemon_stats_label = ttk.Label(detail, textvariable=self.pokemon_stats_var, wraplength=420, justify=LEFT)
+        self.pokemon_stats_label.pack(anchor="w")
         ttk.Label(detail, text="Routes found").pack(anchor="w", pady=(10, 0))
         self.pokemon_routes = Text(detail, height=8, wrap=WORD)
-        self.pokemon_routes.pack(fill=X, pady=(4, 0))
+        self._pack_resizable_field(detail, self.pokemon_routes, "pokemon", "routes", 140)
         self.pokemon_routes.configure(state="disabled")
 
         ttk.Label(detail, text="Tracker updates").pack(anchor="w", pady=(10, 0))
@@ -496,7 +771,7 @@ class GrabberApp:
         ):
             self.pokemon_sightings.heading(key, text=label)
             self.pokemon_sightings.column(key, width=width, stretch=key == "location")
-        self.pokemon_sightings.pack(fill=BOTH, expand=True, pady=(4, 0))
+        self._pack_resizable_field(detail, self.pokemon_sightings, "pokemon", "sightings", 250)
 
         ttk.Label(detail, text="Wild battles").pack(anchor="w", pady=(10, 0))
         battle_columns = ("ally", "xp", "opponents", "location", "when")
@@ -510,7 +785,7 @@ class GrabberApp:
         ):
             self.pokemon_battles.heading(key, text=label)
             self.pokemon_battles.column(key, width=width, stretch=key == "opponents")
-        self.pokemon_battles.pack(fill=BOTH, expand=True, pady=(4, 0))
+        self._pack_resizable_field(detail, self.pokemon_battles, "pokemon", "battles", 140)
 
         ttk.Label(detail, text="Battle items").pack(anchor="w", pady=(10, 0))
         item_columns = ("item", "method", "location", "when")
@@ -523,7 +798,7 @@ class GrabberApp:
         ):
             self.pokemon_items.heading(key, text=label)
             self.pokemon_items.column(key, width=width, stretch=key == "item")
-        self.pokemon_items.pack(fill=X, pady=(4, 0))
+        self._pack_resizable_field(detail, self.pokemon_items, "pokemon", "items", 100)
         self._refresh_pokemon_tab()
 
     def _refresh_pokemon_tab(self) -> None:
@@ -652,11 +927,13 @@ class GrabberApp:
         category = self.item_category_var.get().strip()
         value = self.item_value_var.get().strip()
         saved_value = "" if record["sell_value"] is None else str(record["sell_value"])
+        typed_name = self.item_name_var.get().strip()
         return (
             typed != (record["description"] or "").strip()
             or wiki != saved_wiki
             or category != (record["category"] or "").strip()
             or value != saved_value
+            or (typed_name and typed_name != row["item"])
         )
 
     def _refresh_items_tab_if_idle(self) -> None:
@@ -673,15 +950,23 @@ class GrabberApp:
         self._refresh_items_tab()
 
     def _refresh_items_tab(self) -> None:
-        if not hasattr(self, "item_tree"):
+        if not hasattr(self, "item_tree") or not hasattr(self, "item_category_box"):
             return
         self._item_catalog = confirmed_item_catalog(self.conn, self.index)
+        category_names = self._item_category_names(self._item_catalog)
+        self.item_category_box.configure(values=category_names)
+        if self.item_category_filter.get() not in category_names:
+            self.item_category_filter.set("All categories")
+        chosen_category = self.item_category_filter.get()
         missing_only = self.item_missing_only.get() == "1"
         visible = [
             row
             for row in self._item_catalog
-            if not missing_only or not row["has_thumbnail"] or not row["has_description"]
+            if (not missing_only or not row["has_thumbnail"] or not row["has_description"])
+            and self._item_matches_category(row, chosen_category)
         ]
+        visible.sort(key=self._item_sort_key, reverse=self._item_sort_reverse)
+        self._update_item_headings()
         names = [row["item"] for row in visible]
         self.item_box.configure(values=names)
         self.item_tree.delete(*self.item_tree.get_children())
@@ -747,6 +1032,7 @@ class GrabberApp:
             self._item_syncing = False
         record = item_record(self.conn, row["item"])
         wiki_page = record["wiki_page"] or row["wiki_page"]
+        self.item_name_var.set(row["item"])
         self.item_wiki_var.set(wiki_page)
         self.item_wiki_box.configure(values=[title for title, _categories in self.pages])
         self._update_item_hint()
@@ -766,10 +1052,12 @@ class GrabberApp:
         self.item_locations.insert("1.0", "\n".join(locations))
         self.item_locations.configure(state="disabled")
         self.item_harvests.delete(*self.item_harvests.get_children())
-        for harvest in row["harvests"]:
+        for index, harvest in enumerate(row["harvests"]):
+            event_id = harvest.get("event_id")
             self.item_harvests.insert(
                 "",
                 END,
+                iid=f"{event_id}:{index}" if event_id is not None else None,
                 values=(
                     "" if harvest["xp"] is None else harvest["xp"],
                     "" if harvest["quantity"] is None else harvest["quantity"],
@@ -777,6 +1065,7 @@ class GrabberApp:
                     harvest["harvested_at"],
                 ),
             )
+        self._fill_item_log_entries(row["item"])
         average = row["average_xp"] if row["average_xp"] != "" else "n/a"
         self.item_stats_var.set(
             f"{row['harvest_count']} harvests  ·  total XP {row['total_xp']}  ·  average XP {average}  ·  skill {row['skill']}"
@@ -797,6 +1086,144 @@ class GrabberApp:
         self.item_locations.delete("1.0", END)
         self.item_locations.configure(state="disabled")
         self.item_harvests.delete(*self.item_harvests.get_children())
+        self.item_name_var.set("")
+        if hasattr(self, "item_log_tree"):
+            self.item_log_tree.delete(*self.item_log_tree.get_children())
+        if hasattr(self, "item_log_hint_var"):
+            self.item_log_hint_var.set("")
+
+    def _fill_item_log_entries(self, item: str) -> None:
+        self.item_log_tree.delete(*self.item_log_tree.get_children())
+        entries = item_log_entries(self.conn, item)
+        for entry in entries:
+            status = "User" if entry["status"] == "user" else entry["status"]
+            self.item_log_tree.insert(
+                "",
+                END,
+                iid=str(entry["event_id"]),
+                values=(status, entry["kind"], entry["summary"]),
+            )
+        if entries:
+            self.item_log_hint_var.set("Select a log entry, then edit it or show it on the Log tab.")
+        else:
+            self.item_log_hint_var.set("No log row recorded this item. It was saved from an item scan. Rename it here if the scan cut off the name.")
+
+    def _selected_item_log_id(self) -> int | None:
+        selected = self.item_log_tree.selection()
+        if selected:
+            return int(selected[0])
+        children = self.item_log_tree.get_children()
+        if len(children) == 1:
+            return int(children[0])
+        return None
+
+    def _edit_item_harvest(self, _event=None) -> None:
+        selected = self.item_harvests.selection()
+        if not selected:
+            return
+        event_id = selected[0].split(":", 1)[0]
+        if event_id.isdigit():
+            self._edit_event(int(event_id))
+
+    def _edit_item_log_entry(self, _event=None) -> None:
+        event_id = self._selected_item_log_id()
+        if event_id is None:
+            self.status_var.set("Choose a log entry first.")
+            return
+        self._edit_event(event_id)
+
+    def _show_item_in_log(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        entries = item_log_entries(self.conn, row["item"])
+        if not entries:
+            self.status_var.set(f"{row['item']} has no log row. It was saved from an item scan.")
+            return
+        self.status_filter.set("all")
+        set_setting(self.conn, "status_filter", "all")
+        self.view_filter.set("all")
+        self.search_var.set(row["item"])
+        self.notebook.select(0)
+        self.refresh()
+        ids = [str(entry["event_id"]) for entry in entries if self.tree.exists(str(entry["event_id"]))]
+        if ids:
+            self.tree.selection_set(ids)
+            self.tree.focus(ids[0])
+            self.tree.see(ids[0])
+            self._fill_from_selection()
+        self.status_var.set(
+            f"Showing {len(ids)} log row" + ("s" if len(ids) != 1 else "") + f" for {row['item']}."
+        )
+
+    def _rename_selected_item(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        new_name = " ".join(self.item_name_var.get().split())
+        if not new_name:
+            self.status_var.set("Enter the item name.")
+            return
+        if new_name == row["item"]:
+            self.status_var.set(f"{row['item']} is already saved under that name.")
+            return
+        existing = ""
+        for saved in self._item_catalog:
+            if saved["item"].casefold() == new_name.casefold() and saved["item"] != row["item"]:
+                existing = saved["item"]
+                break
+        if existing and not messagebox.askyesno(
+            "Merge items",
+            f"{existing} is already on the Items tab. Merge {row['item']} into {existing}?",
+            parent=self.root,
+        ):
+            return
+        try:
+            saved_name = rename_item(self.conn, self.db_path, row["item"], existing or new_name)
+        except ValueError as exc:
+            self.status_var.set(str(exc))
+            return
+        self.item_choice.set(saved_name)
+        self._refresh_sheet()
+        self.refresh()
+        self._refresh_items_tab()
+        self._refresh_pokemon_tab()
+        self.status_var.set(f"Renamed {row['item']} to {saved_name}.")
+
+    def _delete_selected_item(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        entries = item_log_entries(self.conn, row["item"])
+        if entries:
+            count = len(entries)
+            noun = "entry" if count == 1 else "entries"
+            prompt = (
+                f"Are you sure you want to delete {row['item']}?\n\n"
+                f"This also deletes {count} connected log {noun}."
+            )
+        else:
+            prompt = f"Are you sure you want to delete {row['item']}?"
+        if not messagebox.askyesno("Delete item", prompt, parent=self.root):
+            return
+        try:
+            removed = delete_item(self.conn, self.db_path, row["item"])
+        except ValueError as exc:
+            self.status_var.set(str(exc))
+            return
+        drop_unreferenced_pictures(self.conn, self.db_path.parent / "screenshots")
+        self.item_choice.set("")
+        self._refresh_sheet()
+        self.refresh()
+        self._refresh_items_tab()
+        self._refresh_pokemon_tab()
+        if removed:
+            self.status_var.set(
+                f"Deleted {row['item']} and {removed} connected log "
+                + ("entry." if removed == 1 else "entries.")
+            )
+        else:
+            self.status_var.set(f"Deleted {row['item']}.")
 
     def _show_item_thumbnail(self, path: str) -> None:
         self._thumb_photo = None
@@ -1158,7 +1585,7 @@ class GrabberApp:
         amount_var = StringVar(value="" if fields.get("amount") is None else str(fields.get("amount")))
         level_var = StringVar(value="" if fields.get("level") is None else str(fields.get("level")))
         note_var = StringVar(value=fields.get("note") or "")
-        show_loot = row["kind"] == "xp" or bool(fields.get("drops") or fields.get("loot") or "amount" in fields)
+        show_loot = row["kind"] == "xp"
 
         body = ttk.Frame(dialog, padding=10)
         body.pack(fill=BOTH, expand=True)
@@ -1661,6 +2088,9 @@ class GrabberApp:
             return
         name = str(found.get("item") or "")
         store = resolve_store_name(self.conn, str(found.get("store") or ""))
+        if found.get("shop_picture") and not store:
+            self._item_scan_last = ""
+            return
         scan_key = name.casefold() if not store else f"{name.casefold()}@{store.casefold()}"
         if not name or scan_key == self._item_scan_last:
             return
@@ -1687,6 +2117,7 @@ class GrabberApp:
 
     def close(self) -> None:
         self._save_item_split()
+        self._save_item_field_heights()
         self._closing = True
         self.item_scan_on = False
         self.watching.set("0")
