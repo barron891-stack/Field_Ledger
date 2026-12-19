@@ -147,8 +147,12 @@ public class GrabXp {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int processId);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
   [StructLayout(LayoutKind.Sequential)]
   public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct POINT { public int X; public int Y; }
   public static IntPtr GameWindow;
   public static void EnableDpi() {
     try { SetProcessDpiAwareness(2); } catch { SetProcessDPIAware(); }
@@ -179,34 +183,17 @@ $rect = New-Object GrabXp+RECT
 $winW = $rect.Right - $rect.Left
 $winH = $rect.Bottom - $rect.Top
 if ($winW -lt 50 -or $winH -lt 50) { exit 0 }
-$script:CoverRects = New-Object System.Collections.Generic.List[object]
-$grabPid = 0
-[void][int]::TryParse($env:GRAB_PID, [ref]$grabPid)
-if ($grabPid -gt 0) {
-  $coverCallback = [GrabXp+EnumProc] {
-    param($hwnd, $lparam)
-    if (-not [GrabXp]::IsWindowVisible($hwnd) -or [GrabXp]::IsIconic($hwnd)) { return $true }
-    $windowPid = 0
-    [void][GrabXp]::GetWindowThreadProcessId($hwnd, [ref]$windowPid)
-    if ($windowPid -ne $grabPid) { return $true }
-    $cover = New-Object GrabXp+RECT
-    [void][GrabXp]::GetWindowRect($hwnd, [ref]$cover)
-    if (($cover.Right - $cover.Left) -ge 20 -and ($cover.Bottom - $cover.Top) -ge 20) {
-      $script:CoverRects.Add($cover)
-    }
-    return $true
-  }
-  [void][GrabXp]::EnumWindows($coverCallback, [IntPtr]::Zero)
-}
 function Test-Covered([int]$x, [int]$y, [int]$w, [int]$h) {
-  $right = $x + $w
-  $bottom = $y + $h
-  foreach ($cover in $script:CoverRects) {
-    if ($x -lt $cover.Right -and $right -gt $cover.Left -and $y -lt $cover.Bottom -and $bottom -gt $cover.Top) {
-      return $true
-    }
-  }
-  return $false
+  # A grabber window behind the game still has a rectangle over these crops.
+  # Skip the crop only when the game is not the window actually on top.
+  $point = New-Object GrabXp+POINT
+  $point.X = $x + [int]($w / 2)
+  $point.Y = $y + [int]($h / 2)
+  $hit = [GrabXp]::WindowFromPoint($point)
+  if ($hit -eq [IntPtr]::Zero) { return $true }
+  $root = [GrabXp]::GetAncestor($hit, 2)
+  if ($root -eq [IntPtr]::Zero) { $root = $hit }
+  return $root -ne [GrabXp]::GameWindow
 }
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
@@ -845,7 +832,6 @@ def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path]
             "GRAB_BATTLE": str(battle),
             "GRAB_HUD": str(hud),
             "GRAB_AREA": str(area),
-            "GRAB_PID": str(os.getpid()),
         },
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=False,

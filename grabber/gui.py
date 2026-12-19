@@ -1929,49 +1929,55 @@ class GrabberApp:
             self.root.after(4000, self._poll)
             return
         xp_notes = []
-        for kind, *payload in self.xp_watch.drain():
-            if kind == "error":
-                xp_notes.append(f"XP read error: {payload[0]}")
-                continue
-            folder = self.db_path.parent / "screenshots"
-            if kind == "area":
-                parsed, shot = payload
-                interior = latest_map_place(self.conn)
-                hud_name = str(parsed.get("area") or "")
-                if interior and hud_name.casefold() != interior.casefold():
-                    discard_shots([shot])
+        try:
+            drained = self.xp_watch.drain()
+            for kind, *payload in drained:
+                if kind == "error":
+                    xp_notes.append(f"XP read error: {payload[0]}")
                     continue
-                if store_area(self.conn, parsed, shot, folder, self.index):
-                    xp_notes.append(parsed["summary"])
-                continue
-            if self.xp_var.get() != "1":
+                folder = self.db_path.parent / "screenshots"
+                if kind == "area":
+                    parsed, shot = payload
+                    interior = latest_map_place(self.conn)
+                    hud_name = str(parsed.get("area") or "")
+                    if interior and hud_name.casefold() != interior.casefold():
+                        discard_shots([shot])
+                        continue
+                    if store_area(self.conn, parsed, shot, folder, self.index):
+                        xp_notes.append(parsed["summary"])
+                    continue
+                if self.xp_var.get() != "1":
+                    if kind == "battle":
+                        discard_shots([payload[1]])
+                    else:
+                        discard_shots(payload[1])
+                    continue
                 if kind == "battle":
-                    discard_shots([payload[1]])
+                    events, shot = payload
+                    if store_battles(self.conn, events, shot, folder, self.index):
+                        refresh_battles(self.conn)
+                        xp_notes.extend(event["summary"] for event in events)
+                        self._refresh_items_tab_if_idle()
+                        if self.notebook.tab(self.notebook.select(), "text") == "Pokémon":
+                            self._refresh_pokemon_tab()
+                    continue
+                parsed, images = payload
+                if kind == "xp_note":
+                    stored = attach_note(self.conn, parsed, images, folder)
+                elif kind == "xp_loot":
+                    stored = attach_loot(self.conn, parsed, images, folder)
+                elif kind == "xp_fill":
+                    stored = fill_xp(self.conn, parsed, images, folder)
                 else:
-                    discard_shots(payload[1])
-                continue
-            if kind == "battle":
-                events, shot = payload
-                if store_battles(self.conn, events, shot, folder, self.index):
-                    refresh_battles(self.conn)
-                    xp_notes.extend(event["summary"] for event in events)
+                    stored = store_xp(self.conn, parsed, images, folder, self.index)
+                if stored:
+                    xp_notes.append(parsed["summary"])
+                    self._refresh_sheet()
                     self._refresh_items_tab_if_idle()
-                    if self.notebook.tab(self.notebook.select(), "text") == "Pokémon":
-                        self._refresh_pokemon_tab()
-                continue
-            parsed, images = payload
-            if kind == "xp_note":
-                stored = attach_note(self.conn, parsed, images, folder)
-            elif kind == "xp_loot":
-                stored = attach_loot(self.conn, parsed, images, folder)
-            elif kind == "xp_fill":
-                stored = fill_xp(self.conn, parsed, images, folder)
-            else:
-                stored = store_xp(self.conn, parsed, images, folder, self.index)
-            if stored:
-                xp_notes.append(parsed["summary"])
-                self._refresh_sheet()
-                self._refresh_items_tab_if_idle()
+        except Exception as exc:  # noqa: BLE001
+            self.status_var.set(f"XP read error: {exc}")
+            self.root.after(2000, self._poll)
+            return
         if new_ids:
             stamp_new_tracker_locations(self.conn, new_ids)
             drop_johto_tracker_rows(self.conn)
