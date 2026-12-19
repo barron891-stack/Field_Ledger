@@ -11,6 +11,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from grabber.items import named_place
 from grabber.maps import best_page, humanize
 from grabber.paths import default_client
 from grabber.store import insert_event, upsert_summary
@@ -19,6 +20,45 @@ from grabber.wiki_index import align_subjects, canonical_title, title_index
 MAP_RE = re.compile(r"\[ChunkManager\] preparing tileset map=([A-Za-z0-9_]+)")
 CAPTURE_MARK = "[Battle] Room created: capture:"
 BATTLE_MARK = "[Battle] Room created:"
+
+
+def _last_entered(conn) -> str:
+    """Return the latest Entered or In place."""
+    rows = conn.execute(
+        """
+        SELECT subject, summary FROM events
+        WHERE kind = 'location'
+        ORDER BY id DESC
+        """
+    )
+    for row in rows:
+        summary = (row["summary"] or "").strip()
+        if summary.startswith("Entered ") or summary.startswith("In "):
+            return named_place(row["subject"] or "", summary)
+    return ""
+
+
+def _enter_named_map(conn, subject: str, patch: str, session_file: str, path: Path, line_no: int) -> int | None:
+    """Record Entered when a named cave or building map loads and the HUD did not."""
+    place = named_place(subject)
+    if not place:
+        return None
+    previous = _last_entered(conn)
+    if previous.casefold() == place.casefold():
+        return None
+    summary = f"Entered {place}" if previous else f"In {place}"
+    return insert_event(
+        conn,
+        patch=patch,
+        session_file=session_file,
+        kind="location",
+        subject=place,
+        summary=summary,
+        fields={"area": place, "label": place, "source": "map"},
+        evidence=f"{path.name}:{line_no}",
+        status="confirmed",
+        fingerprint=f"area-map:{path}:{line_no}:{place}",
+    )
 
 def client_root(path: Path | None = None) -> Path:
     """Return the game-client folder. A missing default folder still opens the window."""
@@ -124,6 +164,11 @@ def ingest_log(
                     added += 1
                     if new_ids is not None:
                         new_ids.append(stored)
+                    entered = _enter_named_map(conn, best_page(map_name, titles), patch, session_file, path, line_no)
+                    if entered:
+                        added += 1
+                        if new_ids is not None:
+                            new_ids.append(entered)
                 last_map = map_name
             continue
         if CAPTURE_MARK in line:

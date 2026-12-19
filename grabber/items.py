@@ -37,11 +37,49 @@ def is_item_thumbnail(path: Path, db_path: Path) -> bool:
     return resolved.parent == folder or folder in resolved.parents
 
 
-def location_before(conn, event_id: int) -> str:
-    """Return the area entered before this log row.
+_GENERIC_PLACES = {"johto", "johto overworld"}
 
-    Area lines such as Entered Route 32 are preferred. A map-load line is used
-    only when no area entry has been recorded yet.
+
+def named_place(subject: str, summary: str = "") -> str:
+    """Return a named place. A bare Johto map load is not a place."""
+    place = (subject or "").strip()
+    text = (summary or "").strip()
+    if not place:
+        if text.startswith("Entered ") or text.startswith("In "):
+            place = text.split(" ", 1)[-1]
+        elif text.startswith("Client loaded "):
+            place = text[len("Client loaded ") :]
+    if place.endswith("/Inventory"):
+        if text.startswith("Client loaded "):
+            place = text[len("Client loaded ") :]
+        else:
+            place = place[: -len("/Inventory")]
+    if place.casefold() in _GENERIC_PLACES:
+        return ""
+    return place
+
+
+def latest_map_place(conn) -> str:
+    """Return the named place from the latest map load. Johto overworld is blank."""
+    row = conn.execute(
+        """
+        SELECT subject, summary FROM events
+        WHERE kind = 'location' AND summary LIKE 'Client loaded %'
+        ORDER BY id DESC
+        LIMIT 1
+        """
+    ).fetchone()
+    if row is None:
+        return ""
+    return named_place(row["subject"] or "", row["summary"] or "")
+
+
+def location_before(conn, event_id: int) -> str:
+    """Return the place the player was in before this log row.
+
+    Entered and In lines count, and so does a named map load such as Union Cave.
+    A Johto overworld load means the player left that cave or building, so the
+    earlier indoor map is not used. The previous outdoor route stays in use.
     """
     rows = conn.execute(
         """
@@ -51,15 +89,24 @@ def location_before(conn, event_id: int) -> str:
         """,
         (event_id,),
     )
-    fallback = ""
+    left_interior = False
     for row in rows:
         summary = (row["summary"] or "").strip()
-        subject = (row["subject"] or "").strip()
         if summary.startswith("Entered ") or summary.startswith("In "):
-            return subject or summary.split(" ", 1)[-1]
-        if not fallback:
-            fallback = subject
-    return fallback
+            place = named_place(row["subject"] or "", summary)
+            if place:
+                return place
+            continue
+        if not summary.startswith("Client loaded "):
+            continue
+        place = named_place(row["subject"] or "", summary)
+        if not place:
+            left_interior = True
+            continue
+        if left_interior:
+            continue
+        return place
+    return ""
 
 
 def stamp_harvest_location(conn, event_id: int) -> str:
@@ -71,8 +118,6 @@ def stamp_harvest_location(conn, event_id: int) -> str:
     if row is None or row["kind"] != "xp":
         return ""
     location = location_before(conn, event_id)
-    if not location:
-        return ""
     try:
         fields = json.loads(row["fields_json"] or "{}")
     except json.JSONDecodeError:
@@ -80,15 +125,23 @@ def stamp_harvest_location(conn, event_id: int) -> str:
     if not isinstance(fields, dict):
         fields = {}
     summary = row["summary"] or ""
+    cleaned = re.sub(r"\s*Found at [^.]*\.", "", summary).strip()
+    if not location:
+        if fields.get("location") or cleaned != summary:
+            fields.pop("location", None)
+            conn.execute(
+                "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
+                (cleaned, json.dumps(fields, ensure_ascii=False), event_id),
+            )
+        return ""
     marker = f"Found at {location}."
-    changed = fields.get("location") != location or marker not in summary
+    updated = f"{cleaned} {marker}".strip()
+    changed = fields.get("location") != location or updated != summary
     fields["location"] = location
-    if marker not in summary:
-        summary = f"{summary.rstrip()} {marker}".strip()
     if changed:
         conn.execute(
             "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
-            (summary, json.dumps(fields, ensure_ascii=False), event_id),
+            (updated, json.dumps(fields, ensure_ascii=False), event_id),
         )
     return location
 
@@ -101,7 +154,7 @@ def stamp_latest_harvest(conn) -> None:
 
 
 def backfill_harvest_locations(conn) -> int:
-    """Fill location on XP rows that do not have it yet."""
+    """Fill or correct harvest locations from the place the player was in."""
     updated = 0
     for row in conn.execute("SELECT id, fields_json, summary FROM events WHERE kind = 'xp' ORDER BY id"):
         try:
@@ -109,10 +162,15 @@ def backfill_harvest_locations(conn) -> int:
         except json.JSONDecodeError:
             fields = {}
         location = fields.get("location") if isinstance(fields, dict) else ""
+        current = location_before(conn, int(row["id"]))
         marker = f"Found at {location}." if location else ""
-        if location and marker in (row["summary"] or ""):
+        if location and location == current and marker in (row["summary"] or ""):
             continue
-        if stamp_harvest_location(conn, int(row["id"])):
+        if not location and not current and "Found at " not in (row["summary"] or ""):
+            continue
+        before = location
+        stamp_harvest_location(conn, int(row["id"]))
+        if before != current or (location and not current):
             updated += 1
     if updated:
         conn.commit()
@@ -551,6 +609,8 @@ def remember_loot_icons(conn, db_path: Path, event_id: int) -> int:
     shot = fields.get("loot_screenshot")
     drops = _drops_from_fields(fields)
     if not shot or not drops:
+        return 0
+    if not any(_can_take_loot_thumbnail(item_record(conn, drop["item"])) for drop in drops):
         return 0
     return remember_loot_icons_from_shot(conn, db_path, drops, Path(shot))
 

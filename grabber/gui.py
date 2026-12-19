@@ -19,6 +19,7 @@ from grabber.items import (
     is_item_thumbnail,
     item_record,
     keep_item_thumbnails,
+    latest_map_place,
     remember_loot_icons_for,
     remember_scanned_item,
     resolve_store_name,
@@ -32,6 +33,7 @@ from grabber.battles import refresh_battles
 from grabber.pokemon import (
     backfill_tracker_locations,
     drop_johto_tracker_rows,
+    latest_area,
     pokemon_catalog,
     stamp_new_tracker_locations,
 )
@@ -1491,6 +1493,9 @@ class GrabberApp:
             return
         try:
             new_ids = watch_once(self.conn, self.client)
+            place = latest_area(self.conn)
+            if place:
+                self.xp_watch._tracker.area = place
             taken, error = capture_for_events(self.conn, new_ids, self.db_path.parent / "screenshots")
         except Exception as exc:  # noqa: BLE001
             self.status_var.set(f"Watch error: {exc}")
@@ -1504,6 +1509,11 @@ class GrabberApp:
             folder = self.db_path.parent / "screenshots"
             if kind == "area":
                 parsed, shot = payload
+                interior = latest_map_place(self.conn)
+                hud_name = str(parsed.get("area") or "")
+                if interior and hud_name.casefold() != interior.casefold():
+                    discard_shots([shot])
+                    continue
                 if store_area(self.conn, parsed, shot, folder, self.index):
                     xp_notes.append(parsed["summary"])
                 continue

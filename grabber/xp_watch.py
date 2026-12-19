@@ -1589,19 +1589,11 @@ def _wiki_places() -> tuple[dict[str, str], str]:
     conn = connect(db_path)
     try:
         index = title_index(conn)
-        last = ""
-        rows = conn.execute(
-            "SELECT fields_json FROM events WHERE kind = 'location' ORDER BY id DESC LIMIT 30"
-        ).fetchall()
-        for row in rows:
-            try:
-                fields = json.loads(row["fields_json"])
-            except json.JSONDecodeError:
-                continue
-            area = fields.get("area")
-            if area:
-                last = place_title(area, index)
-                break
+        from grabber.pokemon import latest_area
+
+        last = latest_area(conn)
+        if last:
+            last = place_title(last, index)
         return index, last
     finally:
         conn.close()

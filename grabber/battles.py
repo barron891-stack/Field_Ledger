@@ -132,7 +132,9 @@ def recover_battle_items(conn) -> int:
     added = 0
     known_items = set()
     shot_battle: dict[str, dict] = {}
-    for row in conn.execute("SELECT id, kind, subject, fields_json, evidence FROM events WHERE kind = 'battle' ORDER BY id"):
+    for row in conn.execute(
+        "SELECT id, kind, subject, summary, fields_json, evidence FROM events WHERE kind = 'battle' ORDER BY id"
+    ):
         fields = _fields(row)
         if fields.get("item"):
             known_items.add(
@@ -143,10 +145,18 @@ def recover_battle_items(conn) -> int:
             )
         shot = fields.get("screenshot") or row["evidence"]
         if shot and _is_xp_battle(row, fields):
-            shot_battle[str(shot)] = {"id": int(row["id"]), "fields": fields, "subject": row["subject"]}
+            shot_battle[str(shot)] = {
+                "id": int(row["id"]),
+                "fields": fields,
+                "subject": row["subject"],
+                "summary": row["summary"],
+            }
+    checked = False
     for shot, battle in shot_battle.items():
+        if battle["fields"].get("items_checked"):
+            continue
         path = Path(shot)
-        lines = ocr_saved_image(path)
+        lines = ocr_saved_image(path, timeout=8) if path.is_file() else []
         events = [event for event in parse_battle(lines) if event.get("item")]
         if not events:
             item = _partial_item(lines)
@@ -203,7 +213,16 @@ def recover_battle_items(conn) -> int:
             if stored:
                 added += 1
                 known_items.add(key)
-    if added:
+        battle["fields"]["items_checked"] = True
+        update_event(
+            conn,
+            battle["id"],
+            subject=battle["subject"],
+            summary=battle["summary"],
+            fields=battle["fields"],
+        )
+        checked = True
+    if added or checked:
         conn.commit()
     return added
 
@@ -233,15 +252,16 @@ def associate_battles(conn) -> int:
         fields = _fields(row)
         shot = str(fields.get("screenshot") or "")
         linked = shot_battle.get(shot)
-        location = ""
-        if linked is not None:
-            location = usable_route(str(linked["fields"].get("location") or ""))
-        if not location:
-            location = usable_route(str(fields.get("location") or "") or location_before(conn, int(row["id"])))
+        location = usable_route(location_before(conn, int(row["id"])))
+        if not location and linked is not None:
+            location = usable_route(location_before(conn, int(linked["row"]["id"])))
         if _is_item_battle(row, fields):
             changed = False
-            if location and fields.get("location") != location:
-                fields["location"] = location
+            if (fields.get("location") or "") != location:
+                if location:
+                    fields["location"] = location
+                else:
+                    fields.pop("location", None)
                 changed = True
             if fields.get("battle_type") != "wild":
                 fields["battle_type"] = "wild"
@@ -277,13 +297,15 @@ def associate_battles(conn) -> int:
         changed = (
             fields.get("battle_type") != battle_type
             or fields.get("wild_species") != wild
-            or fields.get("location") != location
+            or (fields.get("location") or "") != location
             or row["summary"] != summary
         )
         fields["battle_type"] = battle_type
         fields["wild_species"] = wild
         if location:
             fields["location"] = location
+        else:
+            fields.pop("location", None)
         if changed:
             update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
             updated += 1

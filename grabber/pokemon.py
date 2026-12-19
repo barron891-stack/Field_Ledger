@@ -4,38 +4,21 @@ from __future__ import annotations
 
 import json
 
-from grabber.items import location_before
+from grabber.items import location_before, named_place
 from grabber.store import delete_events
-
-_GENERIC_PLACES = {"johto", "johto overworld"}
 
 
 def usable_route(location: str) -> str:
     """Return a named route. A bare Johto map load is not a route."""
-    place = (location or "").strip()
-    if place.casefold() in _GENERIC_PLACES:
-        return ""
-    return place
+    return named_place(location)
 
 
 def latest_area(conn) -> str:
-    """Return the most recent entered area, or a map-load name if none exists."""
-    rows = conn.execute(
-        """
-        SELECT subject, summary FROM events
-        WHERE kind = 'location'
-        ORDER BY id DESC
-        """
-    )
-    fallback = ""
-    for row in rows:
-        summary = (row["summary"] or "").strip()
-        subject = (row["subject"] or "").strip()
-        if summary.startswith("Entered ") or summary.startswith("In "):
-            return usable_route(subject or summary.split(" ", 1)[-1])
-        if not fallback:
-            fallback = usable_route(subject)
-    return fallback
+    """Return the place the player is in now, including a named cave map load."""
+    row = conn.execute("SELECT MAX(id) AS id FROM events").fetchone()
+    if row is None or row["id"] is None:
+        return ""
+    return location_before(conn, int(row["id"]) + 1)
 
 
 def _fields(row) -> dict:
@@ -97,15 +80,19 @@ def backfill_tracker_locations(conn) -> int:
         if not _is_species_row(row, fields):
             continue
         saved = str(fields.get("location") or "").strip()
-        if saved and usable_route(saved):
+        current = usable_route(location_before(conn, int(row["id"])))
+        if saved and usable_route(saved) and saved == current:
             continue
-        if saved and not usable_route(saved):
-            fields.pop("location", None)
-            conn.execute(
-                "UPDATE events SET fields_json = ? WHERE id = ?",
-                (json.dumps(fields, ensure_ascii=False), int(row["id"])),
-            )
-        if stamp_tracker_location(conn, int(row["id"])):
+        if not current:
+            if saved:
+                fields.pop("location", None)
+                conn.execute(
+                    "UPDATE events SET fields_json = ? WHERE id = ?",
+                    (json.dumps(fields, ensure_ascii=False), int(row["id"])),
+                )
+                updated += 1
+            continue
+        if stamp_tracker_location(conn, int(row["id"]), location=current):
             updated += 1
     if updated:
         conn.commit()
