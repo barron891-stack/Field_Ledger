@@ -8,15 +8,16 @@ from pathlib import Path
 
 from grabber.export import export_packs, refresh_harvest_sheet
 from grabber.ingest import client_root, scan_logs, watch_once
+from grabber.paths import data_dir, out_dir as default_out_dir
 from grabber.store import connect, counts
 from grabber.wiki_index import align_subjects, refresh_pages
 
-ROOT = Path(__file__).resolve().parent.parent
-
 
 def _db_and_out(args: argparse.Namespace) -> tuple[Path, Path]:
-    db_path = Path(args.db) if args.db else ROOT / "data" / "grabber.sqlite"
-    out_dir = Path(args.out) if args.out else ROOT / "out"
+    db_path = Path(args.db) if args.db else data_dir() / "grabber.sqlite"
+    out_dir = Path(args.out) if args.out else default_out_dir()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     return db_path, out_dir
 
 
@@ -48,7 +49,10 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Database: {db_path}")
         conn.close()
         return
-    client = client_root(Path(args.client) if args.client else None)
+    try:
+        client = client_root(Path(args.client) if args.client else None)
+    except FileNotFoundError as exc:
+        raise SystemExit(str(exc)) from exc
     conn = connect(db_path)
 
     if command == "scan":

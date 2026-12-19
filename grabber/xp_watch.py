@@ -1557,7 +1557,9 @@ class XpTracker:
 
 def load_known_skills() -> None:
     """Skills already stored with an XP banner stay recognized after a restart."""
-    db_path = Path(__file__).resolve().parent.parent / "data" / "grabber.sqlite"
+    from grabber.paths import db_path as default_db_path
+
+    db_path = default_db_path()
     if not db_path.is_file():
         return
     conn = connect(db_path)
@@ -1579,7 +1581,9 @@ def load_known_skills() -> None:
 
 def _wiki_places() -> tuple[dict[str, str], str]:
     """Wiki titles and the last area already logged, so a restart does not repeat it."""
-    db_path = Path(__file__).resolve().parent.parent / "data" / "grabber.sqlite"
+    from grabber.paths import db_path as default_db_path
+
+    db_path = default_db_path()
     if not db_path.is_file():
         return {}, ""
     conn = connect(db_path)

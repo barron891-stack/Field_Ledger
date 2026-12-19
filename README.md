@@ -7,7 +7,15 @@ It uses files the game already writes:
 - `logs\*.log` — each time the client loads a map, and a count of capture rooms versus other battle rooms
 - `encounter_tracker_*.json` — the in-game shiny tracker (species, encounter counts, chain, shinies)
 
-While the window is open it can also read the game window: area names, skill XP banners, loot popups, failed-harvest sentences, the left combat log, item tooltips, and the selected shop item during an item scan. A shop scan saves that store and the buy cost charged there. Crafting recipes and extra shop notes can still be added by hand. The default client folder is `C:\Users\Steph\AppData\Roaming\Godot\app_userdata\game-client`.
+While the window is open it can also read the game window: area names, skill XP banners, loot popups, failed-harvest sentences, the left combat log, item tooltips, and the selected shop item during an item scan. A shop scan saves that store and the buy cost charged there. Crafting recipes and extra shop notes can still be added by hand. The default client folder is `%APPDATA%\Godot\app_userdata\game-client` for the Windows account that is signed in.
+
+## Install
+
+Download [PokeForceWikiGrabberSetup.exe](https://github.com/barron891-stack/PokeForce_Grabber/raw/master/release/PokeForceWikiGrabberSetup.exe) from this repository, or from the [latest GitHub release](https://github.com/barron891-stack/PokeForce_Grabber/releases/latest). On another Windows computer, run that installer. It does not need Python. It installs for the current user, adds a Start menu shortcut, and can add a desktop shortcut. Open **PokeForce Wiki Grabber** from the Start menu or the desktop. Windows 10 or later is required, because the grabber uses Windows OCR and the Godot client folder.
+
+The installed app keeps its database, pictures, and exports in `%LOCALAPPDATA%\PokeForce Wiki Grabber\`. Uninstalling the app leaves that folder in place.
+
+To rebuild the installer from this folder, install PyInstaller and Inno Setup 6, then run `packaging\build.ps1`.
 
 ## Run
 
@@ -148,4 +156,6 @@ The grabber rewrites `out\harvests.xlsx` when the window opens, when a harvest i
 
 ## Files
 
-The database is `data\grabber.sqlite`. Screenshots go in `data\screenshots\`. Item thumbnails go in `data\item_thumbs\`. Exports go in `out\`. Confirmed-log zips for email also go in `out\`.
+When the grabber is started with Python, the database is `data\grabber.sqlite`. Screenshots go in `data\screenshots\`. Item thumbnails go in `data\item_thumbs\`. Exports go in `out\`. Confirmed-log zips for email also go in `out\`.
+
+The installed app uses the same layout under `%LOCALAPPDATA%\PokeForce Wiki Grabber\`. **File → Open data folder** opens that data folder.

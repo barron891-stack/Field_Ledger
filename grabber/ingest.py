@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from grabber.maps import best_page, humanize
+from grabber.paths import default_client
 from grabber.store import insert_event, upsert_summary
 from grabber.wiki_index import align_subjects, canonical_title, title_index
 
@@ -19,14 +20,13 @@ MAP_RE = re.compile(r"\[ChunkManager\] preparing tileset map=([A-Za-z0-9_]+)")
 CAPTURE_MARK = "[Battle] Room created: capture:"
 BATTLE_MARK = "[Battle] Room created:"
 
-DEFAULT_CLIENT = Path(r"C:\Users\Steph\AppData\Roaming\Godot\app_userdata\game-client")
-
-
 def client_root(path: Path | None = None) -> Path:
-    root = path or DEFAULT_CLIENT
-    if not root.is_dir():
-        raise FileNotFoundError(f"Game client folder not found: {root}")
-    return root
+    """Return the game-client folder. A missing default folder still opens the window."""
+    if path is not None:
+        if not path.is_dir():
+            raise FileNotFoundError(f"Game client folder not found: {path}")
+        return path
+    return default_client()
 
 
 def iter_logs(root: Path) -> list[Path]:

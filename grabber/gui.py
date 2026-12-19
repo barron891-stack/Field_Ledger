@@ -968,8 +968,9 @@ class GrabberApp:
                 ),
             )
         tally = counts(self.conn)
+        client_note = "" if self.client.is_dir() else "  ·  game client folder not found"
         self.status_var.set(
-            f"{tally.get('events', 0)} stored facts  ·  client {self.client}  ·  db {self.db_path}"
+            f"{tally.get('events', 0)} stored facts  ·  client {self.client}  ·  db {self.db_path}{client_note}"
         )
 
     def rescan(self) -> None:
