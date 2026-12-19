@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import difflib
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +55,43 @@ _LOCATION_TITLES = {
     "Tohjo Falls",
 }
 
+# Names from the wiki's Johto list. Routes are stored as "Route 32", which is what the game shows.
+_WIKI_PLACES = (
+    "Azalea Town",
+    "Blackthorn City",
+    "Cherrygrove City",
+    "Cianwood City",
+    "Ecruteak City",
+    "Goldenrod City",
+    "Mahogany Town",
+    "New Bark Town",
+    "Olivine City",
+    "Violet City",
+    "Bell Tower",
+    "Burned Tower",
+    "Cliff Cave",
+    "Cliff Edge Gate",
+    "Dark Cave",
+    "Dragon's Den",
+    "Embedded Tower",
+    "Ice Path",
+    "Ilex Forest",
+    "Indigo Plateau",
+    "Lake of Rage",
+    "Mt. Mortar",
+    "Mt. Silver",
+    "Mt. Silver Cave",
+    "National Park",
+    "Ruins of Alph",
+    "Slowpoke Well",
+    "Sprout Tower",
+    "Team Rocket HQ",
+    "Union Cave",
+    "Victory Road",
+    "Whirl Islands",
+    *(f"Route {number}" for number in range(29, 49)),
+)
+
 
 def title_index(conn) -> dict[str, str]:
     """Map a case-folded title to the wiki's exact title."""
@@ -63,6 +102,71 @@ def title_index(conn) -> dict[str, str]:
 def canonical_title(name: str, index: dict[str, str]) -> str:
     cleaned = name.strip()
     return index.get(cleaned.casefold(), cleaned)
+
+
+def _norm_place(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", name.casefold())
+
+
+def _place_names(index: dict[str, str]) -> list[str]:
+    """Town, route, and location titles from the wiki cache, plus the Johto list."""
+    names: list[str] = []
+    seen: set[str] = set()
+    for title in index.values():
+        if title.endswith(" Gym"):
+            continue
+        groups = groups_for(title, [])
+        if not any(group in groups for group in ("Towns", "Routes", "Locations")):
+            continue
+        key = title.casefold()
+        if key not in seen:
+            names.append(title)
+            seen.add(key)
+    for title in _WIKI_PLACES:
+        spelled = index.get(title.casefold(), title)
+        key = spelled.casefold()
+        if key not in seen:
+            names.append(spelled)
+            seen.add(key)
+    return names
+
+
+def place_title(name: str, index: dict[str, str]) -> str:
+    """Use the wiki spelling when the on-screen area name matches a place page."""
+    cleaned = re.sub(r"\s+", " ", name).strip()
+    if not cleaned:
+        return cleaned
+    exact = index.get(cleaned.casefold())
+    if exact:
+        return exact
+    route = re.fullmatch(r"(?:route\s*)?(\d{1,2})", cleaned, re.IGNORECASE)
+    if route:
+        titled = f"Route {int(route.group(1))}"
+        return index.get(titled.casefold(), titled)
+    places = _place_names(index)
+    wanted = _norm_place(cleaned)
+    for title in places:
+        if _norm_place(title) == wanted:
+            return title
+    best = ""
+    best_score = 0.0
+    second = 0.0
+    for title in places:
+        score = difflib.SequenceMatcher(None, wanted, _norm_place(title)).ratio()
+        if score > best_score:
+            second = best_score
+            best_score = score
+            best = title
+        elif score > second:
+            second = score
+    if (
+        best
+        and best_score >= 0.88
+        and best_score - second >= 0.04
+        and abs(len(wanted) - len(_norm_place(best))) <= 2
+    ):
+        return best
+    return cleaned
 
 
 def page_count(conn) -> int:
@@ -168,6 +272,9 @@ def _aligned_subject(kind: str, subject: str, fields_json: str, index: dict[str,
             fields = json.loads(fields_json)
         except json.JSONDecodeError:
             return None
+        if fields.get("area") and not fields.get("map"):
+            area = fields["area"]
+            return canonical_title(area, index) if area.casefold() in index else None
         map_name = fields.get("map")
         if not map_name:
             return None

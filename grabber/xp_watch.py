@@ -17,18 +17,35 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from grabber.store import insert_event
-from grabber.wiki_index import canonical_title
+from grabber.store import connect, insert_event
+from grabber.wiki_index import canonical_title, place_title, title_index
 
 _AMOUNT = re.compile(r"\+(\d[\d,]*)\s*xp\b", re.IGNORECASE)
 _LEVEL = re.compile(r"\blv\.?\s*(\d+)\b", re.IGNORECASE)
 _PROGRESS = re.compile(r"(\d[\d,]*)\s*/\s*(\d[\d,]*)\s*xp\b", re.IGNORECASE)
 _LEVEL_UP = re.compile(r"level\s*up", re.IGNORECASE)
 _LOOT = re.compile(
-    r"(?:you|ou)\s*([a-z]{3,14})\s+(?:(\d[\d,]*)|[Il|]|an|a)\s+"
-    r"([A-Za-z][\w']*(?:\s+(?!you\b|ou\b)[A-Za-z][\w']*){0,4})",
+    r"(?:you|ou)\s+"
+    r"([a-z]{3,14})\s+"
+    r"(?:(\d[\d,]*)\s+x|(\d[\d,]*)|[Il|]|an|a)\s+"
+    r"([A-Za-z][\w'-]*(?:\s+(?!you\b|ou\b)[A-Za-z][\w'-]*){0,5})",
     re.IGNORECASE,
 )
+_LOOT_START = re.compile(
+    r"^(?:you|ou)\s*(?:foraged|mined|chopped|fished|caught|gather(?:ed)?|collect(?:ed)?|harvested)\b",
+    re.IGNORECASE,
+)
+_TIMES_VERBS = {"gather", "gathered", "collect", "collected"}
+_FARM_SKILLS = {"berry farming", "apricorn farming", "trim"}
+KNOWN_SKILLS = {
+    "foraging",
+    "mining",
+    "woodcutting",
+    "fishing",
+    "berry farming",
+    "apricorn farming",
+    "trim",
+}
 _SKILL_VERBS = {
     "mining": {"mined"},
     "foraging": {"foraged"},
@@ -42,10 +59,68 @@ _VERB_SKILLS = {
     "fished": "Fishing",
     "caught": "Fishing",
 }
-_BATTLE_NOISE = re.compile(r"entered the battle|wild .+ appeared|battle log", re.IGNORECASE)
+_BATTLE_NOISE = re.compile(
+    r"entered the battle|wild .+ appeared|battle log|exp\.?\s*points|was caught",
+    re.IGNORECASE,
+)
+_BATTLE_EXP = re.compile(
+    r"([A-Za-z][A-Za-z']*)\s+gained\s+(\d+)\s+exp\.?(?:\s+points)?",
+    re.IGNORECASE,
+)
+_BATTLE_CAUGHT = re.compile(
+    r"([A-Za-z][A-Za-z']*)\s+was\s+caught\b",
+    re.IGNORECASE,
+)
+_BATTLE_CAUGHT_GENERIC = re.compile(r"pok[eé]mon\s+was\s+caught", re.IGNORECASE)
+_BATTLE_NAME = r"[A-Za-z][A-Za-z0-9'♂♀.-]*"
+_BATTLE_STOLE = re.compile(
+    rf"(?:({_BATTLE_NAME})\s+)?stole\s+({_BATTLE_NAME})'s\s+(.+?)(?:!|$)",
+    re.IGNORECASE,
+)
+_BATTLE_DROPPED = re.compile(
+    rf"(?:the\s+wild\s+)?({_BATTLE_NAME})\s+dropped\s+(?:an?\s+|the\s+)?(.+?)(?:!|$)",
+    re.IGNORECASE,
+)
+_BATTLE_WILD = re.compile(
+    rf"(?:a|the)\s+wild\s+({_BATTLE_NAME})\s+(?:appeared|fainted)",
+    re.IGNORECASE,
+)
+_GENERIC_CATCH = {"pokemon", "pokémon", "the", "mon", "a"}
 _NOT_SKILL = re.compile(r"\.(?:png|jpe?g)\b|file explorer|clipchamp|visual search", re.IGNORECASE)
+_CLOCK = re.compile(r"\b\d{1,2}:\d{2}\s*[ap]m\b", re.IGNORECASE)
+_WEATHER = re.compile(r"weather\s*:", re.IGNORECASE)
+_PLACE = re.compile(r"^[A-Za-z][A-Za-z0-9 .'\-]{1,38}$")
+_NOT_PLACE = {
+    "mining",
+    "woodcutting",
+    "foraging",
+    "fishing",
+    "cooking",
+    "team",
+    "report a bug",
+    "weather",
+    "day",
+    "night",
+}
+
+def decode_powershell(data: bytes | str | None) -> str:
+    """Read PowerShell output that may be UTF-8 or the Windows code page."""
+    if data is None:
+        return ""
+    if isinstance(data, str):
+        return data
+    for encoding in ("utf-8", "cp1252", "mbcs"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
 
 _READ_SCRIPT = r"""
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
@@ -131,6 +206,9 @@ function Read-Region($fx, $fy, $fw, $fh, $outPath, $prefix, $scale) {
 Read-Region 0.68 0.78 0.32 0.22 $env:GRAB_LOOT 'LOOT|' 2
 Read-Region 0.28 0.02 0.38 0.18 $env:GRAB_CROP 'XP|' 3
 Read-Region 0.25 0.40 0.50 0.28 $env:GRAB_ACTION 'ACT|' 2
+Read-Region 0.00 0.04 0.18 0.92 $env:GRAB_BATTLE 'BAT|' 3
+Read-Region 0.00 0.02 0.18 0.10 $env:GRAB_HUD 'HUD|' 3
+Read-Region 0.34 0.01 0.32 0.12 $env:GRAB_AREA 'AREA|' 4
 """
 
 
@@ -149,6 +227,14 @@ _SKIP_CONTEXT = (
     "growing",
     "clear with",
 )
+
+
+def _keep_target(skill: str | None, target: str | None) -> bool:
+    """Plant names are harvest targets. A nearby player name is not."""
+    if not skill or not target or skill.casefold() not in _FARM_SKILLS:
+        return False
+    lowered = target.casefold()
+    return "berry" in lowered or "apricorn" in lowered
 
 
 def _context(lines: list[str]) -> tuple[str | None, str]:
@@ -171,8 +257,16 @@ def _context(lines: list[str]) -> tuple[str | None, str]:
     return target, " ".join(actions)
 
 
+def _drop_sentence(drop: dict) -> str:
+    quantity = drop["quantity"]
+    item = drop["item"]
+    if drop.get("times") or str(drop.get("verb") or "").casefold() in _TIMES_VERBS:
+        return f"You {drop['verb']} {quantity} x {item}."
+    return f"You {drop['verb']} {quantity} {item}."
+
+
 def _loot_record(drops: list[dict]) -> dict:
-    sentences = [f"You {drop['verb']} {drop['quantity']} {drop['item']}." for drop in drops]
+    sentences = [_drop_sentence(drop) for drop in drops]
     one = len(drops) == 1
     return {
         "verb": drops[0]["verb"],
@@ -183,22 +277,92 @@ def _loot_record(drops: list[dict]) -> dict:
     }
 
 
+_TIP = re.compile(r"\btip\b\s*:", re.IGNORECASE)
+_CORNER_NOISE = {"options", "send", "type a message...", "chat"}
+_NOTE_JUNK = re.compile(r"[^A-Za-zÀ-ÿ0-9\s.,!?'\-]")
+_NOTE_WORD = re.compile(r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'\-]*")
+
+
+def _clean_failure_line(text: str) -> str:
+    """Drop a stray OCR mark in front of an otherwise readable failure line."""
+    text = " ".join(text.split()).strip(" -")
+    text = re.sub(r"^[^A-Za-zÀ-ÿ]+", "", text).strip()
+    if re.match(r"^[A-Za-zÀ-ÿ]\s+[A-ZÀ-Ý]", text):
+        text = text.split(" ", 1)[1]
+    return text
+
+
+def _readable_failure(note: str, *, sentence: bool = True) -> bool:
+    """Hotbar icons and a faded toast turn into symbols. Those lines are not a sentence."""
+    if _NOTE_JUNK.search(note):
+        return False
+    words = note.replace(".", " ").replace("!", " ").replace("?", " ").replace(",", " ").split()
+    if not words:
+        return False
+    readable = [word for word in words if _NOTE_WORD.fullmatch(word.strip(".,!?'-"))]
+    if len(readable) != len(words):
+        return False
+    return len(readable) >= 3 if sentence else True
+
+
+def parse_failure_note(lines: list[str]) -> str:
+    """Text in the loot corner when a harvest fails. Tip boxes are left out."""
+    parts = []
+    for raw in lines:
+        text = _clean_failure_line(raw)
+        if not text or _TIP.match(text) or text.casefold() in _CORNER_NOISE:
+            continue
+        if _LOOT_START.match(text) or parse_loot([text]):
+            continue
+        if re.fullmatch(r"[\d\W]+", text):
+            continue
+        if not _readable_failure(text, sentence=False):
+            continue
+        parts.append(text)
+    note = re.sub(r"\s+", " ", " ".join(parts)).strip()
+    note = _TIP.sub("", note).strip(" .")
+    note = _clean_failure_line(note)
+    if len(note.split()) < 3 or len(note) < 12 or not _readable_failure(note):
+        return ""
+    if not note.endswith((".", "!", "?")):
+        note += "."
+    return note
+
+
+def _space_loot(text: str) -> str:
+    """OCR sometimes drops the spaces in a line such as You gather3xNomel Berry."""
+    text = " ".join(text.split())
+    text = re.sub(r"([A-Za-z])(\d)", r"\1 \2", text)
+    text = re.sub(r"(\d)\s*[xX]\s*", r"\1 x ", text)
+    return text
+
+
 def parse_loot(lines: list[str]) -> dict | None:
     """Read every gather line, such as a Tumblestone toast and a Stone toast together."""
-    text = " ".join(" ".join(raw.split()) for raw in lines)
+    text = _space_loot(" ".join(lines))
     drops = []
     seen: set[tuple[str, int, str]] = set()
     for match in _LOOT.finditer(text):
-        item = match.group(3).strip(" !.")
+        item = match.group(4).strip(" !.")
+        if item.casefold().startswith("x "):
+            item = item[2:].strip()
         if not item or "xp" in item.lower():
             continue
-        quantity = _number(match.group(2)) if match.group(2) else 1
+        if match.group(2):
+            quantity = _number(match.group(2))
+            times = True
+        elif match.group(3):
+            quantity = _number(match.group(3))
+            times = False
+        else:
+            quantity = 1
+            times = False
         verb = match.group(1).lower()
         key = (verb, quantity, item.casefold())
         if key in seen:
             continue
         seen.add(key)
-        drops.append({"verb": verb, "quantity": quantity, "item": item})
+        drops.append({"verb": verb, "quantity": quantity, "item": item, "times": times})
     if not drops:
         return None
     return _loot_record(drops)
@@ -230,6 +394,7 @@ def parse_toast(
     leveled_up = False
     progress = None
     skill = None
+    candidates: list[str] = []
     for line in lines:
         text = " ".join(line.split())
         if not text:
@@ -249,19 +414,63 @@ def parse_toast(
                 continue
             remainder = _AMOUNT.sub("", text).strip(" -")
             if remainder and any(character.isalpha() for character in remainder) and not _NOT_SKILL.search(remainder):
-                skill = skill or remainder
+                candidates.append(remainder)
             continue
         if found_level or found_progress:
             continue
         if _NOT_SKILL.search(text):
             continue
         if any(character.isalpha() for character in text):
-            skill = skill or text
+            candidates.append(text)
+    skill = next((text for text in candidates if text.casefold() in KNOWN_SKILLS), None)
+    if skill is None:
+        skill = next(
+            (
+                text
+                for text in candidates
+                if 1 <= len(text.split()) <= 3 and not any(character.isdigit() for character in text)
+            ),
+            None,
+        )
     target, action = _context(action_lines or [])
     loot = parse_loot(loot_lines or [])
-    if amount is None:
-        if not loot:
+    note = "" if loot else parse_failure_note(loot_lines or [])
+    if skill and skill.casefold() not in KNOWN_SKILLS:
+        if progress is not None:
+            KNOWN_SKILLS.add(skill.casefold())
+        elif loot:
+            skill = _VERB_SKILLS.get(loot["verb"])
+        else:
             return None
+    if not _keep_target(skill, target):
+        target = None
+    if amount is None and not loot:
+        if not progress or not skill:
+            return None
+        progress_key = f"{progress[0]}|{progress[1]}"
+        level_text = f" at level {level}" if level else ""
+        summary = f"{skill} gained XP{level_text}. Skill XP {progress[0]:,} / {progress[1]:,}."
+        banner_key = f"{skill}|bar|{level}|{progress_key}"
+        return {
+            "skill": skill,
+            "amount": None,
+            "level": level,
+            "leveled_up": leveled_up,
+            "progress_current": progress[0],
+            "progress_next": progress[1],
+            "target": target,
+            "action": action,
+            "item": None,
+            "quantity": None,
+            "verb": None,
+            "drops": [],
+            "loot": "",
+            "note": note,
+            "summary": f"{summary} {note}".strip() if note else summary,
+            "signature": banner_key,
+            "banner_key": banner_key,
+        }
+    if amount is None:
         skill = _VERB_SKILLS.get(loot["verb"], skill or "XP")
         return {
             "skill": skill,
@@ -277,6 +486,7 @@ def parse_toast(
             "verb": loot["verb"],
             "drops": loot["drops"],
             "loot": loot["loot"],
+            "note": "",
             "summary": loot["loot"],
             "signature": f"loot|{loot['loot']}",
             "banner_key": f"loot|{loot['loot']}",
@@ -292,6 +502,8 @@ def parse_toast(
     cause = ""
     if loot:
         cause += f" {loot['loot']}"
+    elif note:
+        cause += f" {note}"
     elif target:
         cause += f" Target: {target}."
     if action and not loot:
@@ -313,6 +525,7 @@ def parse_toast(
         "verb": loot["verb"] if loot else None,
         "drops": loot["drops"] if loot else [],
         "loot": loot["loot"] if loot else "",
+        "note": note,
         "summary": summary.strip(),
         "signature": banner_key,
         "banner_key": banner_key,
@@ -331,33 +544,263 @@ def _discard(paths: list[Path | None]) -> None:
             path.unlink(missing_ok=True)
 
 
-def read_toast() -> tuple[list[str], list[str], list[str], list[Path]]:
-    """OCR the skill banner, the center panel, and the bottom-right loot popup."""
+def _clean_battle_name(name: str) -> str:
+    cleaned = name.strip(" .!:-")
+    if cleaned.casefold() in _GENERIC_CATCH:
+        return ""
+    return cleaned
+
+
+def _clean_battle_item(name: str) -> str:
+    cleaned = " ".join(name.strip(" .!:-").split())
+    if cleaned.casefold() in {"", "hp", "the", "a", "an"}:
+        return ""
+    return cleaned
+
+
+def parse_battle(lines: list[str]) -> list[dict]:
+    """Read catch, Exp. Points, and item lines from the left combat log."""
+    text = " ".join(" ".join(line.split()) for line in lines)
+    events: list[dict] = []
+    seen: set[str] = set()
+    wild_seen: list[str] = []
+    for match in _BATTLE_WILD.finditer(text):
+        name = _clean_battle_name(match.group(1))
+        if name and name not in wild_seen:
+            wild_seen.append(name)
+    for match in _BATTLE_EXP.finditer(text):
+        name = _clean_battle_name(match.group(1))
+        amount = int(match.group(2))
+        if not name:
+            continue
+        key = f"exp|{name.casefold()}|{amount}"
+        if key in seen:
+            continue
+        seen.add(key)
+        events.append(
+            {
+                "key": key,
+                "subject": name,
+                "summary": f"{name} gained {amount} Exp. Points.",
+                "amount": amount,
+                "caught": False,
+                "species": name,
+                "wild_seen": wild_seen,
+            }
+        )
+    named_catch = False
+    for match in _BATTLE_CAUGHT.finditer(text):
+        name = _clean_battle_name(match.group(1))
+        if not name:
+            continue
+        key = f"catch|{name.casefold()}"
+        if key in seen:
+            continue
+        seen.add(key)
+        named_catch = True
+        events.append(
+            {
+                "key": key,
+                "subject": name,
+                "summary": f"{name} was caught.",
+                "amount": None,
+                "caught": True,
+                "species": name,
+                "wild_seen": wild_seen,
+            }
+        )
+    if not named_catch and _BATTLE_CAUGHT_GENERIC.search(text):
+        events.append(
+            {
+                "key": "catch|pokemon",
+                "subject": "Caught Pokémon",
+                "summary": "A Pokémon was caught.",
+                "amount": None,
+                "caught": True,
+                "species": None,
+                "wild_seen": wild_seen,
+            }
+        )
+    for match in _BATTLE_STOLE.finditer(text):
+        thief = _clean_battle_name(match.group(1) or "")
+        species = _clean_battle_name(match.group(2))
+        item = _clean_battle_item(match.group(3))
+        if not species or not item:
+            continue
+        key = f"steal|{thief.casefold()}|{species.casefold()}|{item.casefold()}"
+        if key in seen:
+            continue
+        seen.add(key)
+        who = f"{thief} stole " if thief else "Stole "
+        events.append(
+            {
+                "key": key,
+                "subject": species,
+                "summary": f"{who}{species}'s {item}.",
+                "amount": None,
+                "caught": False,
+                "species": species,
+                "item": item,
+                "method": "stolen",
+                "thief": thief,
+                "wild_seen": wild_seen or [species],
+            }
+        )
+    for match in _BATTLE_DROPPED.finditer(text):
+        species = _clean_battle_name(match.group(1))
+        item = _clean_battle_item(match.group(2))
+        if not species or not item:
+            continue
+        key = f"drop|{species.casefold()}|{item.casefold()}"
+        if key in seen:
+            continue
+        seen.add(key)
+        events.append(
+            {
+                "key": key,
+                "subject": species,
+                "summary": f"{species} dropped {item}.",
+                "amount": None,
+                "caught": False,
+                "species": species,
+                "item": item,
+                "method": "dropped",
+                "thief": "",
+                "wild_seen": wild_seen or [species],
+            }
+        )
+    for event in events:
+        event["wild_seen"] = list(event.get("wild_seen") or wild_seen)
+    return events
+
+
+def _clean_place(text: str) -> str | None:
+    cleaned = re.sub(r"\s+", " ", text).strip(" .")
+    if not _PLACE.match(cleaned):
+        return None
+    if cleaned.casefold() in _NOT_PLACE:
+        return None
+    if _CLOCK.search(cleaned) or _WEATHER.search(cleaned):
+        return None
+    if re.search(r"\bxp\b", cleaned, re.IGNORECASE):
+        return None
+    return cleaned
+
+
+def parse_area(hud_lines: list[str], area_lines: list[str]) -> dict | None:
+    """Read the named area from the top-left HUD, or from the entry banner."""
+    hud_name = None
+    for index, line in enumerate(hud_lines):
+        if index == 0 or not _CLOCK.search(line):
+            continue
+        hud_name = _clean_place(hud_lines[index - 1])
+        if hud_name:
+            break
+    banner_name = None
+    if any(_WEATHER.search(line) for line in area_lines):
+        for line in area_lines:
+            if _WEATHER.search(line):
+                continue
+            banner_name = _clean_place(line)
+            if banner_name:
+                break
+    name = hud_name or banner_name
+    if not name:
+        return None
+    name = place_title(name, {})
+    source = "hud" if hud_name else "banner"
+    banner = bool(banner_name and banner_name.casefold() == name.casefold())
+    if banner:
+        source = "banner"
+    return {"area": name, "source": source, "banner": banner}
+
+
+_OCR_FILE_SCRIPT = r"""
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+function Await([object]$WinRtTask, [type]$ResultType) {
+  $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+  $netTask = $asTask.Invoke($null, @($WinRtTask))
+  $netTask.Wait(-1) | Out-Null
+  $netTask.Result
+}
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) { throw 'Windows OCR is not available.' }
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:OCR_PATH)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+foreach ($line in $result.Lines) { Write-Output $line.Text }
+"""
+
+
+def ocr_saved_image(path: Path, timeout: float | None = None) -> list[str]:
+    """Read text from a saved combat-log crop."""
+    if not path.is_file():
+        return []
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", _OCR_FILE_SCRIPT],
+            capture_output=True,
+            env={**dict(**os.environ), "OCR_PATH": str(path)},
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return []
+    if completed.returncode != 0:
+        return []
+    stdout = decode_powershell(completed.stdout)
+    return [line.strip() for line in stdout.splitlines() if line.strip()]
+
+
+def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path], Path, list[str], list[str], Path, Path]:
+    """OCR the skill banner, loot popup, combat log, and the current area name."""
     banner = _temp_png("grabber-xp-")
     action = _temp_png("grabber-act-")
     loot = _temp_png("grabber-loot-")
+    battle = _temp_png("grabber-battle-")
+    hud = _temp_png("grabber-hud-")
+    area = _temp_png("grabber-area-")
     completed = subprocess.run(
         ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", _READ_SCRIPT],
         capture_output=True,
-        text=True,
         env={
             **dict(**os.environ),
             "GRAB_CROP": str(banner),
             "GRAB_ACTION": str(action),
             "GRAB_LOOT": str(loot),
+            "GRAB_BATTLE": str(battle),
+            "GRAB_HUD": str(hud),
+            "GRAB_AREA": str(area),
         },
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=False,
     )
     images = [banner, action, loot]
+    stdout = decode_powershell(completed.stdout)
+    stderr = decode_powershell(completed.stderr)
     if completed.returncode != 0:
-        _discard(images)
-        message = (completed.stderr or completed.stdout or "XP read failed").strip()
+        _discard([*images, battle, hud, area])
+        message = (stderr or stdout or "XP read failed").strip()
         raise RuntimeError(message.splitlines()[-1] if message else "XP read failed")
-    banner_lines = [line[3:] for line in completed.stdout.splitlines() if line.startswith("XP|")]
-    action_lines = [line[4:] for line in completed.stdout.splitlines() if line.startswith("ACT|")]
-    loot_lines = [line[5:] for line in completed.stdout.splitlines() if line.startswith("LOOT|")]
-    return banner_lines, action_lines, loot_lines, images
+    banner_lines = [line[3:] for line in stdout.splitlines() if line.startswith("XP|")]
+    action_lines = [line[4:] for line in stdout.splitlines() if line.startswith("ACT|")]
+    loot_lines = [line[5:] for line in stdout.splitlines() if line.startswith("LOOT|")]
+    battle_lines = [line[4:] for line in stdout.splitlines() if line.startswith("BAT|")]
+    hud_lines = [line[4:] for line in stdout.splitlines() if line.startswith("HUD|")]
+    area_lines = [line[5:] for line in stdout.splitlines() if line.startswith("AREA|")]
+    return banner_lines, action_lines, loot_lines, battle_lines, images, battle, hud_lines, area_lines, hud, area
 
 
 def _save_images(images: list[Path | None], folder: Path, stamp: str) -> list[str | None]:
@@ -394,6 +837,7 @@ def _xp_fields(parsed: dict, saved: list[str | None]) -> dict:
         "verb": parsed.get("verb"),
         "drops": parsed.get("drops") or [],
         "loot": parsed.get("loot") or "",
+        "note": parsed.get("note") or "",
         "screenshot": saved[0] if saved else None,
         "action_screenshot": saved[1] if len(saved) > 1 else None,
         "loot_screenshot": saved[2] if len(saved) > 2 else None,
@@ -405,8 +849,9 @@ def _rewrite_summary(parsed: dict) -> None:
     amount = parsed.get("amount")
     skill = parsed.get("skill") or "XP"
     loot = parsed.get("loot") or ""
+    note = parsed.get("note") or ""
     if amount is None:
-        parsed["summary"] = loot or skill
+        parsed["summary"] = " ".join(part for part in (loot or skill, note) if part).strip()
         return
     level_text = f" at level {parsed['level']}" if parsed.get("level") else ""
     up_text = ", level up" if parsed.get("leveled_up") else ""
@@ -416,6 +861,8 @@ def _rewrite_summary(parsed: dict) -> None:
     summary = f"{skill} gained {amount:,} XP{level_text}{up_text}.{progress_text}"
     if loot:
         summary = f"{summary} {loot}"
+    if note and note not in summary:
+        summary = f"{summary} {note}"
     parsed["summary"] = summary.strip()
     progress_key = ""
     if parsed.get("progress_current") is not None:
@@ -437,22 +884,30 @@ def _amount_from_progress(conn, parsed: dict, before_id: int | None = None) -> i
         args.append(before_id)
     sql += " ORDER BY id DESC LIMIT 30"
     rows = conn.execute(sql, args).fetchall()
+    pending = 0
     for row in rows:
         fields = json.loads(row["fields_json"])
         if fields.get("skill") != skill:
             continue
         previous = fields.get("progress_current")
-        if not isinstance(previous, int):
+        if isinstance(previous, int):
+            gained = current - previous - pending
+            if 0 < gained <= 100_000:
+                return gained
+            return None
+        amount = fields.get("amount")
+        if isinstance(amount, int) and amount > 0:
+            pending += amount
             continue
-        gained = current - previous
-        if 0 < gained <= 100_000:
-            return gained
         return None
     return None
 
 
 def store_xp(conn, parsed: dict, images: list[Path | None], folder: Path, index: dict[str, str]) -> bool:
     """Save one XP gain. Pictures are kept only when the row is new."""
+    if parsed.get("amount") is None and parsed.get("progress_current") is None:
+        _discard(images)
+        return False
     if parsed.get("amount") is None:
         gained = _amount_from_progress(conn, parsed)
         if gained is not None:
@@ -474,10 +929,96 @@ def store_xp(conn, parsed: dict, images: list[Path | None], folder: Path, index:
         fingerprint=f"xp-popup:{parsed['signature']}:{stamp}",
     )
     if stored:
+        from grabber.items import remember_loot_icons, stamp_harvest_location
+
+        stamp_harvest_location(conn, stored)
+        remember_loot_icons(conn, folder.parent / "grabber.sqlite", stored)
         conn.commit()
         return True
     _discard([Path(path) for path in saved if path])
     return False
+
+
+def store_battles(conn, events: list[dict], image: Path | None, folder: Path, index: dict[str, str]) -> bool:
+    """Save new catch, battle-XP, and battle-item lines from the combat log."""
+    if not events:
+        _discard([image])
+        return False
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    saved = None
+    if image is not None and image.is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / f"{stamp}-battle.png"
+        image.replace(dest)
+        saved = str(dest)
+    elif image is not None:
+        image.unlink(missing_ok=True)
+    stored_any = False
+    for event in events:
+        subject = canonical_title(event["subject"], index) if index else event["subject"]
+        stored = insert_event(
+            conn,
+            patch="2026-12 public test",
+            session_file=None,
+            kind="battle",
+            subject=subject,
+            summary=event["summary"],
+            fields={
+                "species": event.get("species"),
+                "amount": event.get("amount"),
+                "caught": event.get("caught"),
+                "item": event.get("item"),
+                "method": event.get("method"),
+                "thief": event.get("thief"),
+                "wild_seen": event.get("wild_seen") or [],
+                "screenshot": saved,
+            },
+            evidence=saved,
+            fingerprint=f"battle:{event['key']}:{stamp}",
+        )
+        stored_any = stored_any or bool(stored)
+    if stored_any:
+        conn.commit()
+        return True
+    if saved:
+        Path(saved).unlink(missing_ok=True)
+    return False
+
+
+def store_area(conn, parsed: dict, image: Path | None, folder: Path, index: dict[str, str]) -> bool:
+    """Save one area entry. The banner picture is discarded after the row is stored."""
+    del folder
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    if image is not None:
+        image.unlink(missing_ok=True)
+    name = place_title(parsed["area"], index) if index else parsed["area"]
+    if name != parsed["area"]:
+        parsed["summary"] = parsed["summary"].replace(parsed["area"], name)
+        parsed["area"] = name
+    subject = canonical_title(name, index) if index else name
+    stored = insert_event(
+        conn,
+        patch="2026-12 public test",
+        session_file=None,
+        kind="location",
+        subject=subject,
+        summary=parsed["summary"],
+        fields={
+            "area": name,
+            "label": name,
+            "source": parsed.get("source"),
+        },
+        status="confirmed",
+        fingerprint=f"area:{stamp}:{name}",
+    )
+    if stored:
+        conn.commit()
+        return True
+    return False
+
+
+def discard_shots(paths: list[Path | None]) -> None:
+    _discard(paths)
 
 
 def _same_popup(fields: dict, parsed: dict) -> bool:
@@ -515,7 +1056,7 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
         return False
     rows = conn.execute(
         """
-        SELECT id, summary, fields_json FROM events
+        SELECT id, summary, fields_json, status FROM events
         WHERE kind = 'xp'
         ORDER BY id DESC
         LIMIT 8
@@ -530,11 +1071,23 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
             fields = current
             break
     record = _merge_drops(fields, parsed) if fields is not None else None
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-    saved = _save_images(images, folder, stamp)
+    confirmed = match is not None and match["status"] == "confirmed"
+    if confirmed:
+        loot_image = images[2] if len(images) > 2 else None
+        _discard([path for path in images[:2]])
+        saved = [None, None, str(loot_image) if loot_image is not None and loot_image.is_file() else None]
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+        saved = _save_images(images, folder, stamp)
     loot_shot = saved[2] if len(saved) > 2 else None
-    _discard([Path(path) for path in saved[:2] if path])
+    if not confirmed:
+        _discard([Path(path) for path in saved[:2] if path])
+    db_path = folder.parent / "grabber.sqlite"
     if match is None or fields is None or record is None:
+        if confirmed and fields is not None and loot_shot:
+            from grabber.items import _drops_from_fields, remember_loot_icons_from_shot
+
+            remember_loot_icons_from_shot(conn, db_path, _drops_from_fields(fields), Path(loot_shot))
         if loot_shot:
             Path(loot_shot).unlink(missing_ok=True)
         return False
@@ -544,7 +1097,7 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
     fields["drops"] = record["drops"]
     old_loot = fields.get("loot") or ""
     fields["loot"] = record["loot"]
-    if loot_shot:
+    if loot_shot and not confirmed:
         fields["loot_screenshot"] = loot_shot
     summary = match["summary"].rstrip()
     if old_loot and old_loot in summary:
@@ -554,6 +1107,79 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
         "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
         (summary, json.dumps(fields, ensure_ascii=False), match["id"]),
     )
+    from grabber.items import remember_loot_icons, remember_loot_icons_from_shot, stamp_harvest_location
+
+    stamp_harvest_location(conn, int(match["id"]))
+    if confirmed and loot_shot:
+        remember_loot_icons_from_shot(conn, db_path, record["drops"], Path(loot_shot))
+        Path(loot_shot).unlink(missing_ok=True)
+    else:
+        remember_loot_icons(conn, db_path, int(match["id"]))
+    conn.commit()
+    parsed["summary"] = summary
+    return True
+
+
+def attach_note(conn, parsed: dict, images: list[Path | None], folder: Path) -> bool:
+    """Add a failed-harvest sentence to the XP row for the popup that is still open."""
+    note = parsed.get("note") or ""
+    if not note:
+        _discard(images)
+        return False
+    rows = conn.execute(
+        """
+        SELECT id, summary, fields_json, status FROM events
+        WHERE kind = 'xp'
+        ORDER BY id DESC
+        LIMIT 8
+        """
+    ).fetchall()
+    match = None
+    fields = None
+    for row in rows:
+        current = json.loads(row["fields_json"])
+        if _same_popup(current, parsed):
+            match = row
+            fields = current
+            break
+    confirmed = match is not None and match["status"] == "confirmed"
+    if confirmed:
+        loot_image = images[2] if len(images) > 2 else None
+        _discard([path for path in images[:2]])
+        saved = [None, None, str(loot_image) if loot_image is not None and loot_image.is_file() else None]
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+        saved = _save_images(images, folder, stamp)
+    loot_shot = saved[2] if len(saved) > 2 else None
+    if not confirmed:
+        _discard([Path(path) for path in saved[:2] if path])
+    db_path = folder.parent / "grabber.sqlite"
+    if match is None or fields is None or note.casefold() in (fields.get("note") or "").casefold():
+        if confirmed and fields is not None and loot_shot:
+            from grabber.items import _drops_from_fields, remember_loot_icons_from_shot
+
+            remember_loot_icons_from_shot(conn, db_path, _drops_from_fields(fields), Path(loot_shot))
+        if loot_shot:
+            Path(loot_shot).unlink(missing_ok=True)
+        return False
+    fields["note"] = note
+    if loot_shot and not confirmed:
+        fields["loot_screenshot"] = loot_shot
+    summary = match["summary"].rstrip()
+    if note not in summary:
+        summary = f"{summary} {note}".strip()
+    conn.execute(
+        "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
+        (summary, json.dumps(fields, ensure_ascii=False), match["id"]),
+    )
+    from grabber.items import remember_loot_icons, remember_loot_icons_from_shot, stamp_harvest_location, _drops_from_fields
+
+    stamp_harvest_location(conn, int(match["id"]))
+    if confirmed and loot_shot:
+        remember_loot_icons_from_shot(conn, db_path, _drops_from_fields(fields), Path(loot_shot))
+        Path(loot_shot).unlink(missing_ok=True)
+    else:
+        remember_loot_icons(conn, db_path, int(match["id"]))
     conn.commit()
     parsed["summary"] = summary
     return True
@@ -578,8 +1204,27 @@ def fill_xp(conn, parsed: dict, images: list[Path | None], folder: Path) -> bool
     incoming = parsed.get("loot") or ""
     for row in rows:
         current = json.loads(row["fields_json"])
-        if current.get("amount") not in (None, ""):
+        same_gain = (
+            current.get("skill") == parsed.get("skill")
+            and current.get("amount") == parsed.get("amount")
+            and parsed.get("amount") is not None
+        )
+        if current.get("amount") not in (None, "") and not (
+            same_gain and current.get("progress_current") is None and parsed.get("progress_current") is not None
+        ):
             continue
+        if same_gain and current.get("progress_current") is None and parsed.get("progress_current") is not None:
+            match = row
+            fields = current
+            break
+        if (
+            parsed.get("progress_current") is not None
+            and current.get("skill") == parsed.get("skill")
+            and current.get("progress_current") == parsed.get("progress_current")
+        ):
+            match = row
+            fields = current
+            break
         stored = current.get("loot") or ""
         if not stored:
             continue
@@ -611,6 +1256,9 @@ def fill_xp(conn, parsed: dict, images: list[Path | None], folder: Path) -> bool
         "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
         (summary, json.dumps(fields, ensure_ascii=False), match["id"]),
     )
+    from grabber.items import stamp_harvest_location
+
+    stamp_harvest_location(conn, int(match["id"]))
     conn.commit()
     parsed["summary"] = summary
     return True
@@ -618,9 +1266,73 @@ def fill_xp(conn, parsed: dict, images: list[Path | None], folder: Path) -> bool
 
 def _drop_keys(parsed: dict) -> set[tuple[str, int, str]]:
     return {
-        (drop["verb"], drop["quantity"], drop["item"].casefold())
+        (drop["verb"], int(drop["quantity"]), drop["item"].casefold())
         for drop in parsed.get("drops") or []
     }
+
+
+def _apply_drop_list(parsed: dict, drops: list[dict]) -> dict:
+    """Replace the loot on a reading and rebuild its summary."""
+    updated = dict(parsed)
+    if drops:
+        updated.update(_loot_record(drops))
+    else:
+        updated["drops"] = []
+        updated["loot"] = ""
+        updated["item"] = None
+        updated["quantity"] = None
+        updated["verb"] = None
+    _rewrite_summary(updated)
+    return updated
+
+
+def apply_loot_edit(
+    fields: dict,
+    summary: str,
+    drops: list[dict],
+    amount: int | None,
+    level: int | None,
+    note: str,
+) -> tuple[dict, str]:
+    """Apply a hand correction and keep the summary lined up with the loot."""
+    old_drops = list(fields.get("drops") or [])
+    old_loot = fields.get("loot") or ""
+    old_amount = fields.get("amount")
+    old_level = fields.get("level")
+    old_note = fields.get("note") or ""
+    updated = dict(fields)
+    if drops:
+        updated.update(_loot_record(drops))
+    else:
+        updated["drops"] = []
+        updated["loot"] = ""
+        updated["item"] = None
+        updated["quantity"] = None
+        updated["verb"] = None
+    if amount is not None:
+        updated["amount"] = amount
+    if level is not None:
+        updated["level"] = level
+    updated["note"] = note
+    new_loot = updated.get("loot") or ""
+    if old_loot and old_loot != new_loot:
+        summary = summary.replace(old_loot, "")
+    for drop in old_drops:
+        sentence = _drop_sentence(drop)
+        if sentence not in new_loot:
+            summary = summary.replace(sentence, "")
+    if isinstance(old_amount, int) and amount is not None and old_amount != amount:
+        summary = summary.replace(f"gained {old_amount:,} XP", f"gained {amount:,} XP", 1)
+    if isinstance(old_level, int) and level is not None and old_level != level:
+        summary = summary.replace(f"at level {old_level}", f"at level {level}", 1)
+    if old_note and old_note not in note:
+        summary = summary.replace(old_note, note)
+    elif note and note not in summary:
+        summary = f"{summary} {note}".strip()
+    summary = re.sub(r"\s{2,}", " ", summary).strip()
+    if new_loot and new_loot not in summary:
+        summary = f"{summary} {new_loot}".strip()
+    return updated, summary
 
 
 class XpTracker:
@@ -631,7 +1343,19 @@ class XpTracker:
         self.loot = ""
         self.drops: set[tuple[str, int, str]] = set()
         self.progress: int | None = None
+        self.open_skill = ""
+        self.open_amount: int | None = None
+        self.open_target = ""
+        self.note = ""
         self.misses = 0
+        self.stale_drops: set[tuple[str, int, str]] = set()
+        self.seen_loot: set[tuple[str, int, str]] = set()
+        self.loot_misses = 0
+        self.seen_battle: set[str] = set()
+        self.battle_misses = 0
+        self.area = ""
+        self.area_candidate = ""
+        self.area_hits = 0
 
     def _remember(self, parsed: dict, drops: set[tuple[str, int, str]]) -> None:
         self.banner_key = parsed["banner_key"]
@@ -639,21 +1363,121 @@ class XpTracker:
         self.drops = drops
         if parsed.get("progress_current") is not None:
             self.progress = parsed["progress_current"]
+        if parsed.get("skill"):
+            self.open_skill = parsed["skill"]
+        if parsed.get("amount") is not None:
+            self.open_amount = parsed["amount"]
+        if parsed.get("target"):
+            self.open_target = parsed["target"]
+        if parsed.get("note"):
+            self.note = parsed["note"]
+        if drops:
+            self.seen_loot |= drops
+            self.loot_misses = 0
         self.misses = 0
+
+    def _same_open_harvest(self, parsed: dict) -> bool:
+        """The same skill banner is still up, even when the progress bar was not read."""
+        if not self.banner_key or not self.open_skill:
+            return False
+        skill = parsed.get("skill") or ""
+        if skill and skill != self.open_skill:
+            return False
+        amount = parsed.get("amount")
+        if amount is not None and self.open_amount is not None and amount != self.open_amount:
+            return False
+        target = parsed.get("target") or ""
+        if target and self.open_target and target != self.open_target:
+            return False
+        return True
 
     def take(self, parsed: dict | None, images: list[Path]) -> tuple[str, dict, list[Path]] | None:
         if parsed is None:
             self.misses += 1
-            if self.misses >= 2:
+            self.loot_misses += 1
+            if self.loot_misses >= 8:
+                self.seen_loot = set()
+            if self.misses >= 4:
                 self.banner_key = ""
                 self.loot = ""
                 self.drops = set()
                 self.progress = None
+                self.open_skill = ""
+                self.open_amount = None
+                self.open_target = ""
+                self.note = ""
+                self.stale_drops = set()
             _discard(images)
             return None
-        drops = _drop_keys(parsed)
+        raw_keys = _drop_keys(parsed)
         progress = parsed.get("progress_current")
         new_rock = progress is not None and self.progress is not None and progress != self.progress
+        # A loot popup stays up for several seconds. Lines from the previous
+        # harvest are still in that corner when the next one starts.
+        if new_rock or (self.open_skill and not self._same_open_harvest(parsed)):
+            self.stale_drops |= set(self.drops)
+        self.stale_drops &= raw_keys
+        if self.stale_drops:
+            kept = [
+                drop
+                for drop in parsed.get("drops") or []
+                if (drop["verb"], int(drop["quantity"]), drop["item"].casefold()) not in self.stale_drops
+            ]
+            if len(kept) != len(parsed.get("drops") or []):
+                parsed = _apply_drop_list(parsed, kept)
+        drops = _drop_keys(parsed)
+        if drops:
+            self.loot_misses = 0
+        else:
+            self.loot_misses += 1
+            if self.loot_misses >= 8:
+                self.seen_loot = set()
+        if (
+            parsed.get("amount") is None
+            and parsed.get("progress_current") is None
+            and not drops
+            and not parsed.get("note")
+        ):
+            _discard(images)
+            return None
+        if (
+            parsed.get("amount") is None
+            and parsed.get("progress_current") is None
+            and drops
+            and drops <= self.seen_loot
+        ):
+            _discard(images)
+            return None
+        progress = parsed.get("progress_current")
+        new_rock = progress is not None and self.progress is not None and progress != self.progress
+        if not new_rock and self.progress is not None and progress == self.progress:
+            if "|bar|" in self.banner_key and parsed.get("amount") is not None:
+                self._remember(parsed, drops or self.drops)
+                return ("xp_fill", parsed, images)
+            if drops and not drops <= self.drops:
+                self._remember(parsed, self.drops | drops)
+                return ("xp_loot", parsed, images)
+            self.misses = 0
+            _discard(images)
+            return None
+        if not new_rock and self._same_open_harvest(parsed):
+            adds_amount = parsed.get("amount") is not None and self.open_amount is None
+            adds_progress = progress is not None and self.progress is None
+            adds_loot = bool(drops) and not self.drops
+            note = parsed.get("note") or ""
+            adds_note = bool(note) and note.casefold() not in (self.note or "").casefold()
+            if adds_amount or adds_progress:
+                self._remember(parsed, drops or self.drops)
+                return ("xp_fill", parsed, images)
+            if adds_note:
+                self._remember(parsed, drops or self.drops)
+                return ("xp_note", parsed, images)
+            if adds_loot:
+                self._remember(parsed, drops)
+                return ("xp_loot", parsed, images)
+            self.misses = 0
+            _discard(images)
+            return None
         same = bool(self.drops and drops and not new_rock and (drops & self.drops))
         if same and parsed["banner_key"] == self.banner_key:
             if drops > self.drops:
@@ -672,8 +1496,111 @@ class XpTracker:
             self.misses = 0
             _discard(images)
             return None
-        self._remember(parsed, drops or self.drops)
+        # A harvest, including a failed one, always shows an XP gain.
+        # Loot or a failure sentence with no XP is a leftover popup.
+        if parsed.get("amount") is None and parsed.get("progress_current") is None:
+            _discard(images)
+            return None
+        self._remember(parsed, drops)
         return ("xp", parsed, images)
+
+    def take_battle(self, events: list[dict]) -> list[dict]:
+        """New catch and Exp. Points lines. Repeats of the open log are ignored."""
+        if not events:
+            self.battle_misses += 1
+            if self.battle_misses >= 3:
+                self.seen_battle.clear()
+            return []
+        self.battle_misses = 0
+        fresh = []
+        for event in events:
+            if event["key"] in self.seen_battle:
+                continue
+            self.seen_battle.add(event["key"])
+            fresh.append(event)
+        return fresh
+
+    def take_area(
+        self, parsed: dict | None, hud_image: Path | None, area_image: Path | None
+    ) -> tuple[str, dict, Path | None] | None:
+        """Log an area once, after the same name is read again or the banner names it."""
+        image = area_image if parsed and parsed.get("source") == "banner" else hud_image
+        other = hud_image if image is area_image else area_image
+        if parsed is None:
+            self.area_candidate = ""
+            self.area_hits = 0
+            _discard([hud_image, area_image])
+            return None
+        _discard([other])
+        name = parsed["area"]
+        if self.area and name.casefold() == self.area.casefold():
+            self.area_candidate = ""
+            self.area_hits = 0
+            _discard([image])
+            return None
+        if name.casefold() != self.area_candidate.casefold():
+            self.area_candidate = name
+            self.area_hits = 1
+        else:
+            self.area_hits += 1
+        needed = 1 if parsed.get("banner") else 2
+        if self.area_hits < needed:
+            _discard([image])
+            return None
+        previous = self.area
+        self.area = name
+        self.area_candidate = ""
+        self.area_hits = 0
+        parsed["summary"] = f"Entered {name}" if previous else f"In {name}"
+        return ("area", parsed, image)
+
+
+def load_known_skills() -> None:
+    """Skills already stored with an XP banner stay recognized after a restart."""
+    db_path = Path(__file__).resolve().parent.parent / "data" / "grabber.sqlite"
+    if not db_path.is_file():
+        return
+    conn = connect(db_path)
+    try:
+        rows = conn.execute("SELECT subject, fields_json FROM events WHERE kind = 'xp'").fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        name = (row["subject"] or "").strip()
+        if not name or name.casefold() in {"xp", "arcade"} or name.lower().endswith(".png"):
+            continue
+        try:
+            fields = json.loads(row["fields_json"])
+        except json.JSONDecodeError:
+            continue
+        if fields.get("amount") is not None or fields.get("progress_current") is not None:
+            KNOWN_SKILLS.add(name.casefold())
+
+
+def _wiki_places() -> tuple[dict[str, str], str]:
+    """Wiki titles and the last area already logged, so a restart does not repeat it."""
+    db_path = Path(__file__).resolve().parent.parent / "data" / "grabber.sqlite"
+    if not db_path.is_file():
+        return {}, ""
+    conn = connect(db_path)
+    try:
+        index = title_index(conn)
+        last = ""
+        rows = conn.execute(
+            "SELECT fields_json FROM events WHERE kind = 'location' ORDER BY id DESC LIMIT 30"
+        ).fetchall()
+        for row in rows:
+            try:
+                fields = json.loads(row["fields_json"])
+            except json.JSONDecodeError:
+                continue
+            area = fields.get("area")
+            if area:
+                last = place_title(area, index)
+                break
+        return index, last
+    finally:
+        conn.close()
 
 
 class XpWatch:
@@ -684,12 +1611,16 @@ class XpWatch:
         self._thread: threading.Thread | None = None
         self._tracker = XpTracker()
         self._queue: queue.Queue = queue.Queue()
+        self._index: dict[str, str] = {}
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
         self._tracker = XpTracker()
+        self._index, last_area = _wiki_places()
+        load_known_skills()
+        self._tracker.area = last_area
         self._thread = threading.Thread(target=self._run, name="xp-watch", daemon=True)
         self._thread.start()
 
@@ -710,11 +1641,33 @@ class XpWatch:
     def _run(self) -> None:
         while not self._stop.is_set():
             try:
-                banner_lines, action_lines, loot_lines, images = read_toast()
+                (
+                    banner_lines,
+                    action_lines,
+                    loot_lines,
+                    battle_lines,
+                    images,
+                    battle_image,
+                    hud_lines,
+                    area_lines,
+                    hud_image,
+                    area_image,
+                ) = read_toast()
             except Exception as exc:  # noqa: BLE001 - report and keep watching
                 self._queue.put(("error", str(exc)))
                 self._stop.wait(2)
                 continue
+            seen = parse_area(hud_lines, area_lines)
+            if seen is not None:
+                seen["area"] = place_title(seen["area"], self._index)
+            area = self._tracker.take_area(seen, hud_image, area_image)
+            if area is not None:
+                self._queue.put(area)
+            fresh_battle = self._tracker.take_battle(parse_battle(battle_lines))
+            if fresh_battle:
+                self._queue.put(("battle", fresh_battle, battle_image))
+            else:
+                _discard([battle_image])
             parsed = parse_toast(banner_lines, action_lines, loot_lines)
             decision = self._tracker.take(parsed, images)
             if decision is not None:

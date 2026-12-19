@@ -7,7 +7,10 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from grabber.items import is_item_thumbnail
 from grabber.store import auto_screenshot_kinds
+
+_SHOT_KEYS = ("screenshot", "action_screenshot", "loot_screenshot")
 
 
 def capture(dest: Path) -> Path:
@@ -100,6 +103,7 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
     """Screenshot the game window for new facts whose kind is enabled.
 
     The picture is stored on the row. A log citation already in evidence is left as it is.
+    Location and tracker rows are logged without a picture.
     """
     enabled = auto_screenshot_kinds(conn)
     taken = 0
@@ -109,7 +113,7 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
             "SELECT kind, evidence, fields_json FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
-        if row is None or row["kind"] not in enabled:
+        if row is None or row["kind"] not in enabled or row["kind"] in {"location", "tracker"}:
             continue
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         dest = folder / f"{stamp}-{row['kind']}-{event_id}.png"
@@ -134,3 +138,147 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
     if taken:
         conn.commit()
     return taken, error
+
+
+def pictures_for_event(evidence: str | None, fields_json: str | None) -> list[tuple[str, Path]]:
+    """Pictures saved with one log row, labeled for the review menu."""
+    fields = _fields(fields_json)
+    labeled = (
+        ("screenshot", "Banner"),
+        ("action_screenshot", "Action"),
+        ("loot_screenshot", "Loot"),
+    )
+    found: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    for key, label in labeled:
+        value = fields.get(key)
+        if not value:
+            continue
+        path = Path(value)
+        if path in seen:
+            continue
+        seen.add(path)
+        if key == "screenshot" and not fields.get("action_screenshot") and not fields.get("loot_screenshot"):
+            label = "Picture"
+        found.append((label, path))
+    if evidence and str(evidence).lower().endswith(".png"):
+        path = Path(evidence)
+        if path not in seen:
+            found.append(("Picture", path))
+    return found
+
+
+def _picture_paths(evidence: str | None, fields: dict) -> list[Path]:
+    found: list[Path] = []
+    values = [evidence, *(fields.get(key) for key in _SHOT_KEYS)]
+    for value in values:
+        if not value or not str(value).lower().endswith(".png"):
+            continue
+        path = Path(value)
+        if path not in found:
+            found.append(path)
+    return found
+
+
+def _fields(raw: str | None) -> dict:
+    try:
+        fields = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return fields if isinstance(fields, dict) else {}
+
+
+def _user_picture(evidence: str | None, fields: dict) -> bool:
+    """Hotkey screenshots are kept. The user took those on purpose."""
+    values = [evidence, *(fields.get(key) for key in _SHOT_KEYS)]
+    return any(value and "-hotkey." in str(value).lower() for value in values)
+
+
+def release_pictures(conn, folder: Path, event_ids: list[int] | None = None) -> int:
+    """Drop pictures for confirmed rows. A file stays if a raw or rejected row still uses it."""
+    folder = folder.resolve()
+    db_path = folder.parent / "grabber.sqlite"
+    rows = conn.execute("SELECT id, status, evidence, fields_json FROM events").fetchall()
+    kept: set[Path] = set()
+    targets = []
+    wanted = None if event_ids is None else set(event_ids)
+    for row in rows:
+        fields = _fields(row["fields_json"])
+        paths = _picture_paths(row["evidence"], fields)
+        if row["status"] != "confirmed" or _user_picture(row["evidence"], fields):
+            for path in paths:
+                try:
+                    kept.add(path.resolve())
+                except OSError:
+                    kept.add(path)
+            continue
+        if wanted is not None and row["id"] not in wanted:
+            for path in paths:
+                try:
+                    kept.add(path.resolve())
+                except OSError:
+                    kept.add(path)
+            continue
+        targets.append((row, fields, paths))
+    deleted = 0
+    for row, fields, paths in targets:
+        changed = False
+        for key in _SHOT_KEYS:
+            if key in fields:
+                fields.pop(key, None)
+                changed = True
+        evidence = row["evidence"]
+        if evidence and str(evidence).lower().endswith(".png"):
+            evidence = None
+            changed = True
+        if changed:
+            conn.execute(
+                "UPDATE events SET fields_json = ?, evidence = ? WHERE id = ?",
+                (json.dumps(fields, ensure_ascii=False), evidence, row["id"]),
+            )
+        for path in paths:
+            try:
+                resolved = path.resolve()
+            except OSError:
+                resolved = path
+            if resolved in kept:
+                continue
+            if folder not in resolved.parents and resolved.parent != folder:
+                continue
+            if is_item_thumbnail(resolved, db_path):
+                continue
+            if resolved.is_file():
+                resolved.unlink()
+                deleted += 1
+            kept.add(resolved)
+    if targets:
+        conn.commit()
+    return deleted
+
+
+def drop_unreferenced_pictures(conn, folder: Path) -> int:
+    """Delete screenshot files that no remaining row still points at."""
+    folder = folder.resolve()
+    db_path = folder.parent / "grabber.sqlite"
+    if not folder.is_dir():
+        return 0
+    kept: set[Path] = set()
+    for row in conn.execute("SELECT evidence, fields_json FROM events"):
+        for path in _picture_paths(row["evidence"], _fields(row["fields_json"])):
+            try:
+                kept.add(path.resolve())
+            except OSError:
+                kept.add(path)
+    deleted = 0
+    for path in folder.glob("*.png"):
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        if resolved in kept:
+            continue
+        if is_item_thumbnail(resolved, db_path):
+            continue
+        path.unlink(missing_ok=True)
+        deleted += 1
+    return deleted

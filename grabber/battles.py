@@ -1,0 +1,340 @@
+"""Wild and trainer battles, and items taken from those fights."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+from grabber.items import location_before
+from grabber.pokemon import usable_route
+from grabber.store import delete_events, insert_event, update_event
+from grabber.xp_watch import ocr_saved_image, parse_battle
+
+
+def _fields(row) -> dict:
+    try:
+        fields = json.loads(row["fields_json"] or "{}")
+    except json.JSONDecodeError:
+        fields = {}
+    return fields if isinstance(fields, dict) else {}
+
+
+def _when(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_xp_battle(row, fields: dict) -> bool:
+    return row["kind"] == "battle" and fields.get("amount") is not None and not fields.get("item")
+
+
+def _is_item_battle(row, fields: dict) -> bool:
+    return row["kind"] == "battle" and bool(fields.get("item"))
+
+
+def _tracker_increases(conn) -> list[dict]:
+    last: dict[str, int] = {}
+    rows = []
+    for row in conn.execute(
+        """
+        SELECT id, subject, fields_json, created_at
+        FROM events
+        WHERE kind = 'tracker' AND status IN ('raw', 'confirmed')
+        ORDER BY id
+        """
+    ):
+        fields = _fields(row)
+        if row["subject"] == "Shiny log" or "species_id" not in fields:
+            continue
+        lifetime = int(fields.get("lifetime_encounters") or 0)
+        previous = last.get(row["subject"])
+        last[row["subject"]] = lifetime
+        if lifetime <= 0:
+            continue
+        if previous is not None and lifetime <= previous:
+            continue
+        rows.append(
+            {
+                "id": int(row["id"]),
+                "species": row["subject"],
+                "created_at": row["created_at"],
+                "location": usable_route(str(fields.get("location") or "") or location_before(conn, int(row["id"]))),
+            }
+        )
+    return rows
+
+
+def _species_from_tracker(trackers: list[dict], previous_battle_at: str | None, battle_at: str) -> list[str]:
+    battle_time = _when(battle_at)
+    previous_time = _when(previous_battle_at) if previous_battle_at else None
+    if battle_time is None:
+        return []
+    window = []
+    for row in trackers:
+        stamp = _when(row["created_at"])
+        if stamp is None or stamp > battle_time:
+            continue
+        if previous_time is not None and stamp <= previous_time:
+            continue
+        if (battle_time - stamp).total_seconds() > 90:
+            continue
+        window.append(row)
+    by_time: dict[str, list[dict]] = {}
+    for row in window:
+        by_time.setdefault(row["created_at"], []).append(row)
+    species: list[str] = []
+    for group in by_time.values():
+        names = []
+        for row in group:
+            if row["species"] not in names:
+                names.append(row["species"])
+        if len(names) >= 3:
+            continue
+        for name in names:
+            if name not in species:
+                species.append(name)
+    return species
+
+
+_BAD_ITEMS = {
+    "fainted",
+    "inted",
+    "appeared",
+    "battle",
+    "points",
+    "critical",
+    "entered",
+    "used",
+    "turn",
+    "hp",
+}
+
+
+def _partial_item(lines: list[str]) -> str:
+    text = " ".join(lines)
+    if not re.search(r"stole|dropped|'s|Rs\s+[A-Za-z]", text, re.IGNORECASE):
+        return ""
+    match = re.search(r"(?:'s|Rs)\s+([A-Za-z][\w' -]*?)(?:!|$)", text, re.IGNORECASE)
+    if not match:
+        return ""
+    item = " ".join(match.group(1).strip(" .!:-").split())
+    if item.casefold() in _BAD_ITEMS or len(item) < 3:
+        return ""
+    return item
+
+
+def recover_battle_items(conn) -> int:
+    """Read missed item lines from saved combat-log crops."""
+    added = 0
+    known_items = set()
+    shot_battle: dict[str, dict] = {}
+    for row in conn.execute("SELECT id, kind, subject, fields_json, evidence FROM events WHERE kind = 'battle' ORDER BY id"):
+        fields = _fields(row)
+        if fields.get("item"):
+            known_items.add(
+                (
+                    str(fields.get("item") or "").casefold(),
+                    str(fields.get("species") or row["subject"] or "").casefold(),
+                )
+            )
+        shot = fields.get("screenshot") or row["evidence"]
+        if shot and _is_xp_battle(row, fields):
+            shot_battle[str(shot)] = {"id": int(row["id"]), "fields": fields, "subject": row["subject"]}
+    for shot, battle in shot_battle.items():
+        path = Path(shot)
+        lines = ocr_saved_image(path)
+        events = [event for event in parse_battle(lines) if event.get("item")]
+        if not events:
+            item = _partial_item(lines)
+            wild = [name for name in (battle["fields"].get("wild_species") or battle["fields"].get("wild_seen") or []) if name]
+            if item and len(wild) != 1:
+                latest = conn.execute(
+                    """
+                    SELECT subject FROM events
+                    WHERE kind = 'tracker' AND id < ? AND subject != 'Shiny log'
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (battle["id"],),
+                ).fetchone()
+                wild = [latest["subject"]] if latest is not None else []
+            if item and len(wild) == 1:
+                species = wild[0]
+                events = [
+                    {
+                        "summary": f"{battle['subject']} stole {species}'s {item}.",
+                        "species": species,
+                        "item": item,
+                        "method": "stolen",
+                        "thief": battle["subject"],
+                        "wild_seen": wild,
+                    }
+                ]
+        for event in events:
+            item = event.get("item")
+            species = event.get("species")
+            if not item or not species or str(item).casefold() in _BAD_ITEMS:
+                continue
+            key = (str(item).casefold(), str(species).casefold())
+            if key in known_items:
+                continue
+            stored = insert_event(
+                conn,
+                patch="2026-12 public test",
+                session_file=None,
+                kind="battle",
+                subject=species,
+                summary=event["summary"],
+                fields={
+                    "species": species,
+                    "item": item,
+                    "method": event.get("method"),
+                    "thief": event.get("thief") or "",
+                    "wild_seen": event.get("wild_seen") or [species],
+                    "screenshot": str(path),
+                    "caught": False,
+                },
+                evidence=str(path),
+                fingerprint=f"battle-item:{path.name}:{species.casefold()}:{str(item).casefold()}",
+            )
+            if stored:
+                added += 1
+                known_items.add(key)
+    if added:
+        conn.commit()
+    return added
+
+
+def associate_battles(conn) -> int:
+    """Mark battle XP as wild or trainer and save the route."""
+    trackers = _tracker_increases(conn)
+    battles = list(
+        conn.execute(
+            """
+            SELECT id, kind, subject, summary, fields_json, created_at
+            FROM events
+            WHERE kind = 'battle' AND status IN ('raw', 'confirmed')
+            ORDER BY id
+            """
+        )
+    )
+    shot_battle: dict[str, dict] = {}
+    for row in battles:
+        fields = _fields(row)
+        shot = str(fields.get("screenshot") or "")
+        if shot and _is_xp_battle(row, fields):
+            shot_battle[shot] = {"row": row, "fields": fields}
+    updated = 0
+    previous_xp_at = None
+    for row in battles:
+        fields = _fields(row)
+        shot = str(fields.get("screenshot") or "")
+        linked = shot_battle.get(shot)
+        location = ""
+        if linked is not None:
+            location = usable_route(str(linked["fields"].get("location") or ""))
+        if not location:
+            location = usable_route(str(fields.get("location") or "") or location_before(conn, int(row["id"])))
+        if _is_item_battle(row, fields):
+            changed = False
+            if location and fields.get("location") != location:
+                fields["location"] = location
+                changed = True
+            if fields.get("battle_type") != "wild":
+                fields["battle_type"] = "wild"
+                changed = True
+            if changed:
+                update_event(conn, int(row["id"]), subject=row["subject"], summary=row["summary"], fields=fields)
+                updated += 1
+            continue
+        if not _is_xp_battle(row, fields):
+            continue
+        wild = [name for name in (fields.get("wild_seen") or []) if name]
+        if not wild:
+            wild = _species_from_tracker(trackers, previous_xp_at, row["created_at"])
+        named = []
+        shot = str(fields.get("screenshot") or "")
+        for item_row in battles:
+            item_fields = _fields(item_row)
+            if not _is_item_battle(item_row, item_fields):
+                continue
+            if str(item_fields.get("screenshot") or "") != shot:
+                continue
+            species = str(item_fields.get("species") or item_row["subject"])
+            if species and species not in named:
+                named.append(species)
+        if named:
+            wild = [name for name in wild if name in named] or named
+        battle_type = "wild" if wild else "trainer"
+        amount = fields.get("amount")
+        if battle_type == "wild":
+            summary = f"{row['subject']} gained {amount} Exp. Points. Wild battle: {', '.join(wild)}."
+        else:
+            summary = f"{row['subject']} gained {amount} Exp. Points. Trainer battle."
+        changed = (
+            fields.get("battle_type") != battle_type
+            or fields.get("wild_species") != wild
+            or fields.get("location") != location
+            or row["summary"] != summary
+        )
+        fields["battle_type"] = battle_type
+        fields["wild_species"] = wild
+        if location:
+            fields["location"] = location
+        if changed:
+            update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
+            updated += 1
+        previous_xp_at = row["created_at"]
+    if updated:
+        conn.commit()
+    return updated
+
+
+def drop_bad_battle_items(conn) -> int:
+    doomed = []
+    for row in conn.execute("SELECT id, kind, fields_json FROM events WHERE kind = 'battle'"):
+        fields = _fields(row)
+        item = str(fields.get("item") or "")
+        if item and item.casefold() in _BAD_ITEMS:
+            doomed.append(int(row["id"]))
+    if doomed:
+        delete_events(conn, doomed)
+        conn.commit()
+    return len(doomed)
+
+
+def refresh_battles(conn) -> None:
+    associate_battles(conn)
+    recover_battle_items(conn)
+    drop_bad_battle_items(conn)
+    associate_battles(conn)
+
+
+def battle_item_rows(conn) -> list[dict]:
+    rows = []
+    for row in conn.execute(
+        """
+        SELECT id, kind, subject, summary, fields_json, created_at, status
+        FROM events
+        WHERE kind = 'battle' AND status IN ('raw', 'confirmed')
+        ORDER BY id
+        """
+    ):
+        fields = _fields(row)
+        if not _is_item_battle(row, fields):
+            continue
+        rows.append(
+            {
+                "event_id": int(row["id"]),
+                "item": fields.get("item"),
+                "species": fields.get("species") or row["subject"],
+                "method": fields.get("method") or "",
+                "location": usable_route(str(fields.get("location") or "") or location_before(conn, int(row["id"]))),
+                "found_at": row["created_at"],
+                "summary": row["summary"],
+            }
+        )
+    return rows

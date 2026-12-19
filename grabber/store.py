@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS events (
     summary TEXT NOT NULL,
     fields_json TEXT NOT NULL DEFAULT '{}',
     evidence TEXT,
-    status TEXT NOT NULL DEFAULT 'confirmed',
+    status TEXT NOT NULL DEFAULT 'raw',
     fingerprint TEXT NOT NULL UNIQUE
 );
 
@@ -44,6 +44,18 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS item_info (
+    item TEXT PRIMARY KEY,
+    description TEXT NOT NULL DEFAULT '',
+    thumbnail TEXT,
+    wiki_page TEXT NOT NULL DEFAULT '',
+    thumbnail_source TEXT,
+    thumbnail_rank INTEGER NOT NULL DEFAULT 0,
+    category TEXT NOT NULL DEFAULT '',
+    sell_value INTEGER,
+    shops TEXT NOT NULL DEFAULT '[]'
+);
 """
 
 
@@ -53,7 +65,31 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
+    _ensure_item_info_columns(conn)
     return conn
+
+
+def _ensure_item_info_columns(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(item_info)")}
+    if "thumbnail_source" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN thumbnail_source TEXT")
+    if "thumbnail_rank" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN thumbnail_rank INTEGER NOT NULL DEFAULT 0")
+    if "category" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+    if "sell_value" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN sell_value INTEGER")
+    if "shops" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN shops TEXT NOT NULL DEFAULT '[]'")
+    conn.execute(
+        """
+        UPDATE item_info
+        SET thumbnail_source = 'user'
+        WHERE thumbnail IS NOT NULL AND thumbnail != ''
+          AND (thumbnail_source IS NULL OR thumbnail_source = '')
+        """
+    )
+    conn.commit()
 
 
 def utc_now() -> str:
@@ -70,7 +106,7 @@ def insert_event(
     summary: str,
     fields: dict | None = None,
     evidence: str | None = None,
-    status: str = "confirmed",
+    status: str = "raw",
     fingerprint: str,
 ) -> int | None:
     """Insert a fact. Return the new row id, or None when it is already stored."""
@@ -172,8 +208,30 @@ def upsert_summary(
     )
 
 
+def delete_events(conn: sqlite3.Connection, event_ids: list[int]) -> None:
+    conn.executemany("DELETE FROM events WHERE id = ?", [(event_id,) for event_id in event_ids])
+
+
+def update_event(
+    conn: sqlite3.Connection,
+    event_id: int,
+    *,
+    subject: str,
+    summary: str,
+    fields: dict,
+) -> None:
+    conn.execute(
+        """
+        UPDATE events
+        SET subject = ?, summary = ?, fields_json = ?
+        WHERE id = ?
+        """,
+        (subject, summary, json.dumps(fields, ensure_ascii=False), event_id),
+    )
+
+
 def set_status(conn: sqlite3.Connection, event_ids: list[int], status: str) -> None:
-    if status not in {"confirmed", "rejected", "raw"}:
+    if status not in {"confirmed", "rejected", "raw", "user"}:
         raise ValueError(status)
     conn.executemany(
         "UPDATE events SET status = ? WHERE id = ?",

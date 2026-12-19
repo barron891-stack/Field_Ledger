@@ -117,6 +117,7 @@ def ingest_log(
                     summary=f"Client loaded {label}",
                     fields={"map": map_name, "label": label, "line": line_no},
                     evidence=f"{path.name}:{line_no}",
+                    status="confirmed",
                     fingerprint=f"loc:{path}:{line_no}:{map_name}",
                 )
                 if stored:
@@ -261,6 +262,7 @@ def _store_tracker_snapshot(
                 "active_target": snapshot.get("active_target_id") == row.get("species_id"),
             },
             evidence=path.name,
+            status="confirmed",
             fingerprint=fingerprint,
         )
         if stored:
@@ -280,6 +282,7 @@ def _store_tracker_snapshot(
                 summary=f"Shiny log entry {index + 1}: {payload}",
                 fields={"entry": entry},
                 evidence=path.name,
+                status="confirmed",
                 fingerprint=f"shiny:{character}:{index}:{payload}",
             )
             if stored:
