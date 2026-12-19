@@ -3,6 +3,9 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 python packaging\make_icon.py
+if (Test-Path "data\grabber.sqlite") {
+    python packaging\make_starter.py
+}
 python -m PyInstaller --noconfirm --clean packaging\PokeForceGrabber.spec
 
 $iscc = @(

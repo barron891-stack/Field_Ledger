@@ -145,15 +145,15 @@ def main(argv: list[str] | None = None) -> None:
                             conn, area_parsed, area_shot, db_path.parent / "screenshots", title_index(conn)
                         ):
                             print(area_parsed["summary"])
-                    fresh_battle = tracker.take_battle(parse_battle(battle_lines))
+                    fresh_battle, battle_shot = tracker.take_battle(
+                        parse_battle(battle_lines), battle_lines, battle_image
+                    )
                     if fresh_battle and store_battles(
-                        conn, fresh_battle, battle_image, db_path.parent / "screenshots", title_index(conn)
+                        conn, fresh_battle, battle_shot, db_path.parent / "screenshots", title_index(conn)
                     ):
                         refresh_battles(conn)
                         for event in fresh_battle:
                             print(event["summary"])
-                    elif not fresh_battle:
-                        battle_image.unlink(missing_ok=True)
                     decision = tracker.take(parse_toast(banner_lines, action_lines, loot_lines), images)
                     if decision is not None:
                         kind, xp_parsed, shots = decision

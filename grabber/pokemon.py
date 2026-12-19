@@ -205,6 +205,47 @@ def pokemon_catalog(conn) -> list[dict]:
                     "summary": row["summary"],
                 }
             )
+    from grabber.starter import starter_pokemon_rows
+
+    for sample in starter_pokemon_rows(conn):
+        name = sample["species"]
+        routes = [usable_route(place) for place in sample["routes"] if usable_route(place)]
+        if not name or not routes:
+            continue
+        entry = grouped.get(name)
+        if entry is None:
+            entry = {
+                "species": name,
+                "encounters": 0,
+                "routes": [],
+                "sightings": [],
+                "battles": [],
+                "items": [],
+            }
+            grouped[name] = entry
+        for route in routes:
+            if route not in entry["routes"]:
+                entry["routes"].append(route)
+        seen_items = {
+            (str(item.get("item") or ""), str(item.get("method") or ""), str(item.get("location") or ""))
+            for item in entry["items"]
+        }
+        for item in sample["items"]:
+            if not isinstance(item, dict) or not item.get("item"):
+                continue
+            key = (str(item.get("item") or ""), str(item.get("method") or ""), str(item.get("location") or ""))
+            if key in seen_items:
+                continue
+            entry["items"].append(
+                {
+                    "item": item.get("item"),
+                    "method": item.get("method") or "",
+                    "location": usable_route(str(item.get("location") or "")),
+                    "summary": item.get("summary") or "",
+                    "logged_at": item.get("logged_at") or "Starter sample",
+                }
+            )
+            seen_items.add(key)
     catalog = list(grouped.values())
     catalog.sort(key=lambda item: item["species"].casefold())
     return catalog

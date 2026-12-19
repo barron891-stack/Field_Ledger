@@ -781,6 +781,26 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             "harvests": [],
             "locations": [],
         }
+    from grabber.starter import starter_item_locations
+
+    for item, locations in starter_item_locations(conn).items():
+        key = item.casefold()
+        entry = grouped.get(key)
+        if entry is None:
+            record = item_record(conn, item)
+            entry = {
+                "item": record["item"] or item,
+                "skill": "Starter",
+                "wiki_page": record["wiki_page"] or "",
+                "description": record["description"],
+                "thumbnail": record["thumbnail"],
+                "harvests": [],
+                "locations": [],
+            }
+            grouped[key] = entry
+        for location in locations:
+            if location and location not in entry["locations"]:
+                entry["locations"].append(location)
     catalog = []
     for entry in grouped.values():
         xp_values = [row["xp"] for row in entry["harvests"] if isinstance(row["xp"], int)]

@@ -4,12 +4,13 @@ from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / "packaging" / "grabber.ico"
+STARTER = ROOT / "packaging" / "starter"
 
 a = Analysis(
     [str(ROOT / "grabber.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=[],
+    datas=[(str(STARTER), "starter")] if STARTER.is_dir() else [],
     hiddenimports=["PIL._tkinter_finder", "PIL.ImageTk"],
     hookspath=[],
     hooksconfig={},

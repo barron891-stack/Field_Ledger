@@ -17,7 +17,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from grabber.store import connect, insert_event
+from grabber.store import connect, insert_event, update_event
 from grabber.wiki_index import canonical_title, place_title, title_index
 
 _AMOUNT = re.compile(r"\+(\d[\d,]*)\s*xp\b", re.IGNORECASE)
@@ -86,6 +86,7 @@ _BATTLE_WILD = re.compile(
     re.IGNORECASE,
 )
 _GENERIC_CATCH = {"pokemon", "pokémon", "the", "mon", "a"}
+_NOT_WILD = _GENERIC_CATCH | {"horde", "hordes"}
 _GRABBER_UI = (
     "add a note from the game",
     "save a screenshot",
@@ -581,10 +582,25 @@ def _clean_battle_name(name: str) -> str:
     return cleaned
 
 
+def _clean_wild_name(name: str) -> str:
+    cleaned = _clean_battle_name(name)
+    if cleaned.casefold() in _NOT_WILD:
+        return ""
+    return cleaned
+
+
 def grabber_ui_text(text: str) -> bool:
     """True when OCR read the grabber window instead of the game."""
     lowered = " ".join(text.casefold().split())
     return any(marker in lowered for marker in _GRABBER_UI)
+
+
+_STAT_CHANGE = re.compile(
+    r"^(?:special\s+)?(?:attack|defense|speed|accuracy|evasion)"
+    r"(?:\s+(?:fell|rose)(?:\s+(?:sharply|harshly|severely))?)?$"
+    r"|^(?:fell|rose)(?:\s+(?:sharply|harshly|severely))?$",
+    re.IGNORECASE,
+)
 
 
 def usable_battle_item(name: str) -> bool:
@@ -592,6 +608,8 @@ def usable_battle_item(name: str) -> bool:
     if not cleaned or len(cleaned) > 40 or len(cleaned.split()) > 4:
         return False
     if cleaned.casefold() in {"", "hp", "the", "a", "an"}:
+        return False
+    if _STAT_CHANGE.fullmatch(cleaned):
         return False
     if grabber_ui_text(cleaned):
         return False
@@ -614,15 +632,18 @@ def parse_battle(lines: list[str]) -> list[dict]:
     seen: set[str] = set()
     wild_seen: list[str] = []
     for match in _BATTLE_WILD.finditer(text):
-        name = _clean_battle_name(match.group(1))
+        name = _clean_wild_name(match.group(1))
         if name and name not in wild_seen:
             wild_seen.append(name)
+    exp_counts: dict[tuple[str, int], int] = {}
     for match in _BATTLE_EXP.finditer(text):
         name = _clean_battle_name(match.group(1))
         amount = int(match.group(2))
         if not name:
             continue
-        key = f"exp|{name.casefold()}|{amount}"
+        count_key = (name.casefold(), amount)
+        exp_counts[count_key] = exp_counts.get(count_key, 0) + 1
+        key = f"exp|{name.casefold()}|{amount}|{exp_counts[count_key]}"
         if key in seen:
             continue
         seen.add(key)
@@ -988,6 +1009,19 @@ def store_xp(conn, parsed: dict, images: list[Path | None], folder: Path, index:
     return False
 
 
+def _battle_row_for_key(conn, battle_key: str):
+    for row in conn.execute(
+        "SELECT id, subject, summary, fields_json, evidence, status FROM events WHERE kind = 'battle' ORDER BY id DESC"
+    ):
+        try:
+            fields = json.loads(row["fields_json"] or "{}")
+        except json.JSONDecodeError:
+            fields = {}
+        if isinstance(fields, dict) and fields.get("battle_key") == battle_key:
+            return row, fields
+    return None, {}
+
+
 def store_battles(conn, events: list[dict], image: Path | None, folder: Path, index: dict[str, str]) -> bool:
     """Save new catch, battle-XP, and battle-item lines from the combat log."""
     if not events:
@@ -1003,8 +1037,36 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
     elif image is not None:
         image.unlink(missing_ok=True)
     stored_any = False
+    stale_shots: set[str] = set()
     for event in events:
         subject = canonical_title(event["subject"], index) if index else event["subject"]
+        battle_key = str(event["key"])
+        fields = {
+            "species": event.get("species"),
+            "amount": event.get("amount"),
+            "caught": event.get("caught"),
+            "item": event.get("item"),
+            "method": event.get("method"),
+            "thief": event.get("thief"),
+            "wild_seen": event.get("wild_seen") or [],
+            "screenshot": saved,
+            "battle_key": battle_key,
+        }
+        existing, old_fields = _battle_row_for_key(conn, battle_key)
+        if existing is not None and existing["status"] == "raw":
+            old_shot = str(old_fields.get("screenshot") or existing["evidence"] or "")
+            if old_shot and saved and old_shot != saved:
+                stale_shots.add(old_shot)
+            update_event(
+                conn,
+                int(existing["id"]),
+                subject=subject,
+                summary=event["summary"],
+                fields=fields,
+                evidence=saved,
+            )
+            stored_any = True
+            continue
         stored = insert_event(
             conn,
             patch="2026-12 public test",
@@ -1012,22 +1074,26 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
             kind="battle",
             subject=subject,
             summary=event["summary"],
-            fields={
-                "species": event.get("species"),
-                "amount": event.get("amount"),
-                "caught": event.get("caught"),
-                "item": event.get("item"),
-                "method": event.get("method"),
-                "thief": event.get("thief"),
-                "wild_seen": event.get("wild_seen") or [],
-                "screenshot": saved,
-            },
+            fields=fields,
             evidence=saved,
-            fingerprint=f"battle:{event['key']}:{stamp}",
+            fingerprint=f"battle:{battle_key}",
         )
         stored_any = stored_any or bool(stored)
     if stored_any:
         conn.commit()
+        kept = set()
+        for row in conn.execute("SELECT fields_json, evidence FROM events WHERE kind = 'battle'"):
+            try:
+                fields = json.loads(row["fields_json"] or "{}")
+            except json.JSONDecodeError:
+                fields = {}
+            if isinstance(fields, dict):
+                kept.add(str(fields.get("screenshot") or row["evidence"] or ""))
+            elif row["evidence"]:
+                kept.add(str(row["evidence"]))
+        for shot in stale_shots:
+            if shot and shot not in kept:
+                Path(shot).unlink(missing_ok=True)
         return True
     if saved:
         Path(saved).unlink(missing_ok=True)
@@ -1402,6 +1468,10 @@ class XpTracker:
         self.loot_misses = 0
         self.seen_battle: set[str] = set()
         self.battle_misses = 0
+        self.battle_serial = 0
+        self.battle_open = False
+        self.battle_signature = ""
+        self.battle_image: Path | None = None
         self.area = ""
         self.area_candidate = ""
         self.area_hits = 0
@@ -1553,21 +1623,54 @@ class XpTracker:
         self._remember(parsed, drops)
         return ("xp", parsed, images)
 
-    def take_battle(self, events: list[dict]) -> list[dict]:
-        """New catch and Exp. Points lines. Repeats of the open log are ignored."""
+    def take_battle(
+        self, events: list[dict], battle_lines: list[str], image: Path | None
+    ) -> tuple[list[dict], Path | None]:
+        """Keep the open combat log current, including later horde XP lines."""
+        log_text = " ".join(battle_lines).casefold()
         if not events:
             self.battle_misses += 1
+            if image is not None:
+                image.unlink(missing_ok=True)
             if self.battle_misses >= 3:
                 self.seen_battle.clear()
-            return []
+                self.battle_signature = ""
+                self.battle_open = False
+                if self.battle_image is not None:
+                    self.battle_image.unlink(missing_ok=True)
+                    self.battle_image = None
+            return [], None
         self.battle_misses = 0
-        fresh = []
+        if not self.battle_open:
+            self.battle_serial += 1
+            self.battle_open = True
+            self.seen_battle.clear()
+            self.battle_signature = ""
+        keyed = []
         for event in events:
-            if event["key"] in self.seen_battle:
-                continue
-            self.seen_battle.add(event["key"])
-            fresh.append(event)
-        return fresh
+            row = dict(event)
+            row["key"] = f"{self.battle_serial}|{event['key']}"
+            keyed.append(row)
+        signature = json.dumps(
+            [
+                {
+                    "key": row["key"],
+                    "summary": row.get("summary"),
+                    "wild_seen": row.get("wild_seen") or [],
+                }
+                for row in keyed
+            ],
+            ensure_ascii=False,
+        )
+        if signature == self.battle_signature:
+            if image is not None:
+                image.unlink(missing_ok=True)
+            return [], None
+        self.battle_signature = signature
+        if self.battle_image is not None:
+            self.battle_image.unlink(missing_ok=True)
+        self.battle_image = image
+        return keyed, image
 
     def take_area(
         self, parsed: dict | None, hud_image: Path | None, area_image: Path | None
@@ -1708,11 +1811,11 @@ class XpWatch:
             area = self._tracker.take_area(seen, hud_image, area_image)
             if area is not None:
                 self._queue.put(area)
-            fresh_battle = self._tracker.take_battle(parse_battle(battle_lines))
+            fresh_battle, battle_shot = self._tracker.take_battle(
+                parse_battle(battle_lines), battle_lines, battle_image
+            )
             if fresh_battle:
-                self._queue.put(("battle", fresh_battle, battle_image))
-            else:
-                _discard([battle_image])
+                self._queue.put(("battle", fresh_battle, battle_shot))
             parsed = parse_toast(banner_lines, action_lines, loot_lines)
             decision = self._tracker.take(parsed, images)
             if decision is not None:

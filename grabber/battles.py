@@ -111,12 +111,22 @@ _BAD_ITEMS = {
     "used",
     "turn",
     "hp",
+    "fell",
+    "rose",
+    "intimidate",
 }
+
+
+def _item_line_present(lines: list[str]) -> bool:
+    text = " ".join(lines)
+    return bool(re.search(r"stole|dropped", text, re.IGNORECASE))
 
 
 def _partial_item(lines: list[str]) -> str:
     text = " ".join(lines)
-    if not re.search(r"stole|dropped|'s|Rs\s+[A-Za-z]", text, re.IGNORECASE):
+    # Ability and stat lines also use "'s", such as "Ekans's Intimidate!"
+    # and "Ursaring's Speed fell!". Only a steal or drop line can name an item.
+    if not _item_line_present(lines):
         return ""
     match = re.search(r"(?:'s|Rs)\s+([A-Za-z][\w' -]*?)(?:!|$)", text, re.IGNORECASE)
     if not match:
@@ -272,7 +282,14 @@ def associate_battles(conn) -> int:
             continue
         if not _is_xp_battle(row, fields):
             continue
-        wild = [name for name in (fields.get("wild_seen") or []) if name]
+        wild = [
+            name
+            for name in (fields.get("wild_seen") or [])
+            if name and str(name).casefold() not in {"horde", "hordes"}
+        ]
+        seen_changed = list(fields.get("wild_seen") or []) != wild
+        if seen_changed:
+            fields["wild_seen"] = wild
         if not wild:
             wild = _species_from_tracker(trackers, previous_xp_at, row["created_at"])
         named = []
@@ -298,6 +315,7 @@ def associate_battles(conn) -> int:
         changed = (
             fields.get("battle_type") != battle_type
             or fields.get("wild_species") != wild
+            or seen_changed
             or (fields.get("location") or "") != location
             or row["summary"] != summary
         )
@@ -318,7 +336,7 @@ def associate_battles(conn) -> int:
 
 def drop_bad_battle_items(conn) -> int:
     doomed = []
-    for row in conn.execute("SELECT id, kind, summary, fields_json FROM events WHERE kind = 'battle'"):
+    for row in conn.execute("SELECT id, kind, status, summary, fields_json, evidence FROM events WHERE kind = 'battle'"):
         fields = _fields(row)
         item = str(fields.get("item") or "")
         summary = str(row["summary"] or "")
@@ -329,6 +347,13 @@ def drop_bad_battle_items(conn) -> int:
             or grabber_ui_text(summary)
         ):
             doomed.append(int(row["id"]))
+            continue
+        shot = fields.get("screenshot") or row["evidence"]
+        path = Path(shot) if shot else None
+        if item and row["status"] == "raw" and path is not None and path.is_file():
+            lines = ocr_saved_image(path, timeout=8)
+            if lines and not _item_line_present(lines):
+                doomed.append(int(row["id"]))
     if doomed:
         delete_events(conn, doomed)
         conn.commit()
@@ -343,12 +368,13 @@ def refresh_battles(conn) -> None:
 
 
 def battle_item_rows(conn) -> list[dict]:
+    """Confirmed battle loot only. Raw battle items stay off the Items tab."""
     rows = []
     for row in conn.execute(
         """
         SELECT id, kind, subject, summary, fields_json, created_at, status
         FROM events
-        WHERE kind = 'battle' AND status IN ('raw', 'confirmed')
+        WHERE kind = 'battle' AND status = 'confirmed'
         ORDER BY id
         """
     ):

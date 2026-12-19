@@ -66,6 +66,9 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
     _ensure_item_info_columns(conn)
+    from grabber.starter import apply_starter
+
+    apply_starter(conn, db_path)
     return conn
 
 
@@ -219,14 +222,25 @@ def update_event(
     subject: str,
     summary: str,
     fields: dict,
+    evidence: str | None = None,
 ) -> None:
+    if evidence is None:
+        conn.execute(
+            """
+            UPDATE events
+            SET subject = ?, summary = ?, fields_json = ?
+            WHERE id = ?
+            """,
+            (subject, summary, json.dumps(fields, ensure_ascii=False), event_id),
+        )
+        return
     conn.execute(
         """
         UPDATE events
-        SET subject = ?, summary = ?, fields_json = ?
+        SET subject = ?, summary = ?, fields_json = ?, evidence = ?
         WHERE id = ?
         """,
-        (subject, summary, json.dumps(fields, ensure_ascii=False), event_id),
+        (subject, summary, json.dumps(fields, ensure_ascii=False), evidence, event_id),
     )
 
 

@@ -1,0 +1,5616 @@
+{
+  "note": "Sample Pokémon and items already found. Personal encounter counts and log rows are not included.",
+  "pokemon": [
+    {
+      "species": "Butterfree",
+      "routes": [
+        "Route 46",
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Caterpie",
+      "routes": [
+        "Union Cave"
+      ],
+      "items": [
+        {
+          "item": "Silk",
+          "method": "stolen",
+          "location": "Union Cave",
+          "summary": "Starter sample: Silk.",
+          "logged_at": "Starter sample"
+        }
+      ]
+    },
+    {
+      "species": "Donphan",
+      "routes": [
+        "Route 32",
+        "Violet City"
+      ],
+      "items": []
+    },
+    {
+      "species": "Duskull",
+      "routes": [
+        "Route 37"
+      ],
+      "items": []
+    },
+    {
+      "species": "Ekans",
+      "routes": [
+        "Route 32",
+        "Route 33",
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Exeggcute",
+      "routes": [
+        "Route 29"
+      ],
+      "items": []
+    },
+    {
+      "species": "Fearow",
+      "routes": [
+        "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Geodude",
+      "routes": [
+        "Dark Cave",
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Hoothoot",
+      "routes": [
+        "Route 29",
+        "Route 30",
+        "Route 31",
+        "Route 32",
+        "Route 36",
+        "Route 37",
+        "Violet City"
+      ],
+      "items": []
+    },
+    {
+      "species": "Kakuna",
+      "routes": [
+        "Route 29",
+        "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Ledian",
+      "routes": [
+        "New Bark Woods"
+      ],
+      "items": []
+    },
+    {
+      "species": "Ledyba",
+      "routes": [
+        "New Bark Woods"
+      ],
+      "items": []
+    },
+    {
+      "species": "Machoke",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
+      "species": "Metapod",
+      "routes": [
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Misdreavus",
+      "routes": [
+        "Route 37"
+      ],
+      "items": []
+    },
+    {
+      "species": "Murkrow",
+      "routes": [
+        "Route 38"
+      ],
+      "items": []
+    },
+    {
+      "species": "Natu",
+      "routes": [
+        "Ruins of Alph"
+      ],
+      "items": []
+    },
+    {
+      "species": "Nidoran♂",
+      "routes": [
+        "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Nidorina",
+      "routes": [
+        "Violet City"
+      ],
+      "items": []
+    },
+    {
+      "species": "Nidorino",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
+      "species": "Noctowl",
+      "routes": [
+        "Violet City"
+      ],
+      "items": []
+    },
+    {
+      "species": "Phanpy",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
+      "species": "Pidgey",
+      "routes": [
+        "Route 31"
+      ],
+      "items": []
+    },
+    {
+      "species": "Pikachu",
+      "routes": [
+        "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Raticate",
+      "routes": [
+        "Route 32",
+        "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Rattata",
+      "routes": [
+        "New Bark Woods",
+        "Route 29",
+        "Route 32",
+        "Route 33",
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Rhyhorn",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
+      "species": "Sandshrew",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Sentret",
+      "routes": [
+        "New Bark Woods",
+        "Route 31",
+        "Route 38"
+      ],
+      "items": []
+    },
+    {
+      "species": "Shuckle",
+      "routes": [
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Smeargle",
+      "routes": [
+        "Ruins of Alph"
+      ],
+      "items": []
+    },
+    {
+      "species": "Spearow",
+      "routes": [
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Spinarak",
+      "routes": [
+        "Route 29",
+        "Route 30",
+        "Route 31",
+        "Route 36",
+        "Route 37"
+      ],
+      "items": [
+        {
+          "item": "Silk",
+          "method": "stolen",
+          "location": "Violet City",
+          "summary": "Starter sample: Silk.",
+          "logged_at": "Starter sample"
+        },
+        {
+          "item": "Silk",
+          "method": "stolen",
+          "location": "Route 30",
+          "summary": "Starter sample: Silk.",
+          "logged_at": "Starter sample"
+        }
+      ]
+    },
+    {
+      "species": "Venonat",
+      "routes": [
+        "Route 37"
+      ],
+      "items": []
+    },
+    {
+      "species": "Vulpix",
+      "routes": [
+        "Route 37"
+      ],
+      "items": []
+    },
+    {
+      "species": "Weedle",
+      "routes": [
+        "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Wooper",
+      "routes": [
+        "Union Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Zigzagoon",
+      "routes": [
+        "Route 30",
+        "Route 31",
+        "Violet City"
+      ],
+      "items": []
+    },
+    {
+      "species": "Zubat",
+      "routes": [
+        "Route 33",
+        "Union Cave"
+      ],
+      "items": []
+    }
+  ],
+  "items": [
+    {
+      "item": "Aguav Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore some HP should it find itself in a pinch. But it will become confused if it hates the Berryes taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Aguav Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aguav Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore some\nHP should it find itself in a pinch. But it will become confused if it hates the\nBerry's taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Aguav Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aguav Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore some\nHP should it find itself in a pinch. But it will become confused if it hates the\nBerry's taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Aguav Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aguav Seed",
+      "description": "The seed of an Aguav Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Aguav Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5125
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Antidote",
+      "description": "A Silph Co. product that heals\nPoison status.",
+      "wiki_page": "",
+      "thumbnail": "Antidote.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 300
+        },
+        {
+          "store": "Cherrygrove Mart",
+          "cost": 300
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Archaeology Kit",
+      "description": "A reusable field kit for discovering and excavating Dig\nSites. Equip it to use it.",
+      "wiki_page": "",
+      "thumbnail": "Archaeology Kit.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Equipment",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aspear Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to thaw itself after being frozem\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Aspear Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 18,
+      "shops": [],
+      "locations": [
+        "Route 29",
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Aspear Berry Bronze quality",
+      "description": "If a Pokémon holds one of these Berries, it will be able to thaw itself after being frozen.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Aspear Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 18,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aspear Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to thaw itself after being frozen.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Aspear Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 18,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aspear Ointment",
+      "description": "A medicinal salve that heals 20HP and cures Frostbite and Frozen Status",
+      "wiki_page": "",
+      "thumbnail": "Aspear Ointment.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 65,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Aspear Seed",
+      "description": "The seed of an Aspear Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Aspear Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 16,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 18
+        }
+      ],
+      "locations": [
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Awakening",
+      "description": "A Silph Co. product that heals Sleep status.",
+      "wiki_page": "",
+      "thumbnail": "Awakening.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 300
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Baked Potato",
+      "description": "A potato buried in the embers until the skin crisps. The cheapest hot meal there is.\nEat: restores 1/2 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Baked Potato.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 20,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Balm Mushroom",
+      "description": "A rare mushroom with a warm, sweet fragrance that lingers long after picking. The oils in its cap are prized for soothing balms.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Balm Mushroom.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage, Cooking",
+      "sell_value": 75,
+      "shops": [],
+      "locations": [
+        "Route 36",
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Bamboo",
+      "description": "A fast-growing, hollow-stemmed grass. Light and flexible, and favoured by rod makers.",
+      "wiki_page": "",
+      "thumbnail": "Bamboo.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage, Crafting",
+      "sell_value": 15,
+      "shops": [],
+      "locations": [
+        "Route 37",
+        "Route 38"
+      ]
+    },
+    {
+      "item": "Barbed Hook",
+      "description": "Fishing tackle that makes the 'fishing bar' cling to low level\nPokémon.",
+      "wiki_page": "",
+      "thumbnail": "Barbed Hook.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing",
+      "sell_value": 6250,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Basic Lure",
+      "description": "Simple fishing tackle, often used as a base for other lures. Required to use a fishing rod.",
+      "wiki_page": "",
+      "thumbnail": "Basic Lure.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Crafting",
+      "sell_value": 120,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bead Mail",
+      "description": "Decorative stationery framed with colorful beads. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Bead Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Berry Juice",
+      "description": "A herbal medicine meant to be applied to a Pokémon. It is a drink that restores a Pokémon's\nHP by 20.\nEat: restores 1 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Berry Juice.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healingfood",
+      "sell_value": 50,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Big Mushroom",
+      "description": "A larger mushroom. It's quite popular with a certain class of collectors.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Big Mushroom.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Foraging, Cooking",
+      "sell_value": 997,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Birch Log",
+      "description": "A sturdy structural material of a\nBirch tree.",
+      "wiki_page": "",
+      "thumbnail": "Birch Log.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage, Fuel",
+      "sell_value": 28,
+      "shops": [],
+      "locations": [
+        "Route 29"
+      ]
+    },
+    {
+      "item": "Birch Plank",
+      "description": "A sturdy structural plank of an Birch tree, with a wide variety of uses.",
+      "wiki_page": "",
+      "thumbnail": "Birch Plank.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction, Fuel",
+      "sell_value": 35,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Black Apricorn",
+      "description": "A Iblack Apricorn. It has a smell that cannot be captured in words.",
+      "wiki_page": "",
+      "thumbnail": "Black Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 91,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 91
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Black Apricorn Bronze quality",
+      "description": "A Iblack Apricorn. It has a smell that cannot be captured in words.",
+      "wiki_page": "",
+      "thumbnail": "Black Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 91,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Black Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Black Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 2800
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Black Apricorn Silver quality",
+      "description": "A Iblack Apricorn. It has a smell that cannot be captured in words.",
+      "wiki_page": "",
+      "thumbnail": "Black Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 91,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Blank Ball",
+      "description": "A unique type of Poké Ball\nBeing more likely to succeed against Normal-type\nPokémon.",
+      "wiki_page": "",
+      "thumbnail": "Blank Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 514,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Blank Shard",
+      "description": "A shard filled with\nNormal-type aura. Who knows what secrets it holds?",
+      "wiki_page": "",
+      "thumbnail": "Blank Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 108,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Blue Apricorn",
+      "description": "A Iblue Apricorm It has a slightly grassy smell to it.",
+      "wiki_page": "",
+      "thumbnail": "Blue Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 39,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 39
+        }
+      ],
+      "locations": [
+        "Route 33",
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Blue Apricorn Bronze quality",
+      "description": "A Iblue Apricorm It has a slightly grassy smell to it.",
+      "wiki_page": "",
+      "thumbnail": "Blue Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 39,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Blue Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Blue Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 1400
+        }
+      ],
+      "locations": [
+        "Route 33"
+      ]
+    },
+    {
+      "item": "Blue Apricorn Silver quality",
+      "description": "A Iblue Apricorm It has a slightly grassy smell to it.",
+      "wiki_page": "",
+      "thumbnail": "Blue Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 39,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bluk Berry",
+      "description": "Used to make Pokéblocks that will enhance Beauty. Its blue flesh is dry if eaten.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Bluk Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 31,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bluk Berry Bronze quality",
+      "description": "Used to make Pokéblocks that will enhance Beauty. Its blue flesh is dry if eatem\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Bluk Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 31,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bluk Seed",
+      "description": "The seed of a Bluk Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Bluk Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 28,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 31
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Boiled Egg",
+      "description": "A simply prepared egg. A cheap, filling snack for a trainer on the move.\nEat: restores 1/2 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Boiled Egg.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 150,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bread",
+      "description": "A fresh loaf of bread. A cheap, filling staple for a trainer on the move.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Bread.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 75,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Broken Glasses",
+      "description": "A pair of glasses with both lenses cracked through.",
+      "wiki_page": "",
+      "thumbnail": "Broken Glasses.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Broken Lens",
+      "description": "A cracked lens, long since prised from its frame.",
+      "wiki_page": "",
+      "thumbnail": "Broken Lens.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Broken TM",
+      "description": "The remains of a technical machine after use.",
+      "wiki_page": "",
+      "thumbnail": "Broken TM.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Bar",
+      "description": "A metal alloy that has been cast in the shape of a block for convenient handling.",
+      "wiki_page": "",
+      "thumbnail": "Bronze Bar.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Smithing",
+      "sell_value": 70,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Dust",
+      "description": "A ground-up Bronze Barr used as a purifying agent in the creation of higher-tier metal bars.",
+      "wiki_page": "",
+      "thumbnail": "Bronze Dust.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 10,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Hoe",
+      "description": "A farmer's tool used for tilling the earth. An excellent beginner's hoe for farmland tilling.\nDurability: 500 / 500",
+      "wiki_page": "",
+      "thumbnail": "Bronze Hoe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 660,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Nails",
+      "description": "A set of Bronze Nails crafted from a\nBronze Bar.",
+      "wiki_page": "",
+      "thumbnail": "Bronze Nails.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction",
+      "sell_value": 40,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Pickaxe",
+      "description": "A Ibronze pickaxe, with an oak handle. An excellent beginner's pickaxe for mining.\nDurability: /",
+      "wiki_page": "",
+      "thumbnail": "Bronze Pickaxe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 980,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Screw",
+      "description": "A Bronze Screw crafted from a Bronze Bar.",
+      "wiki_page": "",
+      "thumbnail": "Bronze Screw.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction",
+      "sell_value": 90,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Shears",
+      "description": "A cutting instrument used in\nPokémon care. An excellent beginner's shears for cutting wool.\nDurability: 500 / 500",
+      "wiki_page": "",
+      "thumbnail": "Bronze Shears.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 210,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bronze Shovel",
+      "description": "A Ibronze shovel, with an oak handle. An excellent beginner's shovel for excavating dig sites.\nDurability: 500 / 500",
+      "wiki_page": "",
+      "thumbnail": "Bronze Shovel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 800,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Brown Apricorn",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "Alakazam",
+      "thumbnail": "Brown Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 630
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Brown Apricorn Bronze quality",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Brown Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 630,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Brown Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Brown Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 7560
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Bug Gem",
+      "description": "An item to be held by a\nPokémon. This gem is imbued with the essence of bugs and will boost the power of a\nBug-type move—but only once. It can be found within\nDungeons.",
+      "wiki_page": "",
+      "thumbnail": "Bug Gem.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 60,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Bugwort",
+      "description": "A wildflower that has medicinal properties, but it is so bitter that no wild\nPokémon will eat it.",
+      "wiki_page": "",
+      "thumbnail": "Bugwort.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 19,
+      "shops": [],
+      "locations": [
+        "Route 29",
+        "Route 31",
+        "Route 32",
+        "Route 33",
+        "Route 36",
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Burn Heal",
+      "description": "A Silph Co. product that heals Burn status.",
+      "wiki_page": "",
+      "thumbnail": "Burn Heal.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 300
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Calcium",
+      "description": "A Silph Co. product that increases a Pokémon's Special Attack EVs.",
+      "wiki_page": "",
+      "thumbnail": "Calcium.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 14700
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Carbos",
+      "description": "A Silph Co. product that increases a Pokémon's Special Attack EVs.",
+      "wiki_page": "",
+      "thumbnail": "Carbos.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 14700
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Carrot",
+      "description": "A crisp orange root pulled straight from the soil. A staple of any kitchen.\nEat: restores 1/4 player heart.",
+      "wiki_page": "Abra",
+      "thumbnail": "Carrot.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 12,
+      "shops": [],
+      "locations": [
+        "Route 29",
+        "Route 37",
+        "Route 38",
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Carrot Skewer",
+      "description": "Chunks of carrot charred over a campfire. Cheap, quick and better than going hungry.\nEat: restores 1/2 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Carrot Skewer.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 25,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Caster Fern",
+      "description": "A fern used for crafting items made to be thrown. When these curled leaves are unfurled, they can serve as nature's wrapping paper.",
+      "wiki_page": "",
+      "thumbnail": "Caster Fern.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 12,
+      "shops": [],
+      "locations": [
+        "Route 36",
+        "Route 46"
+      ]
+    },
+    {
+      "item": "Cheri Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to free itself from paralysis.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Cheri Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 20,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cheri Ointment",
+      "description": "A medicinal salve that heals 20HP and cures Paralyze Status",
+      "wiki_page": "",
+      "thumbnail": "Cheri Ointment.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 65,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cheri Seed",
+      "description": "The seed of a Cheri Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Cheri Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 20
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Chesto Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to wake itself from sleep.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Chesto Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 13,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Chesto Seed",
+      "description": "The seed of a Chesto Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Chesto Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 12,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 13
+        },
+        {
+          "store": "Violet Market",
+          "cost": 13
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Cloth",
+      "description": "Woven felted fabric that's soft to the touch.",
+      "wiki_page": "",
+      "thumbnail": "Cloth.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 15,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Coal Chunk",
+      "description": "A natural deposit of coal used for many crafting applications.",
+      "wiki_page": "",
+      "thumbnail": "Coal Chunk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge, Fuel",
+      "sell_value": 120,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Colbur Berry Bronze quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Dark-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Colbur Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Colbur Berry Silver quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Dark-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Colbur Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Common Clue Scroll",
+      "description": "A Ibeginner treasure map!",
+      "wiki_page": "",
+      "thumbnail": "Common Clue Scroll.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Common Relic Key",
+      "description": "A plain iron key recovered from a dig site. It opens a Common Relic Lockbox.",
+      "wiki_page": "",
+      "thumbnail": "Common Relic Key.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot, Consumable +",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Compost Bin",
+      "description": "Open your personal eight-slot compost bin. Four to eight ingredients make fertiliser.",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 250
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Copper Bar",
+      "description": "A metal that has been cast in the shape of a block for convenient handling.",
+      "wiki_page": "",
+      "thumbnail": "Copper Bar.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Smithing",
+      "sell_value": 30,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Copper Chunk",
+      "description": "A natural deposit of copper used for many crafting applications.",
+      "wiki_page": "",
+      "thumbnail": "Copper Chunk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 6,
+      "shops": [],
+      "locations": [
+        "Dark Cave",
+        "Union Cave"
+      ]
+    },
+    {
+      "item": "Copper Reel",
+      "description": "A simple copper spool. Turns roughly, but it turns. Built for rivers and lakes.",
+      "wiki_page": "",
+      "thumbnail": "Copper Reel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Crafting",
+      "sell_value": 300,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cornn Berry",
+      "description": "Used to make Pokéblocks that will enhance Beauty. This\nBerry is rare in some regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Cornn Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 40,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cornn Berry Bronze quality",
+      "description": "Used to make Pokéblocks that will enhance Beauty. This Berry is rare in some regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Cornn Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 40,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cornn Berry Silver quality",
+      "description": "Used to make Pokéblocks that will enhance Beauty. This Berry is rare in some regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Cornn Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 40,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cornn Seed",
+      "description": "The seed of a Cornn Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Cornn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 36,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 40
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Cornn Seed Silver quality",
+      "description": "The seed of a Cornn Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Cornn Seed Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 36,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Cucumber",
+      "description": "A long, cool cucumber with a satisfying snap. Refreshing on a hot route.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Cucumber.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 55,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Dire Hit",
+      "description": "A Silph Co. product that can be used once to sharply boost the critical-hit ratio of a Pokémon in battle.",
+      "wiki_page": "",
+      "thumbnail": "Dire Hit.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 325,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 975
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Dive Ball",
+      "description": "A unique type of Poké Ball that is more likely to succeed when used during water encounters, originally specifically underwater encounters.",
+      "wiki_page": "",
+      "thumbnail": "Dive Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 70,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1200
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Doppel Bonnet",
+      "description": "A mushroom with agility boosting qualities.",
+      "wiki_page": "",
+      "thumbnail": "Doppel Bonnet.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 138,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Dream Mail",
+      "description": "Soft, dreamlike stationery for thoughtful messages. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Dream Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Dressed Lure",
+      "description": "Fishing tackle wrapped in silk. Increases bite-rate.",
+      "wiki_page": "",
+      "thumbnail": "Dressed Lure.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing",
+      "sell_value": 860,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Dusk Ball",
+      "description": "A unique type of Poké Ball that is more likely to succeed if used at night or in a cave.",
+      "wiki_page": "",
+      "thumbnail": "Dusk Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 160,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1200
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Dusk Stone",
+      "description": "A peculiar stone that can make certain species of Pokémon evolve. It holds dark shadows within it.",
+      "wiki_page": "",
+      "thumbnail": "Dusk Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution, Archaeology",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Egg",
+      "description": "A hard-shelled item, containing nutritive fluids.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Egg.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Byproduct",
+      "sell_value": 22,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Egg on Toast",
+      "description": "A fried egg on a thick slice of toast.\nQuick to make and hard to beat on a cold morning.\nEat: restores 1 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Egg on Toast.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 105,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Elixir",
+      "description": "A Silph Co. product that restores 10 PP of all of a Pokémon's moves.",
+      "wiki_page": "",
+      "thumbnail": "Elixir.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 4500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Elm Log",
+      "description": "A sturdy structural material of an Elm tree.",
+      "wiki_page": "",
+      "thumbnail": "Elm Log.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage, Fuel",
+      "sell_value": 11,
+      "shops": [],
+      "locations": [
+        "Route 33"
+      ]
+    },
+    {
+      "item": "Elm Plank",
+      "description": "A sturdy structural plank of an Elm tree, with a wide variety of uses.",
+      "wiki_page": "",
+      "thumbnail": "Elm Plank.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction, Fuel",
+      "sell_value": 15,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Energy Root",
+      "description": "A herbal medicine meant to be applied to a Pokémon. It is a herb that restores a\nPokémon's HP by 120, but lowers friendship.",
+      "wiki_page": "",
+      "thumbnail": "Energy Root.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 450,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Escape Rope",
+      "description": "A long and durable rope. Use it to escape instantly from locations like caves or dungeons.",
+      "wiki_page": "",
+      "thumbnail": "Escape Rope.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 825
+        },
+        {
+          "store": "Cherrygrove Mart",
+          "cost": 825
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Ether",
+      "description": "A Silph Co. product that restores 10 PP of one of a Pokémon's moves.",
+      "wiki_page": "",
+      "thumbnail": "Ether.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1800
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Everstone",
+      "description": "An item to be held by a\nPokémon. A Pokémon holding this peculiar stone is prevented from evolving.",
+      "wiki_page": "",
+      "thumbnail": "Everstone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Experience Book",
+      "description": "A gift from a curious\nPokémon. Read it to gain experience equal to ten times your chosen skill's level.",
+      "wiki_page": "",
+      "thumbnail": "Experience Book.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Level",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Fab Mail",
+      "description": "Bold, fashionable stationery with a fabulous print. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Fab Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Figy Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore some HP should it find itself in a pinch. But it will become confused if it hates the Berryes taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Figy Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Figy Seed",
+      "description": "The seed of a Figy Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Figy Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5125
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Fine Remedy",
+      "description": "A Ibitter remedy that heals IOOHP but slightly lowers friendship.",
+      "wiki_page": "",
+      "thumbnail": "Fine Remedy.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 160,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Fire Stone",
+      "description": "A peculiar stone that can make certain species of\nPokémon evolve. It has a fiery orange heart",
+      "wiki_page": "",
+      "thumbnail": "Fire Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Fishing Rod",
+      "description": "A simple fishing rod. Cast it from any bank or pier to fish for\nPokémon.\nAttachments\nReel:\nIron Reel\nLure: Magnet Lure\nBait: None",
+      "wiki_page": "",
+      "thumbnail": "Fishing Rod.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Food Tin",
+      "description": "A tin of prepared food belonging to a traveller named Bob. It is not yours to open.",
+      "wiki_page": "",
+      "thumbnail": "Food Tin.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 200
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Fresh Pasta",
+      "description": "A Ibundle of pasta rolled and cut by hand. Far better than anything off a shelf, if you put the work in.",
+      "wiki_page": "",
+      "thumbnail": "Fresh Pasta.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 85,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Fresh Water",
+      "description": "A refreshing drink meant to be drank by Pokémon. It is a drink that restores a\nPokémon's HP by 30.",
+      "wiki_page": "",
+      "thumbnail": "Fresh Water.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 200
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Friend Ball",
+      "description": "A unique type of Poké Ball\nPokémon caught in this Ball become friendlier toward their Trainers.",
+      "wiki_page": "",
+      "thumbnail": "Friend Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 55,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Fuel-Grade Charcoal",
+      "description": "Charcoal is a lightweight black residue product produced by heating wooden material in a forge.",
+      "wiki_page": "",
+      "thumbnail": "Fuel-Grade Charcoal.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forge, Fuel",
+      "sell_value": 5,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Full Heal",
+      "description": "A topical medicine meant to be applied to Pokémon. It can be used to heal any status condition a Pokémon may have.",
+      "wiki_page": "",
+      "thumbnail": "Full Heal.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 400,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 600
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Ganlon Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, its Defense stat will be boosted should it find itself in a pinch.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Ganlon Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 484,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Ganlon Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, its Defense stat will be boosted should it find itself in a pinch.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Ganlon Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 484,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Garlic",
+      "description": "A papery white bulb with a fierce kick.\nA few cloves lift almost any dish.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Garlic.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 30,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Glass",
+      "description": "Translucent, but solid substance used for making items.",
+      "wiki_page": "",
+      "thumbnail": "Glass.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forge, Crafting, Construction",
+      "sell_value": 40,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Glass Vial",
+      "description": "A small glass vial, used for storing liquids.",
+      "wiki_page": "",
+      "thumbnail": "Glass Vial.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting",
+      "sell_value": 190,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Glitter Mail",
+      "description": "Bright stationery featuring a cheerful Pikachu. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Glitter Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Gold Apricorn Bronze quality",
+      "description": "A Special hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Gold Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 7688,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Gold Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Gold Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 76880
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Gold Apricorn Silver quality",
+      "description": "A Special hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Gold Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 7688,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Gold Chunk",
+      "description": "A natural deposit of gold used for many crafting applications.",
+      "wiki_page": "",
+      "thumbnail": "Gold Chunk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 165,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Golden Pinap Bronze quality",
+      "description": "A Pinap Berry with a golden sheen.\nFeeding it to a wild Pokémon greatly increases what it drops.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Golden Pinap Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Golden Pinap Silver quality",
+      "description": "A Pinap Berry with a golden sheen.\nFeeding it to a wild Pokémon greatly increases what it drops.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Golden Pinap Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Great Ball",
+      "description": "A good, high-performance\nBall that provides a higher\nPokémon catch rate than a standard Poké Ball.",
+      "wiki_page": "",
+      "thumbnail": "Great Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 320,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 600
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Green Apricorn",
+      "description": "A green Apricorn. It has a mysterious and aromatic scent.",
+      "wiki_page": "",
+      "thumbnail": "Green Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 24,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 24
+        }
+      ],
+      "locations": [
+        "Route 31",
+        "Route 33",
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Green Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Green Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 700
+        }
+      ],
+      "locations": [
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Green Apricorn Silver quality",
+      "description": "A green Apricorn. It has a mysterious and aromatic scent",
+      "wiki_page": "",
+      "thumbnail": "Green Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 24,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Green Shard",
+      "description": "A small green shard. It appears to be a fragment of some sort of implement made long ago.",
+      "wiki_page": "",
+      "thumbnail": "Green Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Archaeology",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Ground Gem",
+      "description": "An item to be held by a\nPokémon. This gem is imbued with the essence of the earth and will boost the power of a\nGround-type move—but only once. It can be found within\nDungeons.",
+      "wiki_page": "",
+      "thumbnail": "Ground Gem.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 60,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Guard Spec",
+      "description": "A Silph Co. product that can be used once to sharply boost the critical-hit ratio of a Pokémon in battle.",
+      "wiki_page": "",
+      "thumbnail": "Guard Spec.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 350,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1050
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Haban Berry Bronze quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Dragon-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Haban Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Haban Berry Silver quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Dragon-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Haban Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Harbor Mail",
+      "description": "Stationery featuring a Wingull soaring over the sea. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Harbor Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Heal Ball",
+      "description": "A unique type of Poké Ball. Pokémon caught in this Ball are instantly and fully healed.",
+      "wiki_page": "",
+      "thumbnail": "Heal Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 140,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 800
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Hearty Grains",
+      "description": "Beautiful stalks of wheat bursting with life.",
+      "wiki_page": "",
+      "thumbnail": "Hearty Grains.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 28,
+      "shops": [],
+      "locations": [
+        "Route 38",
+        "Route 46",
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "HP Up",
+      "description": "A Silph Co. product that increases a Pokémon's HP EVs.",
+      "wiki_page": "",
+      "thumbnail": "HP Up.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 14700
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Hyper Potion",
+      "description": "A topical medicine meant to be applied to Pokémon. It can be used to restore 120 HP to a single Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Hyper Potion.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 1500,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 2250
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Ice Heal",
+      "description": "A Silph Co. product that heals Frostbite and Frozen status effects.",
+      "wiki_page": "",
+      "thumbnail": "Ice Heal.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 300
+        },
+        {
+          "store": "Cherrygrove Mart",
+          "cost": 300
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Ice Stone",
+      "description": "A peculiar stone that can make certain species of\nPokémon evolve. It has a snowflake pattern in it.",
+      "wiki_page": "",
+      "thumbnail": "Ice Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution",
+      "sell_value": 450,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Iron",
+      "description": "A Silph Co. product that increases a Pokémon's Defence EVs.",
+      "wiki_page": "",
+      "thumbnail": "Iron.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 14700
+        }
+      ],
+      "locations": [
+        "Route 32"
+      ]
+    },
+    {
+      "item": "Iron Axe",
+      "description": "An iron woodcutter's axe, with an elm handle. The journeyman's axe of tree chopping.\nDurability: 15,653 /",
+      "wiki_page": "",
+      "thumbnail": "Iron Axe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 2050,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Iron Bar",
+      "description": "A metal that has been cast in the shape of a block for convenient handling.",
+      "wiki_page": "",
+      "thumbnail": "Iron Bar.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Smithing",
+      "sell_value": 150,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Iron Barktongue",
+      "description": "A mushroom with endurance boosting qualities.",
+      "wiki_page": "",
+      "thumbnail": "Iron Barktongue.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 300,
+      "shops": [],
+      "locations": [
+        "Route 33"
+      ]
+    },
+    {
+      "item": "Iron Chunk",
+      "description": "A natural deposit of iron used for many crafting applications.",
+      "wiki_page": "",
+      "thumbnail": "Iron Chunk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 51,
+      "shops": [],
+      "locations": [
+        "Dark Cave"
+      ]
+    },
+    {
+      "item": "Iron Hoe Head",
+      "description": "A Iron Hoe Head, it must be fitted on a handle before it can be used.",
+      "wiki_page": "",
+      "thumbnail": "Iron Hoe Head.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool Part",
+      "sell_value": 220,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Iron Pickaxe",
+      "description": "An iron pickaxe, with an elm handle. The journeyman's pickaxe of mining.\nDurability: 16,896 /",
+      "wiki_page": "",
+      "thumbnail": "Iron Pickaxe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 2400,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Iron Screw",
+      "description": "An Iron Screw crafted from an Iron Bar.",
+      "wiki_page": "",
+      "thumbnail": "Iron Screw.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction",
+      "sell_value": 190,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Jaboca Berry Bronze quality",
+      "description": "If a Pokémon holding this Berry is hit with a physical move, the attacker will also take damage.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Jaboca Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 735,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Jaboca Berry Silver quality",
+      "description": "If a Pokémon holding this Berry is hit with a physical move, the attacker will also take damage.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Jaboca Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 735,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Kebia Berry Silver quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Poison-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Kebia Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Kelpsy Berry Bronze quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Attack stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Kelpsy Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Kelpsy Berry Silver quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Attack stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Kelpsy Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Kings Leaf",
+      "description": "The king of herbs, glittering and brilliant. Combining this herb with other materials needed to make medicines will boost their efficacy.",
+      "wiki_page": "",
+      "thumbnail": "Kings Leaf.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 455,
+      "shops": [],
+      "locations": [
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Lantern (on)",
+      "description": "Used for lighting up dark places",
+      "wiki_page": "",
+      "thumbnail": "Lantern (on).png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Equipment",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "lapapa Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore some HP should it find itself in a pinch. But it will become confused if it hates the Berryes taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "lapapa Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "lapapa Seed",
+      "description": "The seed of an lapapa Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "lapapa Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5125
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Leaf Stone",
+      "description": "A peculiar stone that can make certain species of\nPokémon evolve. It has an unmistakable leaf pattern.",
+      "wiki_page": "",
+      "thumbnail": "Leaf Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Leek",
+      "description": "A long white leek pulled from the row.\nMild, earthy and slow to grow.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Leek.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 48,
+      "shops": [],
+      "locations": [
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Leppa Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore 10 PP to a move.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Leppa Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 24,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Leppa Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore 10 PP to a move.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Leppa Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 24,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Leppa Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore 10 PP to a move.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Leppa Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 24,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Leppa Seed",
+      "description": "The seed of a Leppa Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Leppa Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 22,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 24
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Lettuce",
+      "description": "A dense head of crisp lettuce. Fresh, cheap and gone in a day if you leave it out.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Lettuce.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 20,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Liechi Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, its Attack stat will be boosted should it find itself in a pinch.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Liechi Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 484,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Liechi Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, its Attack stat will be boosted should it find itself in a pinch.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Liechi Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 484,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Lum Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to cure itself of any status condition it may have.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Lum Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 26,
+      "shops": [],
+      "locations": [
+        "Route 38"
+      ]
+    },
+    {
+      "item": "Lum Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to cure itself of any status condition it may have.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Lum Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 26,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Lum Seed",
+      "description": "The seed of a Lum Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Lum Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 24,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 26
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Luxury Ball",
+      "description": "A unique type of Poké Ball. Pokémon caught in a Luxury Ball gain friendship more quickly.",
+      "wiki_page": "",
+      "thumbnail": "Luxury Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 730,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 10500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Mach Bike",
+      "description": "A racing bike built for speed.\nIt lets you travel far faster than on foot.",
+      "wiki_page": "",
+      "thumbnail": "Mach Bike.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Vehicle",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Mago Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore some HP should it find itself in a pinch. But it will become confused if it hates the Berryes taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Mago Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Mago Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore some\nHP should it find itself in a pinch. But it will become confused if it hates the\nBerry's taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Mago Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Mago Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore some HP should it find itself in a pinch. But it will become confused if it hates the Berry's taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Mago Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Mago Seed",
+      "description": "The seed of a Mago Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Mago Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 5000,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5125
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Magost Berry Bronze quality",
+      "description": "Used to make Pokéblocks that will enhance Cuteness. This Berry is rare in some regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Magost Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 44,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Magost Berry Silver quality",
+      "description": "Used to make Pokéblocks that will enhance Cuteness. This Berry is rare in some regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Magost Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 44,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Magost Seed",
+      "description": "The seed of a Magost Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Magost Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 40,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 44
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Maranga Berry Bronze quality",
+      "description": "If a Pokémon holding this Berry is hit with a special move, the holder's Sp. Def stat will be boosted.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Maranga Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 380,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Mareep Wool",
+      "description": "An insulating hair-like fibre, sheared from a\nMareep.",
+      "wiki_page": "",
+      "thumbnail": "Mareep Wool.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 5,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Master Apricorn Bronze quality",
+      "description": "A Special hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Master Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 51250,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Master Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Master Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 512500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Master Apricorn Silver quality",
+      "description": "A Special hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Master Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 51250,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Max Elixir",
+      "description": "A Silph Co. product that fully restores the PP of all of a Pokémon's moves.",
+      "wiki_page": "",
+      "thumbnail": "Max Elixir.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 6750
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Max Ether",
+      "description": "A Silph Co. product that fully restores the PP of one of a\nPokémon's moves.",
+      "wiki_page": "",
+      "thumbnail": "Max Ether.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 3000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Max Potion",
+      "description": "A topical medicine meant to be applied to Pokémon. It can be used to completely restore the max HP of a single Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Max Potion.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 3750
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Max Repel",
+      "description": "A Silph Co. product that prevents low-level wild Pokémon from jumping out at you for a short time. It lasts longer than Super",
+      "wiki_page": "",
+      "thumbnail": "Max Repel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 350,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1050
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Max Revive",
+      "description": "A topical medicine meant to be applied to Pokémon. It revives a fainted Pokémon and restores all of its HP.",
+      "wiki_page": "",
+      "thumbnail": "Max Revive.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 6000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Mech Mail",
+      "description": "Mechanical stationery featuring a Magnemite. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Mech Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Medical Salve",
+      "description": "Medicinal Leeks crushed into a viscous paste.\nHeals 20HP, often used as a base for other medicines",
+      "wiki_page": "",
+      "thumbnail": "Medical Salve.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 20,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Medicinal",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "Medicinal.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Medicinal Leek",
+      "description": "--\nRequired for crafting medicinal compounds. This plant is found growing across many regions.",
+      "wiki_page": "",
+      "thumbnail": "Medicinal Leek.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 6,
+      "shops": [],
+      "locations": [
+        "Route 29",
+        "Route 31",
+        "Route 33",
+        "Route 36",
+        "Route 37",
+        "Route 38",
+        "Route 46"
+      ]
+    },
+    {
+      "item": "Micle Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, its accuracy will be boosted should it find itself in a pinch, but only for the next move it uses.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Micle Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 323,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Micle Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, its accuracy will be boosted should it find itself in a pinch, but only for the next move it uses.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Micle Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 323,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Mixed Mushrooms",
+      "description": "An assortment of edible mushrooms. A useful ingredient for cooking.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Mixed Mushrooms.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Moomoo Cheese",
+      "description": "A rich cheese made from\nMooMoo Milk. A useful ingredient for cooking.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Moomoo Cheese.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 800,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Moomoo Milk",
+      "description": "A smooth dairy drink meant to be drank by Pokémon. It is a drink that restores a\nPokémon's HP by 100.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Moomoo Milk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 250,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 150
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Mushroom Skewer",
+      "description": "Small mushrooms grilled on a stick over an open flame. Filling, cheap, and not always agreeable.\nEat: restores 1/2 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Mushroom Skewer.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 135,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Nanab Berry Bronze quality",
+      "description": "Used to make Pokéblocks that will enhance Cuteness. Its pink flesh is sweet if eaten.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Nanab Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 33,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Nanab Seed",
+      "description": "The seed of a Nanab Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Nanab Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 30,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 33
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Nest Ball",
+      "description": "A unique type of Poké Ball that is more likely to succeed against lower-level Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Nest Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 60,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Net Ball",
+      "description": "A unique type of Poké Ball that is more likely to succeed against Water- or Bug-type\nPokémon.",
+      "wiki_page": "",
+      "thumbnail": "Net Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 150,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Nomel Berry Silver quality",
+      "description": "Used to make Pokéblocks that will enhance Toughness. This Berry is rare in some regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Nomel Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 66,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oak Log",
+      "description": "A sturdy structural material of an Oak tree.",
+      "wiki_page": "",
+      "thumbnail": "Oak Log.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage, Fuel",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oak Plank",
+      "description": "A sturdy structural plank of an Oak tree, with a wide variety of uses.",
+      "wiki_page": "",
+      "thumbnail": "Oak Plank.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction, Fuel",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oak Sickle",
+      "description": "Clears cultivated plants for a chance of seeds and Plant\nFibre. Wild bushes are permanently removed: ripe wild bushes also give berries.",
+      "wiki_page": "",
+      "thumbnail": "Oak Sickle.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 1500,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Odd Keystone",
+      "description": "A vital item that is needed to keep a stone tower from collapsing. Voices can be heard from it occasionally.",
+      "wiki_page": "",
+      "thumbnail": "Odd Keystone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Archaeology,artifact",
+      "sell_value": 200,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oran Berry",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore 10 HP to itself.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Oran Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 7,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oran Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore 10 HP to itself.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Oran Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 7,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oran Seed",
+      "description": "The seed of an Oran Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Oran Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 6,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 7
+        },
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 7
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Oran Seed Bronze quality",
+      "description": "The seed of an Oran Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Oran Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 6,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Orange Apricorn",
+      "description": "A Regional hard shelled fruit used by many to craft\nPokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Orange Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 368,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 368
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Orange Apricorn Bronze quality",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Orange Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 368,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Orange Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Orange Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 4900
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Orange Apricorn Silver quality",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Orange Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 368,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Orange Mail",
+      "description": "Stationery featuring a colorful\nZigzagoon print. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Orange Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Oualot Berry Bronze quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Defense stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Oualot Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Oualot Berry Silver quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Defense stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Oualot Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Packaged Pasta",
+      "description": "A packet of dried pasta from a store shelf. Cheap, filling and always the same.",
+      "wiki_page": "",
+      "thumbnail": "Packaged Pasta.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 75,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Paralyze Heal",
+      "description": "A Silph Co. product that heals Paralysis status.",
+      "wiki_page": "",
+      "thumbnail": "Paralyze Heal.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 300
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Parsnip",
+      "description": "A pale sweet root that turns golden in a hot pam Worth the wait in the soil.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Parsnip.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 42,
+      "shops": [],
+      "locations": [
+        "Route 31",
+        "Route 37",
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Parsnip Skewer",
+      "description": "Lengths of parsnip blistered over the flame. Sweeter than it looks.\nEat: restores 1/2 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Parsnip Skewer.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 90,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Passho Berry Bronze quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Water-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Passho Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 129,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pearl",
+      "description": "A rather small pearl that has a nice silvery sheen to it. It can be sold at a low price to shops.",
+      "wiki_page": "",
+      "thumbnail": "Pearl.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Archaeology",
+      "sell_value": null,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pecha Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to lift the effects of being poisoned from itself.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Pecha Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 11,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pecha Ointment",
+      "description": "A medicinal salve that heals 20HP and cures Poison Status",
+      "wiki_page": "",
+      "thumbnail": "Pecha Ointment.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 50,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pecha Seed",
+      "description": "The seed of a Pecha Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Pecha Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 10,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 11
+        },
+        {
+          "store": "Violet Market",
+          "cost": 11
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Pep-Up Ointment",
+      "description": "A medicinal salve that fully restores a single moves PP.",
+      "wiki_page": "",
+      "thumbnail": "Pep-Up Ointment.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 130,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pep-Up Plant",
+      "description": "A wildflower that has invigorating properties.",
+      "wiki_page": "",
+      "thumbnail": "Pep-Up Plant.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 8,
+      "shops": [],
+      "locations": [
+        "Route 29",
+        "Route 30",
+        "Route 33",
+        "Route 36",
+        "Route 37",
+        "Route 46"
+      ]
+    },
+    {
+      "item": "Pep-Up Powder",
+      "description": "A coarse powder made of ground Pep-Up Plant.\nRestores 5PP to a single Move",
+      "wiki_page": "",
+      "thumbnail": "Pep-Up Powder.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 30,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Persim Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to cure itself of confusion.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Persim Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 22,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Persim Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to cure itself of confusion.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Persim Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 22,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Persim Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to cure itself of confusion.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Persim Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 22,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Persim Seed",
+      "description": "The seed of a Persim Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Persim Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 20,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 22
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Pinap Berry",
+      "description": "",
+      "wiki_page": "Foraging",
+      "thumbnail": "",
+      "thumbnail_source": "user",
+      "thumbnail_rank": 3,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 31",
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Pinap Berry Bronze quality",
+      "description": "Used to make Pokéblocks that will enhance Toughness. Its yellow flesh is sour if eaten.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Pinap Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 37,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pinap Berry Silver quality",
+      "description": "Used to make Pokéblocks that will enhance Toughness. Its yellow flesh is sour if eatem\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Pinap Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 37,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pinap Seed",
+      "description": "The seed of a Pinap Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Pinap Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 34,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 37
+        }
+      ],
+      "locations": [
+        "Route 36"
+      ]
+    },
+    {
+      "item": "Pink Apricorn",
+      "description": "A pink Apricorn. It has a pleasantly sweet scent.",
+      "wiki_page": "",
+      "thumbnail": "Pink Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 55,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 55
+        }
+      ],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Pink Apricorn Bronze quality",
+      "description": "A pink Apricorn. It has a pleasantly sweet scent.",
+      "wiki_page": "",
+      "thumbnail": "Pink Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 55,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pink Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Pink Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 2100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Pink Apricorn Silver quality",
+      "description": "A pink Apricorn. It has a pleasantly sweet scent.",
+      "wiki_page": "",
+      "thumbnail": "Pink Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 55,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Plant Fibre",
+      "description": "A fibrous material that strengthens when intertwined with itself.",
+      "wiki_page": "",
+      "thumbnail": "Plant Fibre.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 5,
+      "shops": [],
+      "locations": [
+        "Union Cave"
+      ]
+    },
+    {
+      "item": "Poison Vial",
+      "description": "A small throwable vial that is used to inflict Poison.",
+      "wiki_page": "",
+      "thumbnail": "Poison Vial.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 340,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Poke Ball",
+      "description": "Poké Balls are one of the most vital items that a\nPokémon trainer can have.\nThese items are used to capture the Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Poke Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Ball",
+      "sell_value": 20,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 200
+        },
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Poke Doll",
+      "description": "A doll that attracts the attention of Pokémon. It guarantees escape from any battle with wild Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Poke Doll.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Pomeg Berry",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its\nHP stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Pomeg Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": [
+        "Route 31"
+      ]
+    },
+    {
+      "item": "Pomeg Berry Bronze quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its HP stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Pomeg Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pomeg Berry Silver quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its HP stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Pomeg Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Pop Pod",
+      "description": "A pod that bursts with a startling crack when thrown.\nWrapped in a caster fern, it makes a serviceable distractiom",
+      "wiki_page": "",
+      "thumbnail": "Pop Pod.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 15,
+      "shops": [],
+      "locations": [
+        "Route 32",
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Potato",
+      "description": "A firm, earthy potato lifted from the ground. Far better than anything sold in a sack.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Potato.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 18,
+      "shops": [],
+      "locations": [
+        "Route 31",
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Potion",
+      "description": "A topical medicine meant to be applied to Pokémon. It can be used to restore 20 HP to a single Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Potion.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 300
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Protein",
+      "description": "A Silph Co. product that increases a Pokémon's Attack EVs.",
+      "wiki_page": "",
+      "thumbnail": "Protein.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 14700
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Purple Apricorn",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Purple Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 840
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Purple Apricorn Bronze quality",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Purple Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 840,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Purple Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Purple Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 8400
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Purple Apricorn Silver quality",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Purple Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 840,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Purple Status Powder",
+      "description": "A toxic fine powder.",
+      "wiki_page": "",
+      "thumbnail": "Purple Status Powder.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Qualot Seed",
+      "description": "The seed of a Oualot Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Qualot Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 500,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Quick Ball",
+      "description": "A unique type of Poké Ball. If used at the start of a wild Pokémon encounter, the likelihood of capturing the Pokémon is greatly",
+      "wiki_page": "",
+      "thumbnail": "Quick Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1200
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Radish",
+      "description": "A peppery little root with a bite to it.\nGood raw, better cooked.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Radish.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 32,
+      "shops": [],
+      "locations": [
+        "Route 31",
+        "Route 33"
+      ]
+    },
+    {
+      "item": "Radish Skewer",
+      "description": "Radishes grilled whole on a stick. The heat takes the worst of the bite out of them.\nEat: restores 1/2 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Radish Skewer.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable,food",
+      "sell_value": 70,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Raft",
+      "description": "Sturdy! Might be useful for crossing fresh water.",
+      "wiki_page": "",
+      "thumbnail": "Raft.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Vehicle",
+      "sell_value": 290,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rare Bone",
+      "description": "A rare bone that is extremely valuable for the study of Pokémon archaeology. It can be sold at a high price to shops.",
+      "wiki_page": "",
+      "thumbnail": "Rare Bone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Archaeology,artifact",
+      "sell_value": 250,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rawst Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to cure itself of a burn.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Rawst Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 15,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rawst Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to cure itself of a burm\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Rawst Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 15,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rawst Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to cure itself of a burn.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Rawst Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 15,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rawst Ointment",
+      "description": "A medicinal salve that heals 20HP and cures Burn Status",
+      "wiki_page": "",
+      "thumbnail": "Rawst Ointment.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 60,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rawst Seed",
+      "description": "The seed of a Rawst Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Rawst Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 14,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 15
+        },
+        {
+          "store": "Violet Market",
+          "cost": 15
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Razz Berry Bronze quality",
+      "description": "Used to make Pokéblocks that will enhance Coolness. Its red flesh is spicy if eatem\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Razz Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 29,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Razz Seed",
+      "description": "The seed of a Razz Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Razz Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 26,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 29
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Red Apricorn",
+      "description": "A red Apricorn. It has a pungent scent that assails the nostrils.",
+      "wiki_page": "",
+      "thumbnail": "Red Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 9,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 9
+        }
+      ],
+      "locations": [
+        "Route 33",
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Red Apricorn Bronze quality",
+      "description": "A red Apricorn. It has a pungent scent that assails the nostrils.",
+      "wiki_page": "",
+      "thumbnail": "Red Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 9,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Red Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Red Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 126
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Red Apricorn Silver quality",
+      "description": "A red Apricorn. It has a pungent scent that assails the nostrils.",
+      "wiki_page": "",
+      "thumbnail": "Red Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 9,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Red Onion",
+      "description": "A deep purple onion, milder and sweeter than the golden sort.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Red Onion.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 28,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Red Shard",
+      "description": "A small red shard. It appears to be a fragment of some sort of implement made long ago.",
+      "wiki_page": "",
+      "thumbnail": "Red Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Archaeology",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Relic Band",
+      "description": "An ancient band recovered from a dig site.\nAntique dealers pay well for it.",
+      "wiki_page": "",
+      "thumbnail": "Relic Band.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot, Archaeology,artifact",
+      "sell_value": 25,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Relic Copper",
+      "description": "An ancient copper coin recovered from a dig site. Antique dealers pay well for it.",
+      "wiki_page": "",
+      "thumbnail": "Relic Copper.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot, Archaeology,artifact",
+      "sell_value": 12,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Relic Silver",
+      "description": "An ancient silver coin recovered from a dig site. Antique dealers pay well for it.",
+      "wiki_page": "",
+      "thumbnail": "Relic Silver.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot, Archaeology,artifact",
+      "sell_value": 45,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Remedy",
+      "description": "A Ibitter remedy that heals 60HP but slightly lowers friendship.",
+      "wiki_page": "",
+      "thumbnail": "Remedy.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Healing",
+      "sell_value": 60,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Repeat Ball",
+      "description": "A unique type of Poké Ball. This ball increases the catch rate by three times, if the wild Pokémon has been caught previously.",
+      "wiki_page": "",
+      "thumbnail": "Repeat Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 2100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Repel",
+      "description": "A Silph Co. product that prevents low-level wild Pokémon from jumping out at you for a short time.",
+      "wiki_page": "",
+      "thumbnail": "Repel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 175,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 525
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Retro Mail",
+      "description": "Nostalgic stationery decorated in a classic style. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Retro Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Revive",
+      "description": "A topical medicine meant to be applied to Pokémon. It revives a fainted Pokémon and restores half of its maximum HP.",
+      "wiki_page": "",
+      "thumbnail": "Revive.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 750,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1150
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Rock Gem",
+      "description": "An item to be held by a\nPokémon. This gem is imbued with the essence of rock and will boost the power of a\nRock-type move—but only once. It can be found within\nDungeons.",
+      "wiki_page": "",
+      "thumbnail": "Rock Gem.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 60,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rowan Log",
+      "description": "A sturdy structural material of a Rowan tree.",
+      "wiki_page": "Woodcutting",
+      "thumbnail": "Rowan Log.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage, Fuel",
+      "sell_value": 65,
+      "shops": [],
+      "locations": [
+        "Route 32",
+        "Route 33",
+        "Route 46"
+      ]
+    },
+    {
+      "item": "Rowan Plank",
+      "description": "A sturdy structural plank of an Rowan tree, with a wide variety of uses.",
+      "wiki_page": "",
+      "thumbnail": "Rowan Plank.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction, Fuel",
+      "sell_value": 80,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rowap Berry Bronze quality",
+      "description": "1.9\nIf a Pokémon holding this Berry is hit with a special move, the attacker will also take damage.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Rowap Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 735,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rowap Berry Silver quality",
+      "description": "1.9\nIf a Pokémon holding this Berry is hit with a special move, the attacker will also take damage.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Rowap Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 735,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rusty Axe",
+      "description": "An old woodcutter's axe. It appears to be rusty after many years of usage.",
+      "wiki_page": "",
+      "thumbnail": "Rusty Axe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rusty Hoe",
+      "description": "An old farmer's hoe. It appears to be rusty after many years of usage.",
+      "wiki_page": "",
+      "thumbnail": "Rusty Hoe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rusty Pickaxe",
+      "description": "An old miner's pickaxe. It appears to be rusty after many years of usage.",
+      "wiki_page": "",
+      "thumbnail": "Rusty Pickaxe.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rusty Shovel",
+      "description": "An old digger's shovel It appears to be rusty after many years of usage.",
+      "wiki_page": "",
+      "thumbnail": "Rusty Shovel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Rusty Trowel",
+      "description": "An old gardener's trowel It appears to be rusty after many years of usage.",
+      "wiki_page": "",
+      "thumbnail": "Rusty Trowel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Salad Mix",
+      "description": "A Ibag of mixed salad leaves. A fresh ingredient for cooking.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Salad Mix.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Sand",
+      "description": "Sand is loose fragments of minerals or rocks. Can be used as a Low-tier flux.",
+      "wiki_page": "",
+      "thumbnail": "Sand.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 6,
+      "shops": [],
+      "locations": [
+        "Dark Cave",
+        "Union Cave"
+      ]
+    },
+    {
+      "item": "Sausages",
+      "description": "A string of seasoned sausages. A hearty ingredient for cooking.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Sausages.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 150
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Seaweed",
+      "description": "A slimy green plant.",
+      "wiki_page": "",
+      "thumbnail": "Seaweed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Shadow Mail",
+      "description": "Spooky stationery featuring a Duskull. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Shadow Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Shiny Stone",
+      "description": "A peculiar stone that can make certain species of Pokémon evolve. It shines with a dazzling light.",
+      "wiki_page": "",
+      "thumbnail": "Shiny Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution, Archaeology",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Shoal Salt",
+      "description": "Pure salt that can be discovered deep inside the\nShoal Cave. A maniac will buy it for a high price.",
+      "wiki_page": "",
+      "thumbnail": "Shoal Salt.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Archaeology, Cooking",
+      "sell_value": 10,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Silk",
+      "description": "A fine, strong, soft lustrous fibre.",
+      "wiki_page": "",
+      "thumbnail": "Silk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 20,
+      "shops": [],
+      "locations": [
+        "Route 30",
+        "Union Cave",
+        "Violet City"
+      ]
+    },
+    {
+      "item": "Silver Apricorn Bronze quality",
+      "description": "A Special hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Silver Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 3588,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Silver Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Silver Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 35880
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Silver Apricorn Silver quality",
+      "description": "A Special hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "",
+      "thumbnail": "Silver Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 3588,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Silver Chunk",
+      "description": "A natural deposit of silver used for many crafting applications.",
+      "wiki_page": "",
+      "thumbnail": "Silver Chunk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 75,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Silver Status Powder",
+      "description": "A shimmering powder that clears a Pokémon of any status condition.",
+      "wiki_page": "",
+      "thumbnail": "Silver Status Powder.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 22,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Sitrus Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore a small amount of HP to itself.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Sitrus Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Sitrus Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore a small amount of HP to itself.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Sitrus Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Sitrus Berry Silver quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to restore a small amount of HP to itself.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Sitrus Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Sitrus Seed",
+      "description": "The seed of a Sitrus Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Sitrus Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 4100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Sky Shard",
+      "description": "A light blue shard, filled with the Flying-type aura. Who knows what secrets it holds?",
+      "wiki_page": "",
+      "thumbnail": "Sky Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 210,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Sootfoot Root",
+      "description": "A tuber used in cooking, it can also be dried and ground to produce a fine powder.",
+      "wiki_page": "",
+      "thumbnail": "Sootfoot Root.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 140,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Spent Great Ball",
+      "description": "A Great Ball that has already been used. The mechanism is dead.",
+      "wiki_page": "",
+      "thumbnail": "Spent Great Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Spent Ultra Ball",
+      "description": "An Ultra Ball that has already been used. The mechanism is dead.",
+      "wiki_page": "",
+      "thumbnail": "Spent Ultra Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Spice Mix",
+      "description": "A Iblend of ground spices. It lifts almost any dish.",
+      "wiki_page": "",
+      "thumbnail": "Spice Mix.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 200,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 75
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Steel Trowel",
+      "description": "A farmer's tool used for tilling the earth. An excellent trowel for extracting flora.\nDurability: 1,584 /",
+      "wiki_page": "",
+      "thumbnail": "Steel Trowel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 2400,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Stone",
+      "description": "A common material with many uses in crafting and building.",
+      "wiki_page": "",
+      "thumbnail": "Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Crafting, Construction",
+      "sell_value": 1,
+      "shops": [],
+      "locations": [
+        "Union Cave"
+      ]
+    },
+    {
+      "item": "Strong Twine",
+      "description": "Strong thread reinforced with multiple materials.",
+      "wiki_page": "",
+      "thumbnail": "Strong Twine.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction",
+      "sell_value": 55,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Stun Battery VI",
+      "description": "A small copper cell used to power the Stun Baton.\nProvides 2 Charges.",
+      "wiki_page": "",
+      "thumbnail": "Stun Battery VI.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting",
+      "sell_value": 370,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Sun Stone",
+      "description": "A peculiar stone that can make certain species of\nPokémon evolve. It burns as red as the evening sun.",
+      "wiki_page": "",
+      "thumbnail": "Sun Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Super Potion",
+      "description": "A topical medicine meant to be applied to Pokémon. It can be used to restore 60 HP to a single Pokémon.",
+      "wiki_page": "",
+      "thumbnail": "Super Potion.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 700,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1050
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Super Repel",
+      "description": "A Silph Co. product that prevents low-level wild Pokémon from jumping out at you for a short time. It lasts longer than Repel.",
+      "wiki_page": "",
+      "thumbnail": "Super Repel.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Consumable",
+      "sell_value": 500,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 750
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Super Tonic",
+      "description": "A topical medicine meant to be applied to Pokémon. It can be used to restore 100 HP to a single Pokémom",
+      "wiki_page": "",
+      "thumbnail": "Super Tonic.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Healing",
+      "sell_value": 140,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Swarm Shard",
+      "description": "A shell-like shard, filled with\nBug-type aura. Who knows what secrets it holds?",
+      "wiki_page": "",
+      "thumbnail": "Swarm Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 210,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Swordcap",
+      "description": "A mushroom with strength boosting qualities.",
+      "wiki_page": "",
+      "thumbnail": "Swordcap.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Forage",
+      "sell_value": 91,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Tattered Scarf",
+      "description": "A scarf worn right through to the threads.",
+      "wiki_page": "",
+      "thumbnail": "Tattered Scarf.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Thunder Stone",
+      "description": "A peculiar stone that can make certain species of\nPokémon evolve. It has a distinct thunderbolt pattern.",
+      "wiki_page": "",
+      "thumbnail": "Thunder Stone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Evolution",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Timer Ball",
+      "description": "A unique type of Poké Ball. Being more likely to succeed the longer it has been since the start of the battle.",
+      "wiki_page": "",
+      "thumbnail": "Timer Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 1000
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Tin Bar",
+      "description": "A metal that has been cast in the shape of a block for convenient handling.",
+      "wiki_page": "",
+      "thumbnail": "Tin Bar.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Smithing",
+      "sell_value": 55,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Tin Chunk",
+      "description": "A natural deposit of tin used for many crafting applications.",
+      "wiki_page": "",
+      "thumbnail": "Tin Chunk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Forge",
+      "sell_value": 15,
+      "shops": [],
+      "locations": [
+        "Dark Cave",
+        "Union Cave"
+      ]
+    },
+    {
+      "item": "Tinderbox",
+      "description": "A reusable flint-and-steel kit for lighting campfires.",
+      "wiki_page": "",
+      "thumbnail": "Tinderbox.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Camping, Tool",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Tiny Mushroom",
+      "description": "A small mushroom. It's quite popular with a certain class of collectors.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Tiny Mushroom.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Foraging, Cooking",
+      "sell_value": 41,
+      "shops": [],
+      "locations": [
+        "Route 29",
+        "Route 30",
+        "Route 31",
+        "Route 32",
+        "Route 33"
+      ]
+    },
+    {
+      "item": "Tomato",
+      "description": "A heavy tomato ripened on the vine.\nSweet enough to eat where you picked it.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Tomato.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming, Cooking",
+      "sell_value": 38,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Toxic Shard",
+      "description": "A poisonous shard, filled with\nPoison-type aura. Who knows what secrets it holds?",
+      "wiki_page": "",
+      "thumbnail": "Toxic Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 210,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Tropic Mail",
+      "description": "Tropical stationery featuring a dancing Bellossom. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Tropic Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Tumblestone",
+      "description": "A wobbly stone often used to counterbalance Pokeballs.",
+      "wiki_page": "Mining",
+      "thumbnail": "Tumblestone.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Crafting",
+      "sell_value": 3,
+      "shops": [],
+      "locations": [
+        "Dark Cave",
+        "Union Cave"
+      ]
+    },
+    {
+      "item": "Twine",
+      "description": "A thread composed of twisted trands of cotton and wool",
+      "wiki_page": "",
+      "thumbnail": "Twine.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Construction",
+      "sell_value": 15,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Ultra Ball",
+      "description": "An ultra-performance Ball that provides a higher Pokémon catch rate than a Great Ball.",
+      "wiki_page": "Silph Co Department Store/Inventory",
+      "thumbnail": "Ultra Ball.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 6900
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Uncommon Geode",
+      "description": "o\nAn uncommon, hollow rock with something inside.\nPerhaps you should break it open?",
+      "wiki_page": "",
+      "thumbnail": "Uncommon Geode.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Used Potion",
+      "description": "An empty spray bottle, looks recently discarded.",
+      "wiki_page": "",
+      "thumbnail": "Used Potion.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Fishing, Loot",
+      "sell_value": 1,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Water Gem",
+      "description": "An item to be held by a\nPokémon. This gem is imbued with the essence of water and will boost the power of a\nWater-type move—but only once. It can be found within\nDungeons.",
+      "wiki_page": "",
+      "thumbnail": "Water Gem.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 60,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Watering Can (Lotad)",
+      "description": "Guaranteed to make your garden bloom, lily pad by lily pad!Watering only lasts one day!",
+      "wiki_page": "",
+      "thumbnail": "Watering Can (Lotad).png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 5500
+        },
+        {
+          "store": "Violet Market",
+          "cost": 5500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Watering Can (Psyduck)",
+      "description": "Water until your head hurts! Watering only lasts one day!",
+      "wiki_page": "",
+      "thumbnail": "Watering Can (Psyduck).png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 5500
+        },
+        {
+          "store": "Violet Market",
+          "cost": 5500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Watering Can (Squirtle)",
+      "description": "Spray your plots in style! Watering only lasts one day!",
+      "wiki_page": "",
+      "thumbnail": "Watering Can (Squirtle).png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool",
+      "sell_value": 0,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5500
+        },
+        {
+          "store": "Silph Co Department Store",
+          "cost": 5500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Wave Mail",
+      "description": "Ocean stationery featuring a playful Wailmer. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Wave Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Wepear Berry",
+      "description": "The potent mix of bitter and sour in this Berry seems to promote digestion. The flower is white and beautiful.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Wepear Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 35,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Wepear Seed",
+      "description": "The seed of a Wepear Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Wepear Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 32,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 35
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "White Apricorn",
+      "description": "A white Apricorn. It doesnt have any aroma at all.",
+      "wiki_page": "",
+      "thumbnail": "White Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 134,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 134
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "White Apricorn Bronze quality",
+      "description": "A white Apricorn. It doesnt have any aroma at all.",
+      "wiki_page": "",
+      "thumbnail": "White Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 134,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "White Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "White Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 3500
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "White Apricorn Silver quality",
+      "description": "A white Apricorn. It doesnt have any aroma at all.",
+      "wiki_page": "",
+      "thumbnail": "White Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 134,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Wiki Berry",
+      "description": "If a Pokémon holds one of these Berries, it will be able to restore some HP should it find itself in a pinch. But it will become confused if it hates the Berryes taste.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Wiki Berry.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 5125,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Wiki Seed",
+      "description": "The seed of a Wiki Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Wiki Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 5125
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Wood Mail",
+      "description": "Calm woodland stationery featuring a Slakoth. It is consumed when mail is sent.",
+      "wiki_page": "",
+      "thumbnail": "Wood Mail.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mail",
+      "sell_value": 25,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 100
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "X Accuracy",
+      "description": "A Silph Co. product that sharply boosts a Pokémon's Accuracy in battle.",
+      "wiki_page": "",
+      "thumbnail": "X Accuracy.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 475,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 525
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "X Attack",
+      "description": "A Silph Co. product that sharply boosts the Attack stat of a\nPokémon in battle.",
+      "wiki_page": "",
+      "thumbnail": "X Attack.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 250,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 525
+        },
+        {
+          "store": "Cherrygrove Mart",
+          "cost": 525
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "X Defense",
+      "description": "A Silph Co. product that sharply boosts the Defense stat of a\nPokémon in battle.",
+      "wiki_page": "",
+      "thumbnail": "X Defense.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 275,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 525
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "X sp. Atk",
+      "description": "A Silph Co. product that sharply boosts the Sp. Atk stat of a\nPokémon in battle.",
+      "wiki_page": "",
+      "thumbnail": "X sp. Atk.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 175,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 525
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "X Speed",
+      "description": "A Silph Co. product that sharply boosts the Speed stat of a\nPokémon in battle.",
+      "wiki_page": "",
+      "thumbnail": "X Speed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Battle",
+      "sell_value": 175,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 525
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Yache Berry Bronze quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Ice-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Yache Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Yache Berry Silver quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Ice-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Yache Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 161,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Yellow Apricorn",
+      "description": "A yellow Apricorn. It has a light, refreshing scent.",
+      "wiki_page": "",
+      "thumbnail": "Yellow Apricorn.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 220,
+      "shops": [
+        {
+          "store": "Azalea Farmers Market",
+          "cost": 440
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Yellow Apricorn Bronze quality",
+      "description": "A yellow Apricorn. It has a light, refreshing scent.",
+      "wiki_page": "",
+      "thumbnail": "Yellow Apricorn Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 220,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Yellow Apricorn Seed",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "",
+      "thumbnail": "Yellow Apricorn Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Violet Market",
+          "cost": 6400
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Yellow Apricorn Silver quality",
+      "description": "A yellow Apricorn. It has a light, refreshing scent.",
+      "wiki_page": "",
+      "thumbnail": "Yellow Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 220,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Yellow Shard",
+      "description": "A small yellow shard. It appears to be a fragment of some sort of implement made long ago.",
+      "wiki_page": "",
+      "thumbnail": "Yellow Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Mining, Archaeology",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Yellow Status Powder",
+      "description": "A paralytic fine powder.",
+      "wiki_page": "",
+      "thumbnail": "Yellow Status Powder.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Crafting, Farming, Byproduct",
+      "sell_value": 0,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Zinc",
+      "description": "A Silph Co. product that increases a Pokémon's Special Defense\nEVs.",
+      "wiki_page": "Silph Co Department Store/Inventory",
+      "thumbnail": "Zinc.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "",
+      "sell_value": null,
+      "shops": [
+        {
+          "store": "Silph Co Department Store",
+          "cost": 14700
+        }
+      ],
+      "locations": []
+    },
+    {
+      "item": "Colbur Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Haban Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Ruins of Alph"
+      ]
+    },
+    {
+      "item": "Jaboca Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 29"
+      ]
+    },
+    {
+      "item": "Kelpsy Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Maranga Seed",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
+      "item": "Master Apricorn",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 29"
+      ]
+    },
+    {
+      "item": "Nomel Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 38"
+      ]
+    },
+    {
+      "item": "Silver Apricorn",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 36"
+      ]
+    }
+  ]
+}
