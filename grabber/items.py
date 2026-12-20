@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from grabber.export import _harvest_rows
-from grabber.store import delete_events, update_event
-from grabber.wiki_index import canonical_title
+from grabber.store import delete_events, update_event, utc_now
+from grabber.wiki_index import canonical_title, title_index
 
 _SAFE_NAME = re.compile(r"[^\w .()-]+", re.UNICODE)
 _STORE_ALIASES = {
@@ -20,6 +21,12 @@ _STORE_ALIASES = {
     "silph co department store": "Silph Co Department Store",
     "silph co. department store": "Silph Co Department Store",
     "azalea market": "Azalea Farmers Market",
+    "bike shop": "Bike Shop",
+    "cherrygrove bike shop": "Bike Shop",
+    "cherrygrove local shop": "Bike Shop",
+    "boat house": "Cherrygrove Boat House",
+    "cherrygrove boat house": "Cherrygrove Boat House",
+    "cherrygrove boat house shop": "Cherrygrove Boat House",
 }
 
 
@@ -182,7 +189,7 @@ def backfill_harvest_locations(conn) -> int:
 def item_record(conn, item: str) -> dict:
     row = conn.execute(
         """
-        SELECT item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank, category, sell_value, shops
+        SELECT item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank, category, sell_value, shops, first_seen_at, media_license
         FROM item_info WHERE item = ? COLLATE NOCASE
         """,
         (item,),
@@ -198,6 +205,8 @@ def item_record(conn, item: str) -> dict:
             "category": "",
             "sell_value": None,
             "shops": [],
+            "first_seen_at": "",
+            "media_license": "",
         }
     return {
         "item": row["item"],
@@ -209,6 +218,8 @@ def item_record(conn, item: str) -> dict:
         "category": row["category"] or "",
         "sell_value": None if row["sell_value"] is None else int(row["sell_value"]),
         "shops": parse_shops(row["shops"]),
+        "first_seen_at": row["first_seen_at"] or "",
+        "media_license": row["media_license"] or "",
     }
 
 
@@ -225,11 +236,13 @@ def save_item_record(
     sell_value: int | None = None,
     clear_value: bool = False,
     shops: list[dict] | None = None,
+    media_license: str | None = None,
 ) -> None:
     current = item_record(conn, item)
     source = current["thumbnail_source"] if thumbnail_source is None else thumbnail_source
     rank = current["thumbnail_rank"] if thumbnail_rank is None else thumbnail_rank
     saved_category = current["category"] if category is None else category.strip()
+    saved_license = current["media_license"] if media_license is None else media_license.strip()
     if clear_value:
         saved_value = None
     elif sell_value is None:
@@ -240,9 +253,9 @@ def save_item_record(
     conn.execute(
         """
         INSERT INTO item_info (
-            item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank, category, sell_value, shops
+            item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank, category, sell_value, shops, media_license
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(item) DO UPDATE SET
             description = excluded.description,
             thumbnail = excluded.thumbnail,
@@ -251,7 +264,8 @@ def save_item_record(
             thumbnail_rank = excluded.thumbnail_rank,
             category = excluded.category,
             sell_value = excluded.sell_value,
-            shops = excluded.shops
+            shops = excluded.shops,
+            media_license = excluded.media_license
         """,
         (
             item,
@@ -263,6 +277,7 @@ def save_item_record(
             saved_category,
             saved_value,
             json.dumps(saved_shops, ensure_ascii=False),
+            saved_license,
         ),
     )
     conn.commit()
@@ -403,7 +418,7 @@ def remember_scanned_item(
         thumbnail = str(dest)
         source = "scan"
         rank = 2
-    wiki_page = record["wiki_page"]
+    wiki_page = record["wiki_page"] or matched_item_wiki_page(conn, name)
     save_item_record(
         conn,
         name,
@@ -417,7 +432,177 @@ def remember_scanned_item(
         clear_value=saved_value is None,
         shops=shops,
     )
+    mark_item_seen(conn, name)
+    conn.commit()
     return name
+
+
+def matched_item_wiki_page(conn, item: str, index: dict[str, str] | None = None) -> str:
+    """Return the wiki title that matches this item name."""
+    name = (item or "").strip()
+    if not name:
+        return ""
+    pages = index if index is not None else title_index(conn)
+    return canonical_title(name, pages or {})
+
+
+def assign_item_wiki_pages(conn, index: dict[str, str] | None = None) -> int:
+    """Point each Items-tab item at the wiki page with the same name."""
+    pages = index if index is not None else title_index(conn)
+    changed = 0
+    names = [row["item"] for row in confirmed_item_catalog(conn, pages)]
+    seen = {name.casefold() for name in names}
+    for row in conn.execute("SELECT item FROM item_info"):
+        item = row["item"]
+        if item.casefold() not in seen:
+            names.append(item)
+            seen.add(item.casefold())
+    for item in names:
+        wanted = matched_item_wiki_page(conn, item, pages)
+        record = item_record(conn, item)
+        if (record["wiki_page"] or "").strip() == wanted:
+            continue
+        save_item_record(
+            conn,
+            record["item"] or item,
+            description=record["description"],
+            thumbnail=record["thumbnail"],
+            wiki_page=wanted,
+            thumbnail_source=record["thumbnail_source"],
+            thumbnail_rank=record["thumbnail_rank"],
+            category=record["category"],
+            sell_value=record["sell_value"],
+            clear_value=record["sell_value"] is None,
+            shops=record["shops"],
+            media_license=record["media_license"],
+        )
+        changed += 1
+    if changed:
+        conn.commit()
+    return changed
+
+
+def fill_empty_item_wiki_pages(conn, index: dict[str, str] | None = None) -> int:
+    """Assign a same-name wiki page when an item still has no wiki page saved."""
+    pages = index if index is not None else title_index(conn)
+    changed = 0
+    for row in confirmed_item_catalog(conn, pages):
+        item = row["item"]
+        record = item_record(conn, item)
+        saved = (record["wiki_page"] or "").strip()
+        wanted = matched_item_wiki_page(conn, item, pages)
+        if saved and not (saved.casefold() == item.casefold() and saved != wanted):
+            continue
+        if saved == wanted:
+            continue
+        save_item_record(
+            conn,
+            record["item"] or item,
+            description=record["description"],
+            thumbnail=record["thumbnail"],
+            wiki_page=wanted,
+            thumbnail_source=record["thumbnail_source"],
+            thumbnail_rank=record["thumbnail_rank"],
+            category=record["category"],
+            sell_value=record["sell_value"],
+            clear_value=record["sell_value"] is None,
+            shops=record["shops"],
+            media_license=record["media_license"],
+        )
+        changed += 1
+    if changed:
+        conn.commit()
+    return changed
+
+
+def mark_item_seen(conn, item: str, seen_at: str | None = None) -> None:
+    """Remember when this item first appeared from the user's own play."""
+    name = (item or "").strip()
+    if not name:
+        return
+    row = conn.execute(
+        "SELECT item, first_seen_at, wiki_page FROM item_info WHERE item = ? COLLATE NOCASE",
+        (name,),
+    ).fetchone()
+    stamp = (seen_at or utc_now()).strip()
+    wiki_page = matched_item_wiki_page(conn, name)
+    if row is None:
+        conn.execute(
+            "INSERT INTO item_info (item, first_seen_at, wiki_page) VALUES (?, ?, ?)",
+            (name, stamp, wiki_page),
+        )
+        return
+    if not (row["wiki_page"] or "").strip() and wiki_page:
+        conn.execute(
+            "UPDATE item_info SET wiki_page = ? WHERE item = ?",
+            (wiki_page, row["item"]),
+        )
+    if row["first_seen_at"]:
+        return
+    conn.execute(
+        "UPDATE item_info SET first_seen_at = ? WHERE item = ?",
+        (stamp, row["item"]),
+    )
+
+
+def stamp_harvest_items(conn, event_id: int) -> None:
+    """Stamp items that just appeared on the Items tab from a harvest."""
+    row = conn.execute(
+        "SELECT kind, created_at, fields_json FROM events WHERE id = ?",
+        (event_id,),
+    ).fetchone()
+    if row is None or row["kind"] != "xp":
+        return
+    try:
+        fields = json.loads(row["fields_json"] or "{}")
+    except json.JSONDecodeError:
+        return
+    if not isinstance(fields, dict):
+        return
+    for drop in _drops_from_fields(fields):
+        mark_item_seen(conn, str(drop.get("item") or ""), row["created_at"])
+
+
+def stamp_confirmed_battle_items(conn, event_ids: list[int]) -> None:
+    """Stamp battle loot when confirmation first puts it on the Items tab."""
+    for event_id in event_ids:
+        row = conn.execute(
+            "SELECT kind, status, fields_json FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        if row is None or row["kind"] != "battle" or row["status"] != "confirmed":
+            continue
+        try:
+            fields = json.loads(row["fields_json"] or "{}")
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(fields, dict):
+            continue
+        item = str(fields.get("item") or "").strip()
+        if item:
+            mark_item_seen(conn, item)
+
+
+def keep_first_seen(conn, item: str, *seen_at: str) -> None:
+    """Keep the earliest first-seen time after a rename or merge."""
+    parsed = [value for value in (_parse_seen(text) for text in seen_at) if value is not None]
+    if not parsed:
+        return
+    earliest = min(parsed).isoformat()
+    row = conn.execute(
+        "SELECT item FROM item_info WHERE item = ? COLLATE NOCASE",
+        (item,),
+    ).fetchone()
+    if row is None:
+        conn.execute(
+            "INSERT INTO item_info (item, first_seen_at, wiki_page) VALUES (?, ?, ?)",
+            (item, earliest, matched_item_wiki_page(conn, item)),
+        )
+        return
+    conn.execute(
+        "UPDATE item_info SET first_seen_at = ? WHERE item = ?",
+        (earliest, row["item"]),
+    )
 
 
 def parse_shops(value) -> list[dict]:
@@ -441,6 +626,126 @@ def parse_shops(value) -> list[dict]:
         cost = entry.get("cost")
         shops.append({"store": store, "cost": int(cost) if isinstance(cost, int) else None})
     return shops
+
+
+def parse_buy_cost(value) -> int | None:
+    """Read a typed shop price such as 250000 or 250,000."""
+    text = str(value or "").strip().replace(",", "").replace("₱", "").replace("$", "")
+    if not text:
+        return None
+    if not text.isdigit():
+        raise ValueError("Buy cost needs to be a whole number.")
+    return int(text)
+
+
+def ensure_shop_services_table(conn) -> None:
+    """Shop unlocks that are paid for but never sit in an inventory slot."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shop_services (
+            store TEXT NOT NULL,
+            offer TEXT NOT NULL,
+            cost INTEGER,
+            note TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (store, offer)
+        )
+        """
+    )
+    conn.commit()
+
+
+def shop_services(conn) -> list[dict]:
+    """Saved shop unlocks, such as the Cherrygrove boat purchase."""
+    ensure_shop_services_table(conn)
+    rows = conn.execute(
+        "SELECT store, offer, cost, note FROM shop_services ORDER BY store COLLATE NOCASE, offer COLLATE NOCASE"
+    ).fetchall()
+    return [
+        {
+            "store": row["store"],
+            "offer": row["offer"],
+            "cost": row["cost"] if isinstance(row["cost"], int) else None,
+            "note": row["note"] or "",
+        }
+        for row in rows
+    ]
+
+
+def add_shop_service(conn, offer: str, store: str, cost: int | None, note: str = "") -> str:
+    """Save a shop unlock that is not an inventory item."""
+    name = " ".join((offer or "").split())
+    if not name:
+        raise ValueError("Enter the unlock or purchase name.")
+    seller = resolve_store_name(conn, store)
+    if not seller:
+        raise ValueError("Enter the seller or shop name.")
+    ensure_shop_services_table(conn)
+    saved_note = " ".join((note or "").split())
+    conn.execute(
+        """
+        INSERT INTO shop_services (store, offer, cost, note)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(store, offer) DO UPDATE SET
+            cost = excluded.cost,
+            note = CASE WHEN excluded.note != '' THEN excluded.note ELSE shop_services.note END
+        """,
+        (seller, name, cost, saved_note),
+    )
+    conn.commit()
+    return name
+
+
+def add_item_shop(conn, item: str, store: str, cost: int | None) -> str:
+    """Save a seller and price for an item, including NPC sellers with no shop window."""
+    name = _known_item_name(conn, (item or "").strip())
+    if not name:
+        raise ValueError("Enter the item name.")
+    seller = resolve_store_name(conn, store)
+    if not seller:
+        raise ValueError("Enter the seller or shop name.")
+    record = item_record(conn, name)
+    save_item_record(
+        conn,
+        name,
+        description=record["description"],
+        thumbnail=record["thumbnail"],
+        wiki_page=record["wiki_page"],
+        thumbnail_source=record["thumbnail_source"],
+        thumbnail_rank=record["thumbnail_rank"],
+        category=record["category"],
+        sell_value=record["sell_value"],
+        clear_value=record["sell_value"] is None,
+        shops=merge_shop(record["shops"], seller, cost),
+    )
+    mark_item_seen(conn, name)
+    conn.commit()
+    return name
+
+
+def remove_item_shop(conn, item: str, store: str) -> None:
+    """Remove one seller from an item."""
+    name = (item or "").strip()
+    seller = (store or "").strip()
+    if not name or not seller:
+        raise ValueError("Choose the item and seller to remove.")
+    record = item_record(conn, name)
+    shops = [entry for entry in record["shops"] if entry["store"].casefold() != seller.casefold()]
+    if len(shops) == len(record["shops"]):
+        raise ValueError(f"{name} is not saved as sold by {seller}.")
+    save_item_record(
+        conn,
+        name,
+        description=record["description"],
+        thumbnail=record["thumbnail"],
+        wiki_page=record["wiki_page"],
+        thumbnail_source=record["thumbnail_source"],
+        thumbnail_rank=record["thumbnail_rank"],
+        category=record["category"],
+        sell_value=record["sell_value"],
+        clear_value=record["sell_value"] is None,
+        shops=shops,
+    )
+    conn.commit()
 
 
 def merge_shop(shops: list[dict], store: str, cost: int | None) -> list[dict]:
@@ -527,13 +832,25 @@ def resolve_store_name(conn, title: str) -> str:
         return "Violet Market"
     if "azalea" in key and "market" in key:
         return "Azalea Farmers Market"
-    if "cherrygrove" in key:
+    if key in {"cherrygrove", "cherrygrove mart", "cherrygrove poke mart", "cherrygrove pokemart", "cherrygrove poké mart"}:
         return "Cherrygrove Mart"
-    return ""
+    return usable_store_name(cleaned)
+
+
+def usable_store_name(title: str) -> str:
+    """Keep a newly scanned shop title when it looks like a store name."""
+    cleaned = " ".join((title or "").split()).strip(" .")
+    if len(cleaned) < 3 or len(cleaned) > 60:
+        return ""
+    if not any(ch.isalpha() for ch in cleaned):
+        return ""
+    if cleaned.casefold() in {"shop", "store", "mart", "market", "buy", "sell", "inventory"}:
+        return ""
+    return cleaned
 
 
 def clean_shop_stores(conn) -> int:
-    """Drop shop titles that are not a known store, and keep the wiki store name."""
+    """Keep wiki store names, and keep a newly scanned shop title when it looks usable."""
     changed = 0
     rows = conn.execute("SELECT item, shops FROM item_info").fetchall()
     for row in rows:
@@ -588,6 +905,18 @@ def _wiki_store_names(conn) -> list[str]:
             names.append(title[: -len("/Inventory")])
         elif title in {"Goldenrod Department Store", "Poké Mart"}:
             names.append(title)
+    try:
+        for row in conn.execute("SELECT shops FROM item_info"):
+            for shop in parse_shops(row["shops"]):
+                store = shop.get("store") or ""
+                if store and store not in names:
+                    names.append(store)
+        for service in shop_services(conn):
+            store = service.get("store") or ""
+            if store and store not in names:
+                names.append(store)
+    except Exception:
+        pass
     return names
 
 
@@ -707,7 +1036,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             entry = grouped.get(key)
             if entry is None:
                 record = item_record(conn, item)
-                wiki_page = record["wiki_page"] or canonical_title(skill, index or {})
+                wiki_page = record["wiki_page"] or canonical_title(item, index or {})
                 entry = {
                     "item": item,
                     "skill": skill,
@@ -743,7 +1072,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             entry = {
                 "item": item,
                 "skill": "Battle",
-                "wiki_page": record["wiki_page"] or "",
+                "wiki_page": record["wiki_page"] or canonical_title(item, index or {}),
                 "description": record["description"],
                 "thumbnail": record["thumbnail"],
                 "harvests": [],
@@ -763,19 +1092,25 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         )
         if location and location not in entry["locations"]:
             entry["locations"].append(location)
-    for row in conn.execute("SELECT item, description, thumbnail, wiki_page FROM item_info"):
+        entry.setdefault("battle_loot", []).append({
+            "species": drop.get("species") or "",
+            "method": drop.get("method") or "",
+            "location": location,
+        })
+    for row in conn.execute("SELECT item, description, thumbnail, wiki_page, shops FROM item_info"):
         item = row["item"]
         key = item.casefold()
         if key in grouped:
             continue
         thumbnail = row["thumbnail"] or ""
         description = row["description"] or ""
-        if not description.strip() and not (thumbnail and Path(thumbnail).is_file()):
+        shops = parse_shops(row["shops"])
+        if not description.strip() and not (thumbnail and Path(thumbnail).is_file()) and not shops:
             continue
         grouped[key] = {
             "item": item,
             "skill": "Scan",
-            "wiki_page": row["wiki_page"] or "",
+            "wiki_page": row["wiki_page"] or canonical_title(item, index or {}),
             "description": description,
             "thumbnail": thumbnail,
             "harvests": [],
@@ -783,6 +1118,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         }
     from grabber.starter import starter_item_locations
 
+    starter_names = {name.casefold() for name in starter_item_locations(conn)}
     for item, locations in starter_item_locations(conn).items():
         key = item.casefold()
         entry = grouped.get(key)
@@ -791,7 +1127,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             entry = {
                 "item": record["item"] or item,
                 "skill": "Starter",
-                "wiki_page": record["wiki_page"] or "",
+                "wiki_page": record["wiki_page"] or canonical_title(item, index or {}),
                 "description": record["description"],
                 "thumbnail": record["thumbnail"],
                 "harvests": [],
@@ -814,9 +1150,108 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         entry["buy_cost"] = buy_cost_label(record["shops"])
         entry["has_thumbnail"] = bool(entry["thumbnail"] and Path(entry["thumbnail"]).is_file())
         entry["has_description"] = bool(entry["description"].strip())
+        entry["battle_loot"] = _unique_loot(entry.get("battle_loot") or [])
+        battle_places = {row.get("location") for row in entry["battle_loot"] if row.get("location")}
+        found = []
+        for harvest in entry["harvests"]:
+            if harvest.get("skill") == "Battle":
+                continue
+            place = harvest.get("location") or ""
+            if place and place not in found:
+                found.append(place)
+        for place in entry["locations"]:
+            if place and place not in found and place not in battle_places:
+                found.append(place)
+        entry["found_places"] = found
+        entry["first_seen_at"] = _item_first_seen(conn, entry, record, starter_names)
+        entry["is_new"] = _item_is_new(entry["first_seen_at"])
+        from grabber.review import item_review_flags
+        from grabber.wiki_cache import wiki_diff_reasons, wiki_item_status
+
+        entry["review_flags"] = item_review_flags(
+            entry["item"],
+            entry["description"],
+            has_thumbnail=entry["has_thumbnail"],
+        )
+        entry["needs_review"] = bool(entry["review_flags"])
+        entry["wiki_status"] = wiki_item_status(
+            conn,
+            entry["item"],
+            entry["description"],
+            entry["sell_value"],
+            entry["shops"],
+            entry["found_places"],
+            entry["battle_loot"],
+        )
+        entry["wiki_diff"] = wiki_diff_reasons(
+            conn,
+            entry["item"],
+            entry["description"],
+            entry["sell_value"],
+            entry["shops"],
+            entry["found_places"],
+            entry["battle_loot"],
+        )
         catalog.append(entry)
     catalog.sort(key=lambda row: row["item"].casefold())
     return catalog
+
+
+def _unique_loot(rows: list[dict]) -> list[dict]:
+    seen = set()
+    unique = []
+    for row in rows:
+        key = (
+            (row.get("species") or "").casefold(),
+            (row.get("method") or "").casefold(),
+            (row.get("location") or "").casefold(),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(row)
+    return unique
+
+
+NEW_ITEM_HOURS = 6
+
+
+def _parse_seen(value: str) -> datetime | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def _item_first_seen(conn, entry: dict, record: dict, starter_names: set[str]) -> str:
+    """First time this item showed up from the user's play. Starter samples are not new."""
+    if str(entry.get("item") or "").casefold() in starter_names:
+        return ""
+    stamped = _parse_seen(str(record.get("first_seen_at") or ""))
+    if stamped is not None:
+        return stamped.isoformat()
+    times = []
+    for harvest in entry.get("harvests") or []:
+        parsed = _parse_seen(str(harvest.get("harvested_at") or ""))
+        if parsed is not None:
+            times.append(parsed)
+    if not times:
+        return ""
+    return min(times).isoformat()
+
+
+def _item_is_new(first_seen_at: str, now: datetime | None = None) -> bool:
+    parsed = _parse_seen(first_seen_at)
+    if parsed is None:
+        return False
+    current = now or datetime.now(timezone.utc)
+    return current - parsed <= timedelta(hours=NEW_ITEM_HOURS)
 
 
 def _harvest_location(conn, event_id: int) -> str:
@@ -986,7 +1421,9 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
             sell_value=kept["sell_value"] if kept["sell_value"] is not None else old_record["sell_value"],
             clear_value=kept["sell_value"] is None and old_record["sell_value"] is None,
             shops=shops,
+            media_license=kept["media_license"] or old_record["media_license"],
         )
+        keep_first_seen(conn, new_saved, kept["first_seen_at"], old_record["first_seen_at"])
         if old_saved:
             conn.execute("DELETE FROM item_info WHERE item = ?", (old_saved,))
         conn.commit()
@@ -1007,7 +1444,10 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
             sell_value=old_record["sell_value"],
             clear_value=old_record["sell_value"] is None,
             shops=old_record["shops"],
+            media_license=old_record["media_license"],
         )
+        keep_first_seen(conn, new_name, old_record["first_seen_at"])
+        conn.commit()
     else:
         conn.commit()
     return new_name

@@ -121,6 +121,33 @@ def export_packs(conn, out_dir: Path) -> list[Path]:
     index.write_text("\n".join(index_lines) + "\n", encoding="utf-8")
     written.append(index)
     written.extend(export_harvests(conn, out_dir))
+    written.extend(export_drafts(conn, out_dir))
+    return written
+
+
+def export_drafts(conn, out_dir: Path) -> list[Path]:
+    """Write wiki draft pages for items, shops, locations, and Pokémon."""
+    from grabber.drafts import draft_catalog
+
+    drafts_dir = out_dir / "drafts"
+    drafts_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    index_lines = [
+        "# Wiki drafts",
+        "",
+        "These drafts are for review. Keep imported main-series text on existing pages, and add PokéForce notes separately.",
+        "",
+    ]
+    for row in draft_catalog(conn):
+        folder = drafts_dir / row["kind"].casefold()
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{_safe(row['title'])}.wiki"
+        path.write_text(row["text"], encoding="utf-8")
+        written.append(path)
+        index_lines.append(f"- {row['kind']}: [{row['title']}]({row['kind'].casefold()}/{path.name})")
+    index = drafts_dir / "index.md"
+    index.write_text("\n".join(index_lines) + "\n", encoding="utf-8")
+    written.append(index)
     return written
 
 

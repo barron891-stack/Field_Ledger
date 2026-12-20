@@ -999,9 +999,10 @@ def store_xp(conn, parsed: dict, images: list[Path | None], folder: Path, index:
         fingerprint=f"xp-popup:{parsed['signature']}:{stamp}",
     )
     if stored:
-        from grabber.items import remember_loot_icons, stamp_harvest_location
+        from grabber.items import remember_loot_icons, stamp_harvest_items, stamp_harvest_location
 
         stamp_harvest_location(conn, stored)
+        stamp_harvest_items(conn, stored)
         remember_loot_icons(conn, folder.parent / "grabber.sqlite", stored)
         conn.commit()
         return True
@@ -1222,9 +1223,10 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
         "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
         (summary, json.dumps(fields, ensure_ascii=False), match["id"]),
     )
-    from grabber.items import remember_loot_icons, remember_loot_icons_from_shot, stamp_harvest_location
+    from grabber.items import remember_loot_icons, remember_loot_icons_from_shot, stamp_harvest_items, stamp_harvest_location
 
     stamp_harvest_location(conn, int(match["id"]))
+    stamp_harvest_items(conn, int(match["id"]))
     if confirmed and loot_shot:
         remember_loot_icons_from_shot(conn, db_path, record["drops"], Path(loot_shot))
         Path(loot_shot).unlink(missing_ok=True)

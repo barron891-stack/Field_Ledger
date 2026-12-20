@@ -8,11 +8,29 @@ import threading
 import webbrowser
 from datetime import datetime
 from pathlib import Path
-from tkinter import END, BOTH, LEFT, HORIZONTAL, Menu, RIGHT, TOP, VERTICAL, WORD, X, Y, Canvas, Frame, PanedWindow, StringVar, Text, Tk, Toplevel, filedialog, ttk, messagebox
+from tkinter import END, BOTH, LEFT, HORIZONTAL, BooleanVar, Menu, Menubutton, RIGHT, TOP, VERTICAL, WORD, X, Y, Canvas, Frame, PanedWindow, StringVar, Text, Tk, Toplevel, filedialog, ttk, messagebox
 
 from PIL import Image, ImageTk
 
+from grabber.drafts import draft_catalog, find_observations, pokemon_update_text
 from grabber.export import export_harvests, export_packs, refresh_harvest_sheet
+from grabber.review import clean_description
+from grabber.wiki_cache import cached_item, refresh_item_snapshots
+from grabber.wiki_auth import clear_login, reserved_account, save_login, saved_username
+from grabber.wiki_publish import (
+    MEDIA_LICENSE_BY_LABEL,
+    MEDIA_LICENSE_LABELS,
+    Wiki,
+    copyright_item_names,
+    media_license_label,
+    plan_publish,
+    publish_plan,
+    publish_total,
+    resolve_media_license,
+)
+from grabber.wiki_text import classify, item_image_name, item_page_text
+
+MATCH_NAME_CHOICE = "Match name"
 from grabber.items import (
     backfill_harvest_locations,
     backfill_loot_thumbnails,
@@ -22,16 +40,23 @@ from grabber.items import (
     is_item_thumbnail,
     item_log_entries,
     item_record,
+    fill_empty_item_wiki_pages,
     keep_item_thumbnails,
     latest_map_place,
+    parse_shops,
     remember_loot_icons_for,
     remember_scanned_item,
+    stamp_confirmed_battle_items,
     rename_item,
     resolve_store_name,
     save_item_record,
     save_thumbnail,
     shops_summary,
     shops_text,
+    add_item_shop,
+    add_shop_service,
+    parse_buy_cost,
+    remove_item_shop,
 )
 from grabber.item_scan import read_hovered_item
 from grabber.battles import refresh_battles
@@ -139,6 +164,15 @@ class GrabberApp:
         self.item_choice = StringVar()
         self.item_name_var = StringVar()
         self.item_missing_only = StringVar(value="0")
+        self.item_review_only = StringVar(value="0")
+        self.item_wiki_diff_only = StringVar(value="0")
+        self.item_review_var = StringVar()
+        self.draft_kind = StringVar(value="All drafts")
+        self.draft_choice = StringVar()
+        self._draft_catalog: list[dict] = []
+        self._publish_busy = False
+        self.dark_mode = BooleanVar(value=get_setting(self.conn, "dark_mode", "0") == "1")
+        self._native_theme = ttk.Style().theme_use()
         self.item_category_filter = StringVar(value=get_setting(self.conn, "item_category_filter", "All categories"))
         self._item_sort_column = get_setting(self.conn, "item_sort_column", "item")
         self._item_sort_reverse = get_setting(self.conn, "item_sort_reverse", "0") == "1"
@@ -149,6 +183,9 @@ class GrabberApp:
         self.pokemon_choice = StringVar()
         self.pokemon_stats_var = StringVar()
         self.pokemon_seen_var = StringVar(value="0 Pokémon seen")
+        self.pokemon_route_filter = StringVar(value=get_setting(self.conn, "pokemon_route_filter", "All routes"))
+        self._pokemon_sort_column = get_setting(self.conn, "pokemon_sort_column", "species")
+        self._pokemon_sort_reverse = get_setting(self.conn, "pokemon_sort_reverse", "0") == "1"
         self._thumb_photo = None
         self._item_catalog: list[dict] = []
         self._pokemon_catalog: list[dict] = []
@@ -166,50 +203,94 @@ class GrabberApp:
         self._load_cached_pages()
         self._refresh_items_tab()
         self._refresh_pokemon_tab()
+        self._refresh_drafts_tab()
         if not self.pages:
             root.after(300, self.download_pages)
+        elif self.conn.execute("SELECT 1 FROM wiki_item_cache LIMIT 1").fetchone() is None:
+            root.after(400, self._refresh_wiki_item_cache)
         root.after(800, lambda: self.check_updates(manual=False))
+        root.after(60000, self._refresh_new_items)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self._refresh_sheet()
         self._arm_watch()
 
     def _build(self) -> None:
-        menu = Menu(self.root)
-        self.root.config(menu=menu)
-        file_menu = Menu(menu, tearoff=0)
-        menu.add_cascade(label="File", menu=file_menu)
-        file_menu.add_command(label="Open data folder", command=self._open_data_folder)
-        file_menu.add_command(label="Open spreadsheet", command=self.export_sheet)
-        file_menu.add_command(label="Send confirmed logs", command=self.send_confirmed)
-        file_menu.add_separator()
-        file_menu.add_command(label="Check for updates", command=lambda: self.check_updates(manual=True))
+        self._apply_theme()
+        menu_bar = ttk.Frame(self.root, padding=(6, 2, 6, 0))
+        menu_bar.pack(fill=X)
+        self.file_menu = Menu(menu_bar, tearoff=0)
+        self.file_menu.add_command(label="Open data folder", command=self._open_data_folder)
+        self.file_menu.add_command(label="Open spreadsheet", command=self.export_sheet)
+        self.file_menu.add_separator()
+        self.file_menu.add_command(label="Check for updates", command=lambda: self.check_updates(manual=True))
+        self.view_menu = Menu(menu_bar, tearoff=0)
+        self.view_menu.add_checkbutton(label="Dark mode", variable=self.dark_mode, command=self._toggle_dark_mode)
+        self.client_menu = Menu(menu_bar, tearoff=0)
+        self.client_menu.add_command(label="Rescan client files", command=self.rescan)
+        self.client_menu.add_command(label="Export packs", command=self.export)
+        self.client_menu.add_separator()
+        self.client_menu.add_checkbutton(
+            label="Watch while playing",
+            variable=self.watching,
+            onvalue="1",
+            offvalue="0",
+            command=self._arm_watch,
+        )
+        self.client_menu.add_checkbutton(
+            label="Read on-screen XP",
+            variable=self.xp_var,
+            onvalue="1",
+            offvalue="0",
+            command=self._toggle_xp,
+        )
+        self.wiki_menu = Menu(menu_bar, tearoff=0)
+        self.wiki_menu.add_command(label="Update wiki pages", command=self.download_pages)
+        self.wiki_menu.add_command(label="Publish wiki changes", command=self.publish_wiki)
+        self.wiki_menu.add_command(label="Send confirmed logs", command=self.send_confirmed)
+        self.wiki_menu.add_separator()
+        self.wiki_menu.add_command(label="Wiki login", command=self.wiki_login)
+        self.wiki_menu.add_command(label="Wiki logout", command=self.wiki_logout)
+        self._menus = (self.file_menu, self.view_menu, self.client_menu, self.wiki_menu)
+        self.file_button = self._add_menu_button(menu_bar, "File", self.file_menu)
+        self.view_button = self._add_menu_button(menu_bar, "View", self.view_menu)
+        self.client_button = self._add_menu_button(menu_bar, "Client", self.client_menu)
+        self.wiki_button = self._add_menu_button(menu_bar, "Wiki", self.wiki_menu)
+        self.root.bind("<Alt-f>", lambda event: self._open_menu(self.file_button, self.file_menu, event))
+        self.root.bind("<Alt-F>", lambda event: self._open_menu(self.file_button, self.file_menu, event))
+        self.root.bind("<Alt-v>", lambda event: self._open_menu(self.view_button, self.view_menu, event))
+        self.root.bind("<Alt-V>", lambda event: self._open_menu(self.view_button, self.view_menu, event))
+        self.root.bind("<Alt-c>", lambda event: self._open_menu(self.client_button, self.client_menu, event))
+        self.root.bind("<Alt-C>", lambda event: self._open_menu(self.client_button, self.client_menu, event))
+        self.root.bind("<Alt-w>", lambda event: self._open_menu(self.wiki_button, self.wiki_menu, event))
+        self.root.bind("<Alt-W>", lambda event: self._open_menu(self.wiki_button, self.wiki_menu, event))
 
         bar = ttk.Frame(self.root, padding=8)
         bar.pack(fill=X)
-        ttk.Button(bar, text="Rescan client files", command=self.rescan).pack(side=LEFT)
         ttk.Checkbutton(
             bar, text="Watch while playing", variable=self.watching, onvalue="1", offvalue="0", command=self._arm_watch
-        ).pack(side=LEFT, padx=8)
+        ).pack(side=LEFT)
         ttk.Checkbutton(
             bar, text="Read on-screen XP", variable=self.xp_var, onvalue="1", offvalue="0", command=self._toggle_xp
-        ).pack(side=LEFT)
-        ttk.Button(bar, text="Export packs", command=self.export).pack(side=LEFT)
-        ttk.Button(bar, text="Open spreadsheet", command=self.export_sheet).pack(side=LEFT, padx=(8, 0))
-        ttk.Button(bar, text="Update wiki pages", command=self.download_pages).pack(side=LEFT, padx=(8, 0))
-        ttk.Button(bar, text="Send confirmed logs", command=self.send_confirmed).pack(side=LEFT, padx=(8, 0))
+        ).pack(side=LEFT, padx=8)
+        self.publish_button = ttk.Button(bar, text="Publish wiki changes", command=self.publish_wiki)
+        self.publish_button.pack(side=LEFT)
 
         notebook = ttk.Notebook(self.root)
         notebook.pack(fill=BOTH, expand=True)
         log_tab = ttk.Frame(notebook)
         items_tab = ttk.Frame(notebook)
         pokemon_tab = ttk.Frame(notebook)
+        drafts_tab = ttk.Frame(notebook)
         notebook.add(log_tab, text="Log")
         notebook.add(items_tab, text="Items")
         notebook.add(pokemon_tab, text="Pokémon")
+        notebook.add(drafts_tab, text="Drafts")
         notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self.notebook = notebook
+        self._style_notebook_tabs()
         self._item_syncing = False
         self._pokemon_syncing = False
+        self._draft_syncing = False
 
         filters = ttk.Frame(log_tab, padding=(8, 0, 8, 6))
         filters.pack(fill=X)
@@ -307,6 +388,7 @@ class GrabberApp:
 
         self._build_items_tab(items_tab)
         self._build_pokemon_tab(pokemon_tab)
+        self._build_drafts_tab(drafts_tab)
         self.update_bar = ttk.Frame(self.root, padding=(8, 0, 8, 6))
         self.update_text = StringVar()
         ttk.Label(self.update_bar, textvariable=self.update_text).pack(side=LEFT)
@@ -314,6 +396,11 @@ class GrabberApp:
         ttk.Button(self.update_bar, text="Later", command=self.dismiss_update).pack(side=LEFT, padx=(6, 0))
         self.status_label = ttk.Label(self.root, textvariable=self.status_var, padding=(8, 0, 8, 8))
         self.status_label.pack(fill=X)
+        self._apply_theme()
+        self._theme_widget_tree(self.root)
+        for menu in self._menus:
+            self._theme_menu(menu)
+        self.root.after(200, self._apply_title_bar_theme)
 
     def _build_items_tab(self, parent: ttk.Frame) -> None:
         top = ttk.Frame(parent, padding=8)
@@ -339,8 +426,25 @@ class GrabberApp:
             offvalue="0",
             command=self._refresh_items_tab,
         ).pack(side=LEFT)
+        ttk.Checkbutton(
+            top,
+            text="Needs review",
+            variable=self.item_review_only,
+            onvalue="1",
+            offvalue="0",
+            command=self._refresh_items_tab,
+        ).pack(side=LEFT, padx=(8, 0))
+        ttk.Checkbutton(
+            top,
+            text="Wiki differs",
+            variable=self.item_wiki_diff_only,
+            onvalue="1",
+            offvalue="0",
+            command=self._refresh_items_tab,
+        ).pack(side=LEFT, padx=(8, 0))
         self.item_scan_button = ttk.Button(top, text="Item scan", command=self._toggle_item_scan)
         self.item_scan_button.pack(side=LEFT, padx=(12, 0))
+        ttk.Button(top, text="Add seller", command=self._add_item_seller).pack(side=LEFT, padx=(8, 0))
         ttk.Label(top, textvariable=self.item_seen_var).pack(side=RIGHT)
 
         body = ttk.Frame(parent, padding=(8, 0, 8, 8))
@@ -349,7 +453,7 @@ class GrabberApp:
         self.item_split.pack(fill=BOTH, expand=True)
 
         list_pane = ttk.Frame(self.item_split)
-        columns = ("item", "category", "value", "buy", "stores", "harvests", "average", "thumbnail", "description", "wiki")
+        columns = ("item", "category", "value", "buy", "stores", "harvests", "average", "thumbnail", "description", "review", "wiki", "wiki_status")
         self.item_tree = ttk.Treeview(list_pane, columns=columns, show="headings", selectmode="browse", height=10)
         self._item_headings = {
             "item": ("Item", 160),
@@ -361,7 +465,9 @@ class GrabberApp:
             "average": ("Average XP", 80),
             "thumbnail": ("Thumbnail", 80),
             "description": ("Description", 90),
+            "review": ("Review", 90),
             "wiki": ("Wiki page", 140),
+            "wiki_status": ("Wiki status", 90),
         }
         saved_widths = self._saved_item_column_widths()
         for key, (label, width) in self._item_headings.items():
@@ -409,6 +515,20 @@ class GrabberApp:
         ttk.Button(thumb_buttons, text="Clear picture", command=self._clear_item_picture).pack(side=LEFT, padx=(6, 0))
         ttk.Button(thumb_buttons, text="Show in log", command=self._show_item_in_log).pack(side=LEFT, padx=(12, 0))
         ttk.Button(thumb_buttons, text="Edit entry", command=self._edit_item_log_entry).pack(side=LEFT, padx=(6, 0))
+        ttk.Button(thumb_buttons, text="Preview wiki page", command=self._preview_selected_item).pack(side=LEFT, padx=(12, 0))
+        license_row = ttk.Frame(detail)
+        license_row.pack(fill=X, pady=(0, 8))
+        ttk.Label(license_row, text="Media license").pack(side=LEFT)
+        self.item_media_license_var = StringVar()
+        self.item_media_license_box = ttk.Combobox(
+            license_row,
+            textvariable=self.item_media_license_var,
+            values=MEDIA_LICENSE_LABELS,
+            state="readonly",
+            width=16,
+        )
+        self.item_media_license_box.pack(side=LEFT, padx=(6, 0))
+        self.item_media_license_box.bind("<<ComboboxSelected>>", lambda _event: self._save_item_media_license())
 
         name_row = ttk.Frame(detail)
         name_row.pack(fill=X, pady=(0, 8))
@@ -434,6 +554,8 @@ class GrabberApp:
         self.item_description = Text(detail, height=5, width=20, wrap=WORD)
         self._pack_resizable_field(detail, self.item_description, "item", "description", 96)
         ttk.Button(detail, text="Save description", command=self._save_item_notes).pack(anchor="w", pady=(6, 0))
+        self.item_review_label = ttk.Label(detail, textvariable=self.item_review_var, wraplength=420, justify=LEFT)
+        self.item_review_label.pack(anchor="w", pady=(6, 0))
 
         wiki_row = ttk.Frame(detail)
         wiki_row.pack(fill=X, pady=(10, 0))
@@ -441,7 +563,7 @@ class GrabberApp:
         self.item_wiki_box = ttk.Combobox(wiki_row, textvariable=self.item_wiki_var, width=16)
         self.item_wiki_box.pack(side=LEFT, fill=X, expand=True, padx=(6, 0))
         self.item_wiki_box.bind("<KeyRelease>", self._on_item_wiki_key)
-        self.item_wiki_box.bind("<<ComboboxSelected>>", lambda _event: self._save_item_notes())
+        self.item_wiki_box.bind("<<ComboboxSelected>>", self._on_item_wiki_selected)
         ttk.Label(detail, textvariable=self.item_hint_var).pack(anchor="w", pady=(4, 0))
         self.item_stats_label = ttk.Label(detail, textvariable=self.item_stats_var, wraplength=420, justify=LEFT)
         self.item_stats_label.pack(anchor="w", pady=(8, 0))
@@ -450,6 +572,10 @@ class GrabberApp:
         self.item_shops = Text(detail, height=6, width=28, wrap=WORD)
         self._pack_resizable_field(detail, self.item_shops, "item", "shops", 110)
         self.item_shops.configure(state="disabled")
+        seller_buttons = ttk.Frame(detail)
+        seller_buttons.pack(anchor="w", pady=(6, 0))
+        ttk.Button(seller_buttons, text="Add seller", command=self._add_item_seller).pack(side=LEFT)
+        ttk.Button(seller_buttons, text="Remove seller", command=self._remove_item_seller).pack(side=LEFT, padx=(6, 0))
 
         ttk.Label(detail, text="Locations found").pack(anchor="w", pady=(10, 0))
         self.item_locations = Text(detail, height=5, width=20, wrap=WORD)
@@ -535,7 +661,7 @@ class GrabberApp:
                 blank = True
                 continue
             names.update(parts)
-        ordered = ["All categories", *sorted(names, key=str.casefold)]
+        ordered = ["All categories", "New", *sorted(names, key=str.casefold)]
         if blank:
             ordered.append("(No category)")
         return ordered
@@ -543,6 +669,8 @@ class GrabberApp:
     def _item_matches_category(self, row: dict, chosen: str) -> bool:
         if chosen in {"", "All categories"}:
             return True
+        if chosen == "New":
+            return bool(row.get("is_new"))
         parts = [part.strip() for part in str(row.get("category") or "").split(",") if part.strip()]
         if chosen == "(No category)":
             return not parts
@@ -577,8 +705,12 @@ class GrabberApp:
             value = 1 if row.get("has_thumbnail") else 0
         elif column == "description":
             value = 1 if row.get("has_description") else 0
+        elif column == "review":
+            value = 1 if row.get("needs_review") else 0
         elif column == "wiki":
             value = (row.get("wiki_page") or "").casefold()
+        elif column == "wiki_status":
+            value = (row.get("wiki_status") or "").casefold()
         else:
             value = row["item"].casefold()
         return (value, row["item"].casefold())
@@ -620,7 +752,7 @@ class GrabberApp:
     def _pack_resizable_field(self, parent: ttk.Frame, widget, group: str, key: str, default: int) -> None:
         holders = self._field_holders(group)
         height = self._saved_field_heights(group).get(key, default)
-        bg = ttk.Style().lookup("TFrame", "background") or "#f0f0f0"
+        bg = self._theme_bg()
         holder = Frame(parent, height=height, highlightthickness=0, borderwidth=0, bg=bg)
         holder.pack(fill=X, pady=(4, 0))
         holder.pack_propagate(False)
@@ -737,19 +869,28 @@ class GrabberApp:
         self.pokemon_box = ttk.Combobox(top, textvariable=self.pokemon_choice, width=28, state="readonly")
         self.pokemon_box.pack(side=LEFT, padx=(6, 12))
         self.pokemon_box.bind("<<ComboboxSelected>>", lambda _event: self._show_selected_pokemon())
+        ttk.Label(top, text="Route").pack(side=LEFT)
+        self.pokemon_route_box = ttk.Combobox(
+            top,
+            textvariable=self.pokemon_route_filter,
+            width=22,
+            state="readonly",
+        )
+        self.pokemon_route_box.pack(side=LEFT, padx=(6, 12))
+        self.pokemon_route_box.bind("<<ComboboxSelected>>", lambda _event: self._on_pokemon_route_filter())
         ttk.Label(top, textvariable=self.pokemon_seen_var).pack(side=RIGHT)
 
         body = ttk.Frame(parent, padding=(8, 0, 8, 8))
         body.pack(fill=BOTH, expand=True)
         columns = ("species", "encounters", "routes")
         self.pokemon_tree = ttk.Treeview(body, columns=columns, show="headings", selectmode="browse")
-        headings = {
+        self._pokemon_headings = {
             "species": ("Pokémon", 160),
             "encounters": ("Encounters", 90),
             "routes": ("Routes found", 280),
         }
-        for key, (label, width) in headings.items():
-            self.pokemon_tree.heading(key, text=label)
+        for key, (label, width) in self._pokemon_headings.items():
+            self.pokemon_tree.heading(key, text=label, command=lambda column=key: self._sort_pokemon_by(column))
             self.pokemon_tree.column(key, width=width, stretch=key == "routes")
         pokemon_scroll = ttk.Scrollbar(body, orient=VERTICAL, command=self.pokemon_tree.yview)
         self.pokemon_tree.configure(yscrollcommand=pokemon_scroll.set)
@@ -778,6 +919,7 @@ class GrabberApp:
         pokemon_buttons.pack(anchor="w", pady=(6, 8))
         ttk.Button(pokemon_buttons, text="Show in log", command=self._show_pokemon_in_log).pack(side=LEFT)
         ttk.Button(pokemon_buttons, text="Edit entry", command=self._edit_pokemon_log_entry).pack(side=LEFT, padx=(6, 0))
+        ttk.Button(pokemon_buttons, text="Preview wiki draft", command=self._preview_selected_pokemon).pack(side=LEFT, padx=(12, 0))
         ttk.Label(detail, text="Routes found").pack(anchor="w", pady=(10, 0))
         self.pokemon_routes = Text(detail, height=8, wrap=WORD)
         self._pack_resizable_field(detail, self.pokemon_routes, "pokemon", "routes", 140)
@@ -844,16 +986,107 @@ class GrabberApp:
         self.pokemon_log_hint_label.pack(anchor="w", pady=(4, 0))
         self._refresh_pokemon_tab()
 
+    def _build_drafts_tab(self, parent: ttk.Frame) -> None:
+        top = ttk.Frame(parent, padding=8)
+        top.pack(fill=X)
+        ttk.Label(top, text="Kind").pack(side=LEFT)
+        self.draft_kind_box = ttk.Combobox(
+            top,
+            textvariable=self.draft_kind,
+            values=("All drafts", "Item", "Shop", "Location", "Pokémon"),
+            width=16,
+            state="readonly",
+        )
+        self.draft_kind_box.pack(side=LEFT, padx=(6, 12))
+        self.draft_kind_box.bind("<<ComboboxSelected>>", lambda _event: self._refresh_drafts_tab())
+        ttk.Label(top, text="Page").pack(side=LEFT)
+        self.draft_box = ttk.Combobox(top, textvariable=self.draft_choice, width=32, state="readonly")
+        self.draft_box.pack(side=LEFT, padx=(6, 12))
+        self.draft_box.bind("<<ComboboxSelected>>", lambda _event: self._show_selected_draft())
+        ttk.Button(top, text="Copy draft", command=self._copy_selected_draft).pack(side=LEFT)
+        ttk.Button(top, text="Open wiki page", command=self._open_selected_draft).pack(side=LEFT, padx=(8, 0))
+
+        body = ttk.Frame(parent, padding=(8, 0, 8, 8))
+        body.pack(fill=BOTH, expand=True)
+        columns = ("kind", "title")
+        self.draft_tree = ttk.Treeview(body, columns=columns, show="headings", selectmode="browse")
+        self.draft_tree.heading("kind", text="Kind")
+        self.draft_tree.heading("title", text="Page")
+        self.draft_tree.column("kind", width=100, stretch=False)
+        self.draft_tree.column("title", width=240, stretch=True)
+        draft_scroll = ttk.Scrollbar(body, orient=VERTICAL, command=self.draft_tree.yview)
+        self.draft_tree.configure(yscrollcommand=draft_scroll.set)
+        self.draft_tree.pack(side=LEFT, fill=Y)
+        draft_scroll.pack(side=LEFT, fill=Y)
+        self.draft_tree.bind("<<TreeviewSelect>>", self._pick_draft_from_list)
+        self.draft_text = Text(body, wrap=WORD)
+        self.draft_text.pack(side=LEFT, fill=BOTH, expand=True, padx=(8, 0))
+        self._refresh_drafts_tab()
+
+    def _on_pokemon_route_filter(self) -> None:
+        set_setting(self.conn, "pokemon_route_filter", self.pokemon_route_filter.get())
+        self._refresh_pokemon_tab()
+
+    def _sort_pokemon_by(self, column: str) -> None:
+        if self._pokemon_sort_column == column:
+            self._pokemon_sort_reverse = not self._pokemon_sort_reverse
+        else:
+            self._pokemon_sort_column = column
+            self._pokemon_sort_reverse = False
+        set_setting(self.conn, "pokemon_sort_column", self._pokemon_sort_column)
+        set_setting(self.conn, "pokemon_sort_reverse", "1" if self._pokemon_sort_reverse else "0")
+        self._refresh_pokemon_tab()
+
+    def _pokemon_route_names(self, catalog: list[dict]) -> list[str]:
+        names = set()
+        for row in catalog:
+            names.update(route for route in row.get("routes") or [] if route)
+        return ["All routes", *sorted(names, key=str.casefold)]
+
+    def _pokemon_matches_route(self, row: dict, chosen: str) -> bool:
+        if chosen in {"", "All routes"}:
+            return True
+        return any(route.casefold() == chosen.casefold() for route in row.get("routes") or [])
+
+    def _pokemon_sort_key(self, row: dict):
+        column = self._pokemon_sort_column
+        if column == "encounters":
+            value = row.get("encounters") if isinstance(row.get("encounters"), int) else -1
+        elif column == "routes":
+            value = ", ".join(row.get("routes") or []).casefold()
+        else:
+            value = row["species"].casefold()
+        return (value, row["species"].casefold())
+
+    def _update_pokemon_headings(self) -> None:
+        for key, (label, _width) in self._pokemon_headings.items():
+            mark = ""
+            if key == self._pokemon_sort_column:
+                mark = " ▼" if self._pokemon_sort_reverse else " ▲"
+            self.pokemon_tree.heading(key, text=f"{label}{mark}", command=lambda column=key: self._sort_pokemon_by(column))
+
     def _refresh_pokemon_tab(self) -> None:
-        if not hasattr(self, "pokemon_tree"):
+        if not hasattr(self, "pokemon_tree") or not hasattr(self, "pokemon_route_box"):
             return
         self._pokemon_catalog = pokemon_catalog(self.conn)
-        seen = len(self._pokemon_catalog)
-        self.pokemon_seen_var.set(f"{seen} Pokémon seen")
-        names = [row["species"] for row in self._pokemon_catalog]
+        route_names = self._pokemon_route_names(self._pokemon_catalog)
+        self.pokemon_route_box.configure(values=route_names)
+        if self.pokemon_route_filter.get() not in route_names:
+            self.pokemon_route_filter.set("All routes")
+        chosen_route = self.pokemon_route_filter.get()
+        visible = [row for row in self._pokemon_catalog if self._pokemon_matches_route(row, chosen_route)]
+        visible.sort(key=self._pokemon_sort_key, reverse=self._pokemon_sort_reverse)
+        total = len(self._pokemon_catalog)
+        shown = len(visible)
+        if shown == total:
+            self.pokemon_seen_var.set(f"{total} Pokémon seen")
+        else:
+            self.pokemon_seen_var.set(f"{shown} shown · {total} Pokémon seen")
+        self._update_pokemon_headings()
+        names = [row["species"] for row in visible]
         self.pokemon_box.configure(values=names)
         self.pokemon_tree.delete(*self.pokemon_tree.get_children())
-        for row in self._pokemon_catalog:
+        for row in visible:
             self.pokemon_tree.insert(
                 "",
                 END,
@@ -1061,6 +1294,8 @@ class GrabberApp:
         record = item_record(self.conn, row["item"])
         typed = self.item_description.get("1.0", END).strip()
         wiki = self.item_wiki_var.get().strip()
+        if wiki == MATCH_NAME_CHOICE:
+            wiki = self._matched_item_wiki_title(row["item"])
         saved_wiki = (record["wiki_page"] or row["wiki_page"] or "").strip()
         category = self.item_category_var.get().strip()
         value = self.item_value_var.get().strip()
@@ -1087,6 +1322,17 @@ class GrabberApp:
             return
         self._refresh_items_tab()
 
+    def _refresh_new_items(self) -> None:
+        if self._closing:
+            return
+        if (
+            hasattr(self, "notebook")
+            and self.notebook.tab(self.notebook.select(), "text") == "Items"
+            and self.item_category_filter.get() == "New"
+        ):
+            self._refresh_items_tab_if_idle()
+        self.root.after(60000, self._refresh_new_items)
+
     def _refresh_items_tab(self) -> None:
         if not hasattr(self, "item_tree") or not hasattr(self, "item_category_box"):
             return
@@ -1097,10 +1343,14 @@ class GrabberApp:
             self.item_category_filter.set("All categories")
         chosen_category = self.item_category_filter.get()
         missing_only = self.item_missing_only.get() == "1"
+        review_only = self.item_review_only.get() == "1"
+        wiki_diff_only = self.item_wiki_diff_only.get() == "1"
         visible = [
             row
             for row in self._item_catalog
             if (not missing_only or not row["has_thumbnail"] or not row["has_description"])
+            and (not review_only or row.get("needs_review"))
+            and (not wiki_diff_only or row.get("wiki_status") in {"differs", "missing"})
             and self._item_matches_category(row, chosen_category)
         ]
         visible.sort(key=self._item_sort_key, reverse=self._item_sort_reverse)
@@ -1129,7 +1379,9 @@ class GrabberApp:
                     row["average_xp"],
                     "yes" if row["has_thumbnail"] else "no",
                     "yes" if row["has_description"] else "no",
+                    "yes" if row.get("needs_review") else "no",
                     row["wiki_page"],
+                    row.get("wiki_status") or "unchecked",
                 ),
             )
         chosen = self.item_choice.get()
@@ -1147,6 +1399,8 @@ class GrabberApp:
             self._refresh_items_tab()
         elif tab == "Pokémon":
             self._refresh_pokemon_tab()
+        elif tab == "Drafts":
+            self._refresh_drafts_tab()
 
     def _pick_item_from_list(self, _event=None) -> None:
         if self._item_syncing:
@@ -1178,13 +1432,17 @@ class GrabberApp:
         wiki_page = record["wiki_page"] or row["wiki_page"]
         self.item_name_var.set(row["item"])
         self.item_wiki_var.set(wiki_page)
-        self.item_wiki_box.configure(values=[title for title, _categories in self.pages])
+        self.item_wiki_box.configure(values=self._item_wiki_choices())
         self._update_item_hint()
         self.item_category_var.set(record["category"])
         self.item_value_var.set("" if record["sell_value"] is None else str(record["sell_value"]))
         self.item_description.delete("1.0", END)
         self.item_description.insert("1.0", record["description"])
+        self._show_item_review(row)
         self._show_item_thumbnail(record["thumbnail"])
+        self.item_media_license_var.set(
+            media_license_label(record.get("media_license") or "", row["item"], copyright_item_names())
+        )
         shops = shops_text(record["shops"]) or "No store scan saved yet."
         self.item_shops.configure(state="normal")
         self.item_shops.delete("1.0", END)
@@ -1222,7 +1480,10 @@ class GrabberApp:
         self.item_category_var.set("")
         self.item_value_var.set("")
         self.item_description.delete("1.0", END)
+        self.item_review_var.set("")
         self._show_item_thumbnail("")
+        if hasattr(self, "item_media_license_var"):
+            self.item_media_license_var.set("")
         self.item_shops.configure(state="normal")
         self.item_shops.delete("1.0", END)
         self.item_shops.configure(state="disabled")
@@ -1402,9 +1663,14 @@ class GrabberApp:
             row["item"],
             description=self.item_description.get("1.0", END),
             thumbnail=str(dest),
-            wiki_page=self.item_wiki_var.get(),
+            wiki_page=self._resolved_item_wiki_page(row["item"]),
             thumbnail_source="user",
             thumbnail_rank=3,
+            media_license=resolve_media_license(
+                self.item_media_license_var.get(),
+                row["item"],
+                copyright_item_names(),
+            ),
         )
         self._refresh_items_tab()
         self.status_var.set(f"Saved thumbnail for {row['item']}.")
@@ -1420,13 +1686,128 @@ class GrabberApp:
             row["item"],
             description=self.item_description.get("1.0", END),
             thumbnail="",
-            wiki_page=self.item_wiki_var.get(),
+            wiki_page=self._resolved_item_wiki_page(row["item"]),
             thumbnail_source="user",
             thumbnail_rank=3,
         )
         if thumb and is_item_thumbnail(Path(thumb), self.db_path):
             Path(thumb).unlink(missing_ok=True)
         self._refresh_items_tab()
+
+    def _add_item_seller(self) -> None:
+        row = self._selected_item_row()
+        dialog = Toplevel(self.root)
+        self._theme_window(dialog)
+        dialog.title("Add seller")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=12)
+        body.pack(fill=BOTH, expand=True)
+        item_var = StringVar(value=row["item"] if row else "")
+        seller_var = StringVar()
+        cost_var = StringVar()
+        service_var = BooleanVar(value=False)
+        note_var = StringVar(value="Use this for an NPC seller that has no shop window.")
+        ttk.Label(body, text="Item").grid(row=0, column=0, sticky="w")
+        ttk.Entry(body, textvariable=item_var, width=32).grid(row=0, column=1, sticky="we", padx=(8, 0))
+        ttk.Label(body, text="Seller").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        ttk.Entry(body, textvariable=seller_var, width=32).grid(row=1, column=1, sticky="we", padx=(8, 0), pady=(8, 0))
+        ttk.Label(body, text="Buy cost").grid(row=2, column=0, sticky="w", pady=(8, 0))
+        ttk.Entry(body, textvariable=cost_var, width=32).grid(row=2, column=1, sticky="we", padx=(8, 0), pady=(8, 0))
+        ttk.Checkbutton(
+            body,
+            text="Not an inventory item",
+            variable=service_var,
+        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Label(body, textvariable=note_var, wraplength=360).grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        buttons = ttk.Frame(body)
+        buttons.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
+
+        def cancel() -> None:
+            dialog.destroy()
+
+        def accept() -> None:
+            try:
+                cost = parse_buy_cost(cost_var.get())
+                seller = resolve_store_name(self.conn, seller_var.get())
+                is_service = bool(service_var.get())
+                if is_service:
+                    saved = add_shop_service(
+                        self.conn,
+                        item_var.get(),
+                        seller_var.get(),
+                        cost,
+                        f"{item_var.get().strip()} is a purchase unlock, not an inventory item.",
+                    )
+                else:
+                    saved = add_item_shop(self.conn, item_var.get(), seller_var.get(), cost)
+            except ValueError as exc:
+                note_var.set(str(exc))
+                return
+            dialog.destroy()
+            if not is_service:
+                self.item_choice.set(saved)
+                self._refresh_items_tab()
+            self._refresh_drafts_tab()
+            if is_service:
+                self.status_var.set(f"Saved {saved} as a {seller} unlock.")
+            else:
+                self.status_var.set(f"Saved {saved} as sold by {seller}.")
+
+        ttk.Button(buttons, text="Cancel", command=cancel).pack(side=RIGHT)
+        ttk.Button(buttons, text="Save", command=accept).pack(side=RIGHT, padx=(0, 8))
+        dialog.bind("<Return>", lambda _event: accept())
+        dialog.bind("<Escape>", lambda _event: cancel())
+        dialog.wait_window()
+
+    def _remove_item_seller(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        shops = parse_shops(row.get("shops") or item_record(self.conn, row["item"])["shops"])
+        if not shops:
+            self.status_var.set(f"{row['item']} has no seller saved.")
+            return
+        seller = shops[0]["store"]
+        if len(shops) > 1:
+            dialog = Toplevel(self.root)
+            self._theme_window(dialog)
+            dialog.title("Remove seller")
+            dialog.transient(self.root)
+            dialog.grab_set()
+            body = ttk.Frame(dialog, padding=12)
+            body.pack(fill=BOTH, expand=True)
+            choice = StringVar(value=seller)
+            ttk.Label(body, text=f"Remove a seller from {row['item']}").pack(anchor="w")
+            box = ttk.Combobox(body, textvariable=choice, values=[entry["store"] for entry in shops], state="readonly", width=32)
+            box.pack(fill=X, pady=(8, 0))
+            picked = {"store": ""}
+
+            def cancel() -> None:
+                dialog.destroy()
+
+            def accept() -> None:
+                picked["store"] = choice.get()
+                dialog.destroy()
+
+            buttons = ttk.Frame(body)
+            buttons.pack(anchor="e", pady=(12, 0))
+            ttk.Button(buttons, text="Cancel", command=cancel).pack(side=RIGHT)
+            ttk.Button(buttons, text="Remove", command=accept).pack(side=RIGHT, padx=(0, 8))
+            dialog.wait_window()
+            seller = picked["store"]
+            if not seller:
+                return
+        elif not messagebox.askyesno("Remove seller", f"Remove {seller} from {row['item']}?", parent=self.root):
+            return
+        try:
+            remove_item_shop(self.conn, row["item"], seller)
+        except ValueError as exc:
+            self.status_var.set(str(exc))
+            return
+        self._refresh_items_tab()
+        self._refresh_drafts_tab()
+        self.status_var.set(f"Removed {seller} from {row['item']}.")
 
     def _save_item_notes(self) -> None:
         row = self._selected_item_row()
@@ -1442,25 +1823,86 @@ class GrabberApp:
             row["item"],
             description=self.item_description.get("1.0", END),
             thumbnail=record["thumbnail"],
-            wiki_page=self.item_wiki_var.get(),
+            wiki_page=self._resolved_item_wiki_page(row["item"]),
             category=self.item_category_var.get(),
             sell_value=int(value_text) if value_text else None,
             clear_value=not value_text,
+            media_license=resolve_media_license(
+                self.item_media_license_var.get(),
+                row["item"],
+                copyright_item_names(),
+            ),
         )
         self._update_item_hint()
         self._refresh_items_tab()
+        self._refresh_drafts_tab()
         self.status_var.set(f"Saved notes for {row['item']}.")
 
-    def _on_item_wiki_key(self, _event=None) -> None:
-        typed = self.item_wiki_var.get().strip().casefold()
+    def _save_item_media_license(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        label = self.item_media_license_var.get().strip()
+        license_key = MEDIA_LICENSE_BY_LABEL.get(label)
+        if not license_key:
+            self.status_var.set("Choose a wiki media license for this item picture.")
+            return
+        record = item_record(self.conn, row["item"])
+        save_item_record(
+            self.conn,
+            row["item"],
+            description=record["description"],
+            thumbnail=record["thumbnail"],
+            wiki_page=record["wiki_page"],
+            thumbnail_source=record["thumbnail_source"],
+            thumbnail_rank=record["thumbnail_rank"],
+            category=record["category"],
+            sell_value=record["sell_value"],
+            clear_value=record["sell_value"] is None,
+            shops=record["shops"],
+            media_license=license_key,
+        )
+        self.status_var.set(f"Saved {label} as the media license for {row['item']}.")
+
+    def _item_wiki_choices(self, typed: str = "") -> list[str]:
         titles = [title for title, _categories in self.pages]
-        if typed:
-            titles = [title for title in titles if typed in title.casefold()]
-        self.item_wiki_box.configure(values=titles)
+        needle = typed.strip().casefold()
+        if needle and needle != MATCH_NAME_CHOICE.casefold():
+            titles = [title for title in titles if needle in title.casefold()]
+        return [MATCH_NAME_CHOICE, *titles]
+
+    def _matched_item_wiki_title(self, item: str) -> str:
+        return canonical_title(item, self.index) if self.index else item.strip()
+
+    def _resolved_item_wiki_page(self, item: str) -> str:
+        title = self.item_wiki_var.get().strip()
+        if title == MATCH_NAME_CHOICE:
+            title = self._matched_item_wiki_title(item)
+            self.item_wiki_var.set(title)
+        return title
+
+    def _on_item_wiki_key(self, _event=None) -> None:
+        self.item_wiki_box.configure(values=self._item_wiki_choices(self.item_wiki_var.get()))
         self._update_item_hint()
+
+    def _on_item_wiki_selected(self, _event=None) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        if self.item_wiki_var.get().strip() == MATCH_NAME_CHOICE:
+            matched = self._matched_item_wiki_title(row["item"])
+            self.item_wiki_var.set(matched)
+            if self.index and row["item"].casefold() in self.index:
+                self.status_var.set(f"Matched {row['item']} to the wiki page {matched}.")
+            else:
+                self.status_var.set(f"No wiki page named {row['item']} yet.")
+        self._save_item_notes()
 
     def _update_item_hint(self) -> None:
         title = self.item_wiki_var.get().strip()
+        row = self._selected_item_row()
+        if title == MATCH_NAME_CHOICE and row is not None:
+            title = self._matched_item_wiki_title(row["item"])
         if not title:
             self.item_hint_var.set("")
             return
@@ -1590,6 +2032,7 @@ class GrabberApp:
 
     def _ask_share_details(self) -> str | None:
         dialog = Toplevel(self.root)
+        self._theme_window(dialog)
         dialog.title("Send confirmed logs")
         dialog.transient(self.root)
         dialog.grab_set()
@@ -1632,6 +2075,7 @@ class GrabberApp:
 
     def _show_share_ready(self, detail: str) -> None:
         dialog = Toplevel(self.root)
+        self._theme_window(dialog)
         dialog.title("Send confirmed logs")
         dialog.transient(self.root)
         dialog.grab_set()
@@ -1673,11 +2117,13 @@ class GrabberApp:
             self.tree.selection_set(row_id)
             self.tree.focus(row_id)
         menu = Menu(self.root, tearoff=0)
+        self._theme_menu(menu)
         pictures = self._row_pictures(int(row_id))
         if len(pictures) == 1:
             menu.add_command(label="Open picture", command=lambda: self._open_picture(pictures[0][1]))
         elif pictures:
             picture_menu = Menu(menu, tearoff=0)
+            self._theme_menu(picture_menu)
             for label, path in pictures:
                 picture_menu.add_command(label=label, command=lambda chosen=path: self._open_picture(chosen))
             menu.add_cascade(label="Open picture", menu=picture_menu)
@@ -1720,6 +2166,7 @@ class GrabberApp:
             return
         fields = json.loads(row["fields_json"] or "{}")
         dialog = Toplevel(self.root)
+        self._theme_window(dialog)
         dialog.title("Edit event")
         dialog.transient(self.root)
         dialog.grab_set()
@@ -1843,9 +2290,10 @@ class GrabberApp:
                     level = int(raw_level)
                 updated, summary = apply_loot_edit(updated, summary, drops, amount, level, note_var.get().strip())
             update_event(self.conn, event_id, subject=subject, summary=summary, fields=updated)
-            from grabber.items import stamp_harvest_location
+            from grabber.items import stamp_harvest_items, stamp_harvest_location
 
             stamp_harvest_location(self.conn, event_id)
+            stamp_harvest_items(self.conn, event_id)
             self.conn.commit()
             dialog.destroy()
             self._refresh_sheet()
@@ -1889,6 +2337,8 @@ class GrabberApp:
         removed = 0
         if status == "confirmed":
             remember_loot_icons_for(self.conn, self.db_path, ids)
+            stamp_confirmed_battle_items(self.conn, ids)
+            self.conn.commit()
             keep_item_thumbnails(self.conn, self.db_path)
             removed = release_pictures(self.conn, self.db_path.parent / "screenshots", ids)
         self._refresh_sheet()
@@ -1958,12 +2408,18 @@ class GrabberApp:
             count = refresh_pages(self.conn)
             aligned = align_subjects(self.conn)
             self.conn.commit()
+            fill_empty_item_wiki_pages(self.conn, title_index(self.conn))
+            titles = [row["item"] for row in confirmed_item_catalog(self.conn, title_index(self.conn))]
+            checked = refresh_item_snapshots(self.conn, titles)
         except Exception as exc:  # noqa: BLE001 - show the failure in the window
             messagebox.showerror("Wiki page list", str(exc))
             return
         self._load_cached_pages()
         self._refresh_items_tab()
-        self.status_var.set(f"Cached {count} wiki pages. Updated {aligned} notes to those titles.")
+        self._refresh_drafts_tab()
+        self.status_var.set(
+            f"Cached {count} wiki pages and checked {checked} item pages. Updated {aligned} notes to those titles."
+        )
 
     def _on_category(self, _event=None) -> None:
         self.page_box["values"] = titles_in_group(self.pages, self.category_var.get())
@@ -2344,6 +2800,792 @@ class GrabberApp:
             set_setting(self.conn, "update_dismissed", self._update_info["version"])
             self.conn.commit()
         self._hide_update_bar()
+
+    def _show_item_review(self, row: dict) -> None:
+        flags = row.get("review_flags") or []
+        wiki_status = row.get("wiki_status") or "unchecked"
+        wiki_diff = row.get("wiki_diff") or []
+        parts = []
+        if flags:
+            parts.append("Needs review: " + "; ".join(flags))
+        else:
+            parts.append("Review looks clear.")
+        if wiki_status == "unchecked":
+            parts.append("Wiki text has not been checked yet. Use Wiki → Update wiki pages.")
+        elif wiki_status == "matches":
+            parts.append("Wiki page matches the grabber.")
+        elif wiki_status == "custom":
+            parts.append("Wiki page is a custom article and will be left unchanged.")
+        elif wiki_diff:
+            parts.append("Wiki: " + "; ".join(wiki_diff))
+        else:
+            parts.append(f"Wiki status: {wiki_status}.")
+        self.item_review_var.set(" ".join(parts))
+
+    def _preview_selected_item(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            return
+        record = item_record(self.conn, row["item"])
+        item_type, wiki_category = classify(record["category"])
+        proposed = item_page_text(
+            row["item"],
+            clean_description(record["description"]),
+            item_type,
+            record["sell_value"],
+            record["shops"],
+            item_image_name(row["item"], record["thumbnail"]),
+            wiki_category,
+            row.get("found_places") or [],
+            row.get("battle_loot") or [],
+        )
+        snapshot = cached_item(self.conn, row["item"])
+        current = ""
+        if snapshot and snapshot.get("wikitext"):
+            current = snapshot["wikitext"]
+        elif snapshot and snapshot.get("missing"):
+            current = "This page is not on the wiki yet."
+        else:
+            current = "Wiki text has not been checked yet. Use Wiki → Update wiki pages."
+        self._show_preview_window(f"Wiki preview: {row['item']}", proposed, current, row["item"])
+
+    def _preview_selected_pokemon(self) -> None:
+        name = self.pokemon_choice.get()
+        if not name:
+            return
+        entry = find_observations(self.conn, self.index)["pokemon"].get(name)
+        if entry is None or (not entry["routes"] and not entry["battle"]):
+            return
+        snapshot = cached_item(self.conn, name)
+        if snapshot is None:
+            try:
+                refresh_item_snapshots(self.conn, [name])
+            except Exception as exc:  # noqa: BLE001 - show the failure in the window
+                messagebox.showerror("Wiki preview", str(exc), parent=self.root)
+                return
+            snapshot = cached_item(self.conn, name)
+        current = ""
+        if snapshot and snapshot.get("wikitext"):
+            current = snapshot["wikitext"]
+        elif snapshot and snapshot.get("missing"):
+            current = "This page is not on the wiki yet."
+        else:
+            current = "Wiki text has not been checked yet. Use Wiki → Update wiki pages."
+        proposed = pokemon_update_text(
+            current if snapshot and snapshot.get("wikitext") else "",
+            name,
+            entry["routes"],
+            entry["battle"],
+        )
+        self._show_preview_window(f"Wiki preview: {name}", proposed, current, name)
+
+    def _refresh_wiki_item_cache(self) -> None:
+        self.status_var.set("Checking wiki item pages...")
+        self.root.update_idletasks()
+        try:
+            titles = [row["item"] for row in confirmed_item_catalog(self.conn, self.index)]
+            checked = refresh_item_snapshots(self.conn, titles)
+        except Exception as exc:  # noqa: BLE001 - show the failure in the window
+            messagebox.showerror("Wiki item pages", str(exc))
+            return
+        self._refresh_items_tab()
+        self.status_var.set(f"Checked {checked} wiki item pages.")
+
+    def _refresh_drafts_tab(self) -> None:
+        if not hasattr(self, "draft_tree"):
+            return
+        self._draft_catalog = draft_catalog(self.conn, self.index)
+        kind = self.draft_kind.get()
+        visible = [row for row in self._draft_catalog if kind in {"", "All drafts"} or row["kind"] == kind]
+        labels = [f"{row['kind']}: {row['title']}" for row in visible]
+        self.draft_box.configure(values=labels)
+        self.draft_tree.delete(*self.draft_tree.get_children())
+        for row in visible:
+            iid = f"{row['kind']}|{row['title']}"
+            self.draft_tree.insert("", END, iid=iid, values=(row["kind"], row["title"]))
+        chosen = self.draft_choice.get()
+        if chosen not in labels:
+            chosen = labels[0] if labels else ""
+            self.draft_choice.set(chosen)
+        if chosen:
+            self._show_selected_draft()
+        else:
+            self.draft_text.delete("1.0", END)
+
+    def _selected_draft(self) -> dict | None:
+        label = self.draft_choice.get()
+        if ": " not in label:
+            return None
+        kind, title = label.split(": ", 1)
+        for row in self._draft_catalog:
+            if row["kind"] == kind and row["title"] == title:
+                return row
+        return None
+
+    def _pick_draft_from_list(self, _event=None) -> None:
+        if self._draft_syncing:
+            return
+        selected = self.draft_tree.selection()
+        if not selected:
+            return
+        kind, title = selected[0].split("|", 1)
+        label = f"{kind}: {title}"
+        if label == self.draft_choice.get():
+            return
+        self.draft_choice.set(label)
+        self._show_selected_draft()
+
+    def _show_selected_draft(self) -> None:
+        row = self._selected_draft()
+        self.draft_text.delete("1.0", END)
+        if row is None:
+            return
+        self.draft_text.insert("1.0", row["text"])
+        iid = f"{row['kind']}|{row['title']}"
+        if self.draft_tree.exists(iid) and self.draft_tree.selection() != (iid,):
+            self._draft_syncing = True
+            self.draft_tree.selection_set(iid)
+            self.draft_tree.see(iid)
+            self._draft_syncing = False
+
+    def _copy_selected_draft(self) -> None:
+        row = self._selected_draft()
+        if row is None:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(row["text"])
+        self.status_var.set(f"Copied the {row['kind']} draft for {row['title']}.")
+
+    def _open_selected_draft(self) -> None:
+        row = self._selected_draft()
+        if row is None:
+            return
+        webbrowser.open("https://pokeforce.fandom.com/wiki/" + row["title"].replace(" ", "_"))
+
+    def _show_preview_window(self, title: str, proposed: str, current: str, page: str) -> None:
+        window = Toplevel(self.root)
+        self._theme_window(window)
+        window.title(title)
+        window.geometry("900x640")
+        panes = PanedWindow(window, orient=HORIZONTAL, sashwidth=8, sashpad=1, sashrelief="raised")
+        panes.pack(fill=BOTH, expand=True, padx=8, pady=8)
+        left = ttk.Frame(panes)
+        right = ttk.Frame(panes)
+        panes.add(left, stretch="always")
+        panes.add(right, stretch="always")
+        ttk.Label(left, text="Grabber draft").pack(anchor="w")
+        proposed_box = Text(left, wrap=WORD)
+        proposed_box.pack(fill=BOTH, expand=True)
+        proposed_box.insert("1.0", proposed)
+        ttk.Label(right, text="Current wiki text").pack(anchor="w")
+        current_box = Text(right, wrap=WORD)
+        current_box.pack(fill=BOTH, expand=True)
+        current_box.insert("1.0", current or "No current wiki text to show.")
+        buttons = ttk.Frame(window, padding=(8, 0, 8, 8))
+        buttons.pack(fill=X)
+        def copy_draft() -> None:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(proposed)
+            self.status_var.set(f"Copied the wiki draft for {page}.")
+        ttk.Button(buttons, text="Copy draft", command=copy_draft).pack(side=LEFT)
+        ttk.Button(
+            buttons,
+            text="Open wiki page",
+            command=lambda: webbrowser.open("https://pokeforce.fandom.com/wiki/" + page.replace(" ", "_")),
+        ).pack(side=LEFT, padx=(8, 0))
+        ttk.Button(buttons, text="Close", command=window.destroy).pack(side=RIGHT)
+
+    def wiki_login(self) -> bool:
+        dialog = Toplevel(self.root)
+        self._theme_window(dialog)
+        dialog.title("Wiki login")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        result = {"ok": False}
+        user_var = StringVar(value=saved_username())
+        pass_var = StringVar()
+        note_var = StringVar(
+            value="Fandom does not accept a Google password or your normal wiki password here. Create a bot password, then sign in with that."
+        )
+
+        body = ttk.Frame(dialog, padding=12)
+        body.pack(fill=BOTH, expand=True)
+        ttk.Label(
+            body,
+            text="Sign in on the wiki with Google first. Then open Bot passwords, create a password named Grabber, and copy the generated username and password. The username looks like YourName@Grabber. Edits still show under your wiki name. The grabber will not publish as BarronDevWorksBot.",
+            wraplength=460,
+            justify=LEFT,
+        ).pack(anchor="w")
+        ttk.Label(body, text="Bot username").pack(anchor="w", pady=(10, 0))
+        ttk.Entry(body, textvariable=user_var, width=46).pack(fill=X, pady=(4, 0))
+        ttk.Label(body, text="Bot password").pack(anchor="w", pady=(8, 0))
+        ttk.Entry(body, textvariable=pass_var, width=46, show="*").pack(fill=X, pady=(4, 0))
+        ttk.Label(body, textvariable=note_var, wraplength=460, justify=LEFT).pack(anchor="w", pady=(8, 0))
+
+        buttons = ttk.Frame(body)
+        buttons.pack(fill=X, pady=(12, 0))
+
+        def cancel() -> None:
+            dialog.destroy()
+
+        def accept() -> None:
+            username = user_var.get().strip()
+            password = pass_var.get()
+            if reserved_account(username):
+                note_var.set(
+                    "The grabber will not publish as BarronDevWorksBot. Sign in with your own wiki account's bot password."
+                )
+                return
+            try:
+                wiki = Wiki()
+                signed_in = wiki.login(username, password)
+                save_login(username, password)
+            except Exception as exc:  # noqa: BLE001 - show the failure in the dialog
+                note_var.set(str(exc))
+                return
+            result["ok"] = True
+            self.status_var.set(f"Wiki login saved for {signed_in}.")
+            dialog.destroy()
+
+        def open_bot_passwords() -> None:
+            webbrowser.open("https://pokeforce.fandom.com/wiki/Special:BotPasswords")
+
+        ttk.Button(buttons, text="Open bot passwords", command=open_bot_passwords).pack(side=LEFT)
+        ttk.Button(buttons, text="Cancel", command=cancel).pack(side=RIGHT)
+        ttk.Button(buttons, text="Sign in", command=accept).pack(side=RIGHT, padx=(0, 8))
+        dialog.bind("<Return>", lambda _event: accept())
+        dialog.bind("<Escape>", lambda _event: cancel())
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        dialog.wait_window()
+        return bool(result["ok"])
+
+    def wiki_logout(self) -> None:
+        clear_login()
+        self.status_var.set("Wiki login cleared on this computer.")
+
+    def publish_wiki(self) -> None:
+        if self._publish_busy:
+            return
+        username = saved_username()
+        if not username:
+            if not self.wiki_login():
+                return
+            username = saved_username()
+        if not username:
+            return
+        try:
+            plan = plan_publish(self.conn, self.index)
+        except Exception as exc:  # noqa: BLE001 - show the failure in the window
+            messagebox.showerror("Publish wiki changes", str(exc), parent=self.root)
+            return
+        creates = plan.get("creates") or []
+        updates = plan.get("updates") or []
+        shop_creates = plan.get("shop_creates") or []
+        shop_updates = plan.get("shop_updates") or []
+        location_updates = plan.get("location_updates") or []
+        pokemon_updates = plan.get("pokemon_updates") or []
+        skips = plan.get("skips") or []
+        if not creates and not updates and not shop_creates and not shop_updates and not location_updates and not pokemon_updates:
+            messagebox.showinfo(
+                "Publish wiki changes",
+                "No wiki pages are ready to create or update.\n"
+                f"{len(skips)} page" + ("s were" if len(skips) != 1 else " was") + " skipped.",
+                parent=self.root,
+            )
+            return
+        chosen = self._choose_publish_plan(plan, username)
+        if chosen is None:
+            return
+        self._publish_busy = True
+        self.publish_button.configure(state="disabled")
+        total = publish_total(chosen)
+        self._show_publish_progress(0, total)
+        threading.Thread(target=self._publish_wiki_worker, args=(chosen,), daemon=True).start()
+
+    def _choose_publish_plan(self, plan: dict, username: str) -> dict | None:
+        """Let the editor check which ready wiki pages to publish."""
+        groups = (
+            ("creates", "Create item pages"),
+            ("updates", "Update item pages"),
+            ("shop_creates", "Create shop pages"),
+            ("shop_updates", "Update shop pages"),
+            ("location_updates", "Update location pages"),
+            ("pokemon_updates", "Update Pokémon pages"),
+        )
+        dialog = Toplevel(self.root)
+        self._theme_window(dialog)
+        dialog.title("Publish wiki changes")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("560x640")
+        body = ttk.Frame(dialog, padding=12)
+        body.pack(fill=BOTH, expand=True)
+        ttk.Label(
+            body,
+            text=(
+                f"Publish grabber finds to the wiki as {username}. "
+                "Those edits will be listed under that wiki account. "
+                "Uncheck any page you do not want to send."
+            ),
+            wraplength=520,
+            justify=LEFT,
+        ).pack(anchor="w")
+        ttk.Label(
+            body,
+            text=(
+                "Existing shop inventory pages stay unchanged. "
+                "Location and Pokémon pages keep their existing text. "
+                "A new item picture is uploaded only with the Information box and the media license saved on the Items tab."
+            ),
+            wraplength=520,
+            justify=LEFT,
+        ).pack(anchor="w", pady=(6, 8))
+
+        list_frame = ttk.Frame(body)
+        list_frame.pack(fill=BOTH, expand=True)
+        canvas = Canvas(list_frame, highlightthickness=0, borderwidth=0)
+        scroll = ttk.Scrollbar(list_frame, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        scroll.pack(side=RIGHT, fill=Y)
+        checks = ttk.Frame(canvas)
+        canvas_window = canvas.create_window((0, 0), window=checks, anchor="nw")
+        choices: list[tuple[str, str, BooleanVar]] = []
+
+        def sync_scroll(_event=None) -> None:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+            canvas.itemconfigure(canvas_window, width=canvas.winfo_width())
+
+        def scroll_list(event) -> None:
+            canvas.yview_scroll(int(-event.delta / 120), "units")
+
+        checks.bind("<Configure>", sync_scroll)
+        canvas.bind("<Configure>", sync_scroll)
+        canvas.bind("<Enter>", lambda _event: canvas.bind_all("<MouseWheel>", scroll_list))
+        canvas.bind("<Leave>", lambda _event: canvas.unbind_all("<MouseWheel>"))
+
+        for key, heading in groups:
+            names = plan.get(key) or []
+            if not names:
+                continue
+            ttk.Label(checks, text=f"{heading} ({len(names)})").pack(anchor="w", pady=(8, 2))
+            for name in names:
+                var = BooleanVar(value=True)
+                ttk.Checkbutton(checks, text=name, variable=var).pack(anchor="w")
+                choices.append((key, name, var))
+
+        skips = plan.get("skips") or []
+        ttk.Label(
+            body,
+            text=f"Skip {len(skips)} page" + ("s" if len(skips) != 1 else "") + ", including pages that still need review or are custom articles.",
+            wraplength=520,
+            justify=LEFT,
+        ).pack(anchor="w", pady=(8, 0))
+
+        result: dict[str, dict | None] = {"plan": None}
+
+        def set_all(value: bool) -> None:
+            for _key, _name, var in choices:
+                var.set(value)
+
+        def cancel() -> None:
+            canvas.unbind_all("<MouseWheel>")
+            dialog.destroy()
+
+        def accept() -> None:
+            chosen = {
+                "creates": [],
+                "updates": [],
+                "shop_creates": [],
+                "shop_updates": [],
+                "location_updates": [],
+                "pokemon_updates": [],
+                "skips": skips,
+            }
+            for key, name, var in choices:
+                if var.get():
+                    chosen[key].append(name)
+            if not any(chosen[key] for key, _heading in groups):
+                messagebox.showinfo("Publish wiki changes", "Check at least one page to publish.", parent=dialog)
+                return
+            result["plan"] = chosen
+            canvas.unbind_all("<MouseWheel>")
+            dialog.destroy()
+
+        buttons = ttk.Frame(body)
+        buttons.pack(fill=X, pady=(10, 0))
+        ttk.Button(buttons, text="Select all", command=lambda: set_all(True)).pack(side=LEFT)
+        ttk.Button(buttons, text="Select none", command=lambda: set_all(False)).pack(side=LEFT, padx=(6, 0))
+        ttk.Button(buttons, text="Cancel", command=cancel).pack(side=RIGHT)
+        ttk.Button(buttons, text="Publish selected", command=accept).pack(side=RIGHT, padx=(0, 8))
+        dialog.bind("<Escape>", lambda _event: cancel())
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        dialog.wait_window()
+        return result["plan"]
+
+    def _publish_wiki_worker(self, plan: dict) -> None:
+        error = ""
+        result = None
+        conn = None
+        try:
+            from grabber.store import connect
+
+            conn = connect(self.db_path)
+            result = publish_plan(conn, plan, dry_run=False, progress=self._queue_publish_progress)
+        except Exception as exc:  # noqa: BLE001 - show the failure in the window
+            error = str(exc)
+        finally:
+            if conn is not None:
+                conn.close()
+        self.root.after(0, lambda: self._finish_publish(result, error))
+
+    def _queue_publish_progress(self, done: int, total: int, current: str = "") -> None:
+        self.root.after(0, lambda: self._show_publish_progress(done, total, current))
+
+    def _show_publish_progress(self, done: int, total: int, current: str = "") -> None:
+        percent = int(round((done / total) * 100)) if total else 100
+        text = f"Publishing wiki item pages... {done} of {total} completed. {percent}%"
+        if current and done < total:
+            text = f"Publishing wiki item pages... {current}. {done} of {total} completed. {percent}%"
+        self.status_var.set(text)
+
+    def _finish_publish(self, result: dict | None, error: str) -> None:
+        self._publish_busy = False
+        self.publish_button.configure(state="normal")
+        if error:
+            messagebox.showerror("Publish wiki changes", error, parent=self.root)
+            self.status_var.set(error)
+            return
+        created = (result or {}).get("created") or []
+        updated = (result or {}).get("updated") or []
+        shop_created = (result or {}).get("shop_created") or []
+        shop_updated = (result or {}).get("shop_updated") or []
+        location_updated = (result or {}).get("location_updated") or []
+        pokemon_updated = (result or {}).get("pokemon_updated") or []
+        self._refresh_items_tab()
+        self._refresh_drafts_tab()
+        self.status_var.set(
+            f"Published {len(created)} new item page" + ("s" if len(created) != 1 else "")
+            + f", updated {len(updated)} item page" + ("s" if len(updated) != 1 else "")
+            + f", created {len(shop_created)} shop page" + ("s" if len(shop_created) != 1 else "")
+            + f", updated {len(shop_updated)} shop page" + ("s" if len(shop_updated) != 1 else "")
+            + f", {len(location_updated)} location page" + ("s" if len(location_updated) != 1 else "")
+            + f", and {len(pokemon_updated)} Pokémon page" + ("s" if len(pokemon_updated) != 1 else "") + "."
+        )
+
+    def _window_hwnd(self, window) -> int:
+        import ctypes
+
+        window.update_idletasks()
+        hwnd = int(window.winfo_id())
+        parent = ctypes.windll.user32.GetParent(hwnd)
+        return parent or hwnd
+
+    def _apply_title_bar_theme(self, window=None) -> None:
+        window = self.root if window is None else window
+        try:
+            import ctypes
+
+            hwnd = self._window_hwnd(window)
+            dark = self.dark_mode.get()
+            immersive = ctypes.c_int(1 if dark else 0)
+            dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
+            if dwm(hwnd, 20, ctypes.byref(immersive), ctypes.sizeof(immersive)) != 0:
+                dwm(hwnd, 19, ctypes.byref(immersive), ctypes.sizeof(immersive))
+            if dark:
+                caption = ctypes.c_int(0x000A0A0A)
+                text = ctypes.c_int(0x00F5F5F5)
+                border = ctypes.c_int(0x00797979)
+            else:
+                caption = ctypes.c_int(0xFFFFFFFF)
+                text = ctypes.c_int(0xFFFFFFFF)
+                border = ctypes.c_int(0xFFFFFFFF)
+            dwm(hwnd, 35, ctypes.byref(caption), ctypes.sizeof(caption))
+            dwm(hwnd, 36, ctypes.byref(text), ctypes.sizeof(text))
+            dwm(hwnd, 34, ctypes.byref(border), ctypes.sizeof(border))
+        except Exception:
+            pass
+
+    def _add_menu_button(self, menu_bar, text: str, menu: Menu) -> Menubutton:
+        button = Menubutton(menu_bar, text=text, menu=menu, relief="flat", padx=8, pady=2)
+        button.pack(side=LEFT)
+        button.bind("<Button-1>", lambda event, current=button, popup=menu: self._open_menu(current, popup, event))
+        self._theme_menu(menu)
+        return button
+
+    def _open_menu(self, button: Menubutton, menu: Menu, _event=None):
+        button.focus_set()
+        menu.tk_popup(
+            button.winfo_rootx(),
+            button.winfo_rooty() + button.winfo_height(),
+        )
+        return "break"
+
+    def _theme_bg(self) -> str:
+        return "#0A0A0A" if self.dark_mode.get() else (ttk.Style().lookup("TFrame", "background") or "#f0f0f0")
+
+    def _theme_colors(self) -> dict[str, str]:
+        if self.dark_mode.get():
+            return {
+                "bg": "#0A0A0A",
+                "panel": "#0A0A0A",
+                "fg": "#F5F5F5",
+                "muted": "#C8C8C8",
+                "entry": "#0A0A0A",
+                "select": "#4C9BFE",
+                "select_fg": "#0A0A0A",
+                "border": "#797979",
+                "tab": "#0A0A0A",
+                "tab_active": "#1C1C1C",
+                "button": "#1C1C1C",
+            }
+        return {
+            "bg": "#f0f0f0",
+            "panel": "#ffffff",
+            "fg": "#000000",
+            "muted": "#333333",
+            "entry": "#ffffff",
+            "select": "#0078d7",
+            "select_fg": "#ffffff",
+            "border": "#adadad",
+            "tab": "#e1e1e1",
+            "tab_active": "#ffffff",
+            "button": "#e1e1e1",
+        }
+
+    def _style_notebook_tabs(self) -> None:
+        style = ttk.Style()
+        style.configure("TNotebook.Tab", padding=(48, 1), width=12, anchor="center")
+        style.layout(
+            "TNotebook.Tab",
+            [
+                (
+                    "Notebook.tab",
+                    {
+                        "sticky": "nswe",
+                        "children": [
+                            (
+                                "Notebook.padding",
+                                {
+                                    "side": "top",
+                                    "sticky": "nswe",
+                                    "children": [("Notebook.label", {"side": "top", "sticky": "", "expand": "1"})],
+                                },
+                            )
+                        ],
+                    },
+                )
+            ],
+        )
+
+    def _toggle_dark_mode(self) -> None:
+        set_setting(self.conn, "dark_mode", "1" if self.dark_mode.get() else "0")
+        self.conn.commit()
+        self._apply_theme()
+        self._theme_widget_tree(self.root)
+        for menu in self._menus:
+            self._theme_menu(menu)
+        self.root.after(200, self._apply_title_bar_theme)
+        for child in self.root.winfo_children():
+            if child.winfo_class() == "Toplevel":
+                self._theme_widget_tree(child)
+                self._apply_title_bar_theme(child)
+
+    def _apply_theme(self) -> None:
+        colors = self._theme_colors()
+        style = ttk.Style()
+        if self.dark_mode.get():
+            style.theme_use("clam")
+        else:
+            style.theme_use(self._native_theme)
+        style.configure(".", background=colors["bg"], foreground=colors["fg"], fieldbackground=colors["entry"])
+        style.configure("TFrame", background=colors["bg"])
+        style.configure("TLabel", background=colors["bg"], foreground=colors["fg"])
+        style.configure(
+            "TButton",
+            background=colors["button"],
+            foreground=colors["fg"],
+            focuscolor=colors["button"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+        )
+        style.map(
+            "TButton",
+            background=[("active", colors["tab_active"]), ("pressed", colors["tab_active"])],
+            foreground=[("active", colors["fg"]), ("pressed", colors["fg"])],
+        )
+        style.configure(
+            "TCheckbutton",
+            background=colors["bg"],
+            foreground=colors["fg"],
+            focuscolor=colors["bg"],
+            indicatorbackground=colors["entry"],
+            indicatorforeground=colors["fg"],
+        )
+        style.map(
+            "TCheckbutton",
+            background=[
+                ("active", colors["bg"]),
+                ("focus", colors["bg"]),
+                ("selected", colors["bg"]),
+                ("!disabled", colors["bg"]),
+            ],
+            foreground=[
+                ("active", colors["fg"]),
+                ("focus", colors["fg"]),
+                ("selected", colors["fg"]),
+                ("!disabled", colors["fg"]),
+            ],
+            indicatorbackground=[("selected", colors["select"]), ("!selected", colors["entry"])],
+        )
+        style.configure(
+            "TRadiobutton",
+            background=colors["bg"],
+            foreground=colors["fg"],
+            focuscolor=colors["bg"],
+            indicatorbackground=colors["entry"],
+        )
+        style.map(
+            "TRadiobutton",
+            background=[("active", colors["bg"]), ("focus", colors["bg"]), ("!disabled", colors["bg"])],
+            foreground=[("active", colors["fg"]), ("focus", colors["fg"]), ("!disabled", colors["fg"])],
+        )
+        style.configure("TLabelframe", background=colors["bg"], foreground=colors["fg"], bordercolor=colors["border"])
+        style.configure("TLabelframe.Label", background=colors["bg"], foreground=colors["fg"])
+        style.configure(
+            "TEntry",
+            fieldbackground=colors["entry"],
+            foreground=colors["fg"],
+            insertcolor=colors["fg"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+        )
+        style.map(
+            "TEntry",
+            fieldbackground=[("readonly", colors["entry"]), ("!disabled", colors["entry"])],
+            foreground=[("readonly", colors["fg"]), ("!disabled", colors["fg"])],
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground=colors["entry"],
+            foreground=colors["fg"],
+            background=colors["tab"],
+            arrowcolor=colors["fg"],
+            insertcolor=colors["fg"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", colors["entry"]), ("!disabled", colors["entry"])],
+            foreground=[("readonly", colors["fg"]), ("!disabled", colors["fg"])],
+            selectbackground=[("readonly", colors["select"])],
+            selectforeground=[("readonly", colors["select_fg"])],
+            background=[("readonly", colors["tab"]), ("active", colors["tab_active"])],
+        )
+        style.configure("TNotebook", background=colors["bg"], borderwidth=0)
+        style.configure(
+            "TNotebook.Tab",
+            background=colors["tab"],
+            foreground=colors["fg"],
+            padding=(48, 1),
+            width=12,
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+        )
+        style.map(
+            "TNotebook.Tab",
+            background=[("selected", colors["tab_active"]), ("active", colors["tab_active"])],
+            foreground=[("selected", colors["fg"])],
+            padding=[("selected", (48, 1))],
+        )
+        self._style_notebook_tabs()
+        style.configure(
+            "Treeview",
+            background=colors["panel"],
+            fieldbackground=colors["panel"],
+            foreground=colors["fg"],
+            bordercolor=colors["border"],
+            lightcolor=colors["border"],
+            darkcolor=colors["border"],
+        )
+        style.map(
+            "Treeview",
+            background=[("selected", colors["select"])],
+            foreground=[("selected", colors["select_fg"]), ("!selected", colors["fg"])],
+        )
+        style.configure("Treeview.Heading", background=colors["tab"], foreground=colors["fg"])
+        style.map("Treeview.Heading", background=[("active", colors["tab_active"])])
+        style.configure("TScrollbar", background=colors["tab"], troughcolor=colors["bg"], bordercolor=colors["border"])
+        style.configure("TSeparator", background=colors["border"])
+        style.configure("TPanedwindow", background=colors["bg"])
+        self.root.configure(bg=colors["bg"])
+        self._apply_title_bar_theme()
+        self.root.option_add("*Text.Background", colors["panel"])
+        self.root.option_add("*Text.Foreground", colors["fg"])
+        self.root.option_add("*Text.InsertBackground", colors["fg"])
+        self.root.option_add("*Text.SelectBackground", colors["select"])
+        self.root.option_add("*Text.SelectForeground", colors["select_fg"])
+        self.root.option_add("*Canvas.Background", colors["bg"])
+        self.root.option_add("*Menu.Background", colors["panel"])
+        self.root.option_add("*Menu.Foreground", colors["fg"])
+        self.root.option_add("*Menu.ActiveBackground", colors["select"])
+        self.root.option_add("*Menu.ActiveForeground", colors["select_fg"])
+        self.root.option_add("*Listbox.Background", colors["panel"])
+        self.root.option_add("*Listbox.Foreground", colors["fg"])
+        self.root.option_add("*Listbox.SelectBackground", colors["select"])
+        self.root.option_add("*Listbox.SelectForeground", colors["select_fg"])
+
+    def _theme_menu(self, menu: Menu) -> None:
+        colors = self._theme_colors()
+        menu.configure(
+            background=colors["panel"],
+            foreground=colors["fg"],
+            activebackground=colors["select"],
+            activeforeground=colors["select_fg"],
+        )
+
+    def _theme_window(self, window) -> None:
+        window.configure(bg=self._theme_bg())
+        self._theme_widget_tree(window)
+        window.after_idle(lambda: self._theme_widget_tree(window))
+        window.after(50, lambda current=window: self._apply_title_bar_theme(current))
+
+    def _theme_widget_tree(self, widget) -> None:
+        colors = self._theme_colors()
+        kind = widget.winfo_class()
+        try:
+            if kind in {"Text"}:
+                widget.configure(
+                    background=colors["panel"],
+                    foreground=colors["fg"],
+                    insertbackground=colors["fg"],
+                    selectbackground=colors["select"],
+                    selectforeground=colors["select_fg"],
+                    highlightbackground=colors["border"],
+                )
+            elif kind in {"Canvas", "Frame", "PanedWindow", "Toplevel", "Tk"}:
+                widget.configure(background=colors["bg"])
+            elif kind == "Menu":
+                self._theme_menu(widget)
+            elif kind == "Menubutton":
+                widget.configure(
+                    background=colors["bg"],
+                    foreground=colors["fg"],
+                    activebackground=colors["tab_active"],
+                    activeforeground=colors["fg"],
+                    highlightthickness=0,
+                    relief="flat",
+                )
+        except Exception:
+            pass
+        for child in widget.winfo_children():
+            self._theme_widget_tree(child)
 
     def close(self) -> None:
         self._save_item_split()

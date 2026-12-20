@@ -1,5 +1,5 @@
 #define AppName "PokeForce Wiki Grabber"
-#define AppVersion "1.0.1"
+#define AppVersion "1.0.2"
 #define AppExe "PokeForceGrabber.exe"
 
 [Setup]
@@ -12,8 +12,8 @@ VersionInfoCompany=BarronDevWorks
 VersionInfoCopyright=Copyright (c) 2026 BarronDevWorks
 VersionInfoDescription=PokeForce Wiki Grabber Setup
 VersionInfoProductName=PokeForce Wiki Grabber
-VersionInfoVersion=1.0.1
-VersionInfoProductVersion=1.0.1
+VersionInfoVersion=1.0.2
+VersionInfoProductVersion=1.0.2
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

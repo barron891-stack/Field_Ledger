@@ -8,3 +8,4 @@ __pycache__/
 PokeForce_Grabber/
 chat-history/
 wiki-bot.secret
+wiki-login.secret

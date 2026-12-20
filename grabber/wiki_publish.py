@@ -1,0 +1,628 @@
+"""Guarded wiki publish for grabber item pages. Never prints the wiki password."""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from http.cookiejar import CookieJar
+from pathlib import Path
+
+from grabber.drafts import find_observations, location_update_text, pokemon_update_text, shop_catalog
+from grabber.items import confirmed_item_catalog, item_record, usable_store_name
+from grabber.paths import data_dir
+from grabber.review import clean_description, item_review_flags
+from grabber.wiki_auth import load_login, reserved_account, wiki_account
+from grabber.wiki_cache import cached_item, refresh_item_snapshots, wiki_item_status
+from grabber.wiki_text import (
+    classify,
+    file_name,
+    is_grabber_shop_page,
+    item_image_name,
+    item_page_text,
+    parse_item_page,
+    shop_page_text,
+    shop_store_name,
+    shop_wiki_title,
+)
+
+MEDIA_LICENSES = {
+    "screenshot": {
+        "label": "Screenshot",
+        "tag": "{{Screenshot}}",
+        "source": "Capture of in-game gameplay. Game developed by the PokeForce team.",
+        "author": "PokeForce team (game development) / Contributor ({contributor})",
+        "permission": "Fair use for educational, identification, and analytical purposes on a fan wiki.",
+    },
+    "fairuse": {
+        "label": "Fair use",
+        "tag": "{{Fairuse}}",
+        "source": "Item icon from PokeForce. Game developed by the PokeForce team.",
+        "author": "PokeForce team (game development) / Contributor ({contributor})",
+        "permission": "Fair use for identification on a fan wiki.",
+    },
+    "copyright": {
+        "label": "Copyright",
+        "tag": "{{Copyright}}",
+        "source": "Item icon from PokeForce. This icon matches the corresponding item sprite from the main Pokémon series games.",
+        "author": "Nintendo / Creatures Inc. / GAME FREAK Inc. / The Pokémon Company",
+        "permission": "Copyrighted image belonging to the Pokémon series copyright holders. Used for identification on a fan wiki.",
+    },
+    "cc0": {
+        "label": "CC0",
+        "tag": "{{CC0}}",
+        "source": "Public-domain or CC0 image supplied for the PokeForce wiki.",
+        "author": "{contributor}",
+        "permission": "Released under CC0.",
+    },
+    "cc-by-sa": {
+        "label": "CC-BY-SA",
+        "tag": "{{CC-BY-SA}}",
+        "source": "Creative Commons Attribution-ShareAlike image supplied for the PokeForce wiki.",
+        "author": "{contributor}",
+        "permission": "Licensed under CC-BY-SA.",
+    },
+    "wikimedia": {
+        "label": "Wikimedia",
+        "tag": "{{Wikimedia}}",
+        "source": "Sourced from Wikimedia Commons.",
+        "author": "{contributor}",
+        "permission": "Subject to the license listed on the Wikimedia Commons source page.",
+    },
+}
+MEDIA_LICENSE_LABELS = [entry["label"] for entry in MEDIA_LICENSES.values()]
+MEDIA_LICENSE_BY_LABEL = {entry["label"]: key for key, entry in MEDIA_LICENSES.items()}
+
+API = "https://pokeforce.fandom.com/api.php"
+SKIP_NAMES = {"300", "Medicinal", "Bronze x", "BronzeBar"}
+
+
+def publish_log_path() -> Path:
+    return data_dir() / "wiki-publish-log.jsonl"
+
+
+def copyright_matches_path() -> Path:
+    return data_dir() / "item-icon-copyright-matches.json"
+
+
+class Wiki:
+    def __init__(self) -> None:
+        self.jar = CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.opener.addheaders = [("User-Agent", "PokeForceWikiGrabber/0.2 (item page publisher)")]
+        self.username = ""
+
+    def get(self, params: dict) -> dict:
+        url = API + "?" + urllib.parse.urlencode(params)
+        with self.opener.open(url, timeout=60) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def post(self, params: dict) -> dict:
+        data = urllib.parse.urlencode(params).encode("utf-8")
+        request = urllib.request.Request(API, data=data)
+        with self.opener.open(request, timeout=60) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def upload(self, filename: str, path: Path, text: str, comment: str, token: str) -> dict:
+        boundary = uuid.uuid4().hex
+        file_bytes = path.read_bytes()
+        parts = []
+
+        def field(name: str, value: str) -> None:
+            parts.append(
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n".encode("utf-8")
+            )
+
+        field("action", "upload")
+        field("format", "json")
+        field("filename", filename)
+        field("comment", comment)
+        field("text", text)
+        field("token", token)
+        field("ignorewarnings", "0")
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                f"Content-Type: image/png\r\n\r\n"
+            ).encode("utf-8")
+            + file_bytes
+            + b"\r\n"
+        )
+        parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+        request = urllib.request.Request(
+            API,
+            data=b"".join(parts),
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        with self.opener.open(request, timeout=60) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def login(self, username: str, password: str) -> str:
+        name = (username or "").strip()
+        secret = password or ""
+        if not name or not secret:
+            raise RuntimeError("Sign in with your own wiki editor account before publishing.")
+        if reserved_account(name):
+            raise RuntimeError(
+                "The grabber will not publish as BarronDevWorksBot. Sign in with your own wiki account's bot password."
+            )
+        token = self.get({"action": "query", "meta": "tokens", "type": "login", "format": "json"})
+        result = self.post({
+            "action": "login",
+            "lgname": name,
+            "lgpassword": secret,
+            "lgtoken": token["query"]["tokens"]["logintoken"],
+            "format": "json",
+        })
+        login = result.get("login", {})
+        if login.get("result") != "Success":
+            raise RuntimeError(f"Wiki login failed: {login.get('result')}")
+        self.username = wiki_account(str(login.get("lgusername") or name))
+        if reserved_account(self.username):
+            raise RuntimeError(
+                "The grabber will not publish as BarronDevWorksBot. Sign in with your own wiki account's bot password."
+            )
+        return self.username
+
+    def csrf(self) -> str:
+        data = self.get({"action": "query", "meta": "tokens", "format": "json"})
+        token = data["query"]["tokens"]["csrftoken"]
+        if token == "+\\":
+            raise RuntimeError("Wiki login did not stick.")
+        return token
+
+
+def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
+    """List item, shop, location, and Pokémon pages that would be created, updated, or skipped."""
+    creates = []
+    updates = []
+    shop_creates = []
+    shop_updates = []
+    location_updates = []
+    pokemon_updates = []
+    skips = []
+    observations = find_observations(conn, index)
+    for row in observations["items"].values():
+        name = row["item"]
+        record = item_record(conn, name)
+        flags = item_review_flags(
+            name,
+            record["description"],
+            has_thumbnail=bool(record["thumbnail"] and Path(record["thumbnail"]).is_file()),
+        )
+        status = wiki_item_status(
+            conn,
+            name,
+            record["description"],
+            record["sell_value"],
+            record["shops"],
+            row.get("found_places") or [],
+            row.get("battle_loot") or [],
+        )
+        snapshot = cached_item(conn, name)
+        reason = ""
+        if name in SKIP_NAMES or not any(ch.isalpha() for ch in name):
+            reason = "junk name"
+        elif flags:
+            reason = "needs review: " + ", ".join(flags)
+        elif status == "unchecked":
+            reason = "wiki text has not been checked yet"
+        elif status == "custom":
+            reason = "custom wiki article"
+        elif status == "matches":
+            reason = "already matches the wiki"
+        elif status == "missing":
+            if not clean_description(record["description"]) and not (
+                record["thumbnail"] and Path(record["thumbnail"]).is_file()
+            ):
+                reason = "missing page and no grabber description or thumbnail"
+            else:
+                creates.append(name)
+                continue
+        elif status == "differs":
+            if snapshot and snapshot["wikitext"] and parse_item_page(snapshot["wikitext"])["custom"]:
+                reason = "custom wiki article"
+            else:
+                updates.append(name)
+                continue
+        if reason:
+            skips.append({"item": name, "reason": reason})
+    location_updates, pokemon_updates = _plan_find_updates(conn, observations, skips)
+    shop_creates, shop_updates = _plan_shop_updates(conn, skips)
+    return {
+        "creates": creates,
+        "updates": updates,
+        "shop_creates": shop_creates,
+        "shop_updates": shop_updates,
+        "location_updates": location_updates,
+        "pokemon_updates": pokemon_updates,
+        "skips": skips,
+    }
+
+
+def _plan_shop_updates(conn, skips: list) -> tuple[list[str], list[str]]:
+    shops = shop_catalog(conn)
+    titles = [shop_wiki_title(store) for store in shops if shop_wiki_title(store)]
+    refresh_item_snapshots(conn, titles)
+    creates = []
+    updates = []
+    for store, rows in shops.items():
+        title = shop_wiki_title(store)
+        if not title or not rows:
+            continue
+        if not usable_store_name(store):
+            skips.append({"item": title, "reason": "shop name looks unfinished"})
+            continue
+        snapshot = cached_item(conn, title)
+        proposed = shop_page_text(store, rows)
+        if snapshot is None or snapshot["missing"] or not snapshot["wikitext"]:
+            creates.append(title)
+            continue
+        if is_grabber_shop_page(snapshot["wikitext"]):
+            if proposed.strip() != snapshot["wikitext"].replace("\r\n", "\n").strip():
+                updates.append(title)
+            else:
+                skips.append({"item": title, "reason": "already matches the wiki"})
+            continue
+        skips.append({"item": title, "reason": "existing shop inventory page"})
+    return creates, updates
+
+
+def _plan_find_updates(conn, observations: dict, skips: list) -> tuple[list[str], list[str]]:
+    places = [
+        place
+        for place, entry in observations["locations"].items()
+        if entry["pokemon"] or entry["items"] or entry["battle"]
+    ]
+    species = [
+        name
+        for name, entry in observations["pokemon"].items()
+        if entry["routes"] or entry["battle"]
+    ]
+    refresh_item_snapshots(conn, places + species)
+    location_updates = []
+    pokemon_updates = []
+    for place in places:
+        snapshot = cached_item(conn, place)
+        if snapshot is None or snapshot["missing"] or not snapshot["wikitext"]:
+            skips.append({"item": place, "reason": "location page is not on the wiki"})
+            continue
+        entry = observations["locations"][place]
+        merged = location_update_text(snapshot["wikitext"], place, entry["pokemon"], entry["items"], entry["battle"])
+        if merged.strip() != snapshot["wikitext"].strip():
+            location_updates.append(place)
+    for name in species:
+        snapshot = cached_item(conn, name)
+        if snapshot is None or snapshot["missing"] or not snapshot["wikitext"]:
+            skips.append({"item": name, "reason": "Pokémon page is not on the wiki"})
+            continue
+        entry = observations["pokemon"][name]
+        merged = pokemon_update_text(snapshot["wikitext"], name, entry["routes"], entry["battle"])
+        if merged.strip() != snapshot["wikitext"].strip():
+            pokemon_updates.append(name)
+    return location_updates, pokemon_updates
+
+
+def publish_total(plan: dict) -> int:
+    """Count the pages a publish plan will write."""
+    return sum(
+        len(plan.get(key) or [])
+        for key in (
+            "creates",
+            "updates",
+            "shop_creates",
+            "shop_updates",
+            "location_updates",
+            "pokemon_updates",
+        )
+    )
+
+
+def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> dict:
+    """Create or update the planned item pages. Dry-run returns the plan only."""
+    if dry_run:
+        return {"created": [], "updated": [], "plan": plan}
+    saved = load_login()
+    if saved is None:
+        raise RuntimeError("Sign in with your own wiki editor account before publishing.")
+    wiki = Wiki()
+    wiki.login(*saved)
+    token = wiki.csrf()
+    created = []
+    updated = []
+    shop_created = []
+    shop_updated = []
+    copyrighted = _copyright_names()
+    total = publish_total(plan)
+    done = 0
+
+    def note(current: str = "") -> None:
+        if progress is not None:
+            progress(done, total, current)
+
+    note()
+    for name in plan.get("creates") or []:
+        note(name)
+        token = _publish_one(wiki, conn, name, token, copyrighted, create=True)
+        created.append(name)
+        done += 1
+        note(name)
+    for name in plan.get("updates") or []:
+        note(name)
+        token = _publish_one(wiki, conn, name, token, copyrighted, create=False)
+        updated.append(name)
+        done += 1
+        note(name)
+    for title in plan.get("shop_creates") or []:
+        note(title)
+        token = _publish_shop(wiki, conn, title, token, create=True)
+        shop_created.append(title)
+        done += 1
+        note(title)
+    for title in plan.get("shop_updates") or []:
+        note(title)
+        token = _publish_shop(wiki, conn, title, token, create=False)
+        shop_updated.append(title)
+        done += 1
+        note(title)
+    location_updated = []
+    pokemon_updated = []
+    observations = find_observations(conn)
+    for place in plan.get("location_updates") or []:
+        note(place)
+        entry = observations["locations"].get(place) or {"pokemon": [], "items": [], "battle": []}
+        token = _publish_section(
+            wiki,
+            conn,
+            place,
+            lambda current, entry=entry, place=place: location_update_text(
+                current, place, entry["pokemon"], entry["items"], entry["battle"]
+            ),
+            token,
+            "Add PokéForce finds to location page",
+        )
+        location_updated.append(place)
+        done += 1
+        note(place)
+    for name in plan.get("pokemon_updates") or []:
+        note(name)
+        entry = observations["pokemon"].get(name) or {"routes": [], "battle": []}
+        token = _publish_section(
+            wiki,
+            conn,
+            name,
+            lambda current, entry=entry, name=name: pokemon_update_text(
+                current, name, entry["routes"], entry["battle"]
+            ),
+            token,
+            "Add PokéForce finds to Pokémon page",
+        )
+        pokemon_updated.append(name)
+        done += 1
+        note(name)
+    refresh_item_snapshots(conn, created + updated + shop_created + shop_updated + location_updated + pokemon_updated)
+    return {
+        "created": created,
+        "updated": updated,
+        "shop_created": shop_created,
+        "shop_updated": shop_updated,
+        "location_updated": location_updated,
+        "pokemon_updated": pokemon_updated,
+        "plan": plan,
+    }
+
+
+def _publish_shop(wiki: Wiki, conn, title: str, token: str, *, create: bool) -> str:
+    store = shop_store_name(title)
+    rows = shop_catalog(conn).get(store) or []
+    text = shop_page_text(store, rows)
+    params = {
+        "action": "edit",
+        "title": title,
+        "text": text,
+        "summary": "Create shop inventory from grabber scans" if create else "Update shop inventory from grabber scans",
+        "format": "json",
+    }
+    if create:
+        params["createonly"] = "1"
+    else:
+        params["nocreate"] = "1"
+    result, token = _edit_with_retry(wiki, params, token)
+    if "error" in result:
+        _log({"action": "page", "title": title, "error": result["error"]})
+        raise RuntimeError(f"Wiki edit failed for {title}: {result['error']}")
+    edit = result.get("edit", {})
+    if edit.get("result") != "Success":
+        _log({"action": "page", "title": title, "result": edit})
+        raise RuntimeError(f"Wiki edit failed for {title}: {edit}")
+    _log({"action": "page", "title": title, "result": "Success", "create": create, "shop": True})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def _publish_section(wiki: Wiki, conn, title: str, builder, token: str, summary: str) -> str:
+    snapshot = cached_item(conn, title)
+    current = snapshot["wikitext"] if snapshot else ""
+    text = builder(current)
+    if text.strip() == (current or "").strip():
+        return token
+    params = {
+        "action": "edit",
+        "title": title,
+        "text": text,
+        "summary": summary,
+        "format": "json",
+        "nocreate": "1",
+    }
+    result, token = _edit_with_retry(wiki, params, token)
+    if "error" in result:
+        _log({"action": "page", "title": title, "error": result["error"]})
+        raise RuntimeError(f"Wiki edit failed for {title}: {result['error']}")
+    edit = result.get("edit", {})
+    if edit.get("result") != "Success":
+        _log({"action": "page", "title": title, "result": edit})
+        raise RuntimeError(f"Wiki edit failed for {title}: {edit}")
+    _log({"action": "page", "title": title, "result": "Success", "section": "PokéForce"})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def _publish_one(wiki: Wiki, conn, name: str, token: str, copyrighted: set[str], *, create: bool) -> str:
+    record = item_record(conn, name)
+    catalog = {row["item"]: row for row in confirmed_item_catalog(conn)}
+    row = catalog.get(name) or {}
+    item_type, wiki_category = classify(record["category"])
+    image = item_image_name(name, record["thumbnail"])
+    thumb = Path(record["thumbnail"]) if record["thumbnail"] else None
+    if thumb and thumb.is_file():
+        token = _ensure_icon(wiki, name, thumb, record, copyrighted, token)
+        image = file_name(name)
+    text = item_page_text(
+        name,
+        clean_description(record["description"]),
+        item_type,
+        record["sell_value"],
+        record["shops"],
+        image,
+        wiki_category,
+        row.get("found_places") or [],
+        row.get("battle_loot") or [],
+    )
+    params = {
+        "action": "edit",
+        "title": name,
+        "text": text,
+        "summary": "Create item stub from grabber data" if create else "Update item page from grabber data",
+        "format": "json",
+    }
+    if create:
+        params["createonly"] = "1"
+    else:
+        params["nocreate"] = "1"
+    result, token = _edit_with_retry(wiki, params, token)
+    if "error" in result:
+        _log({"action": "page", "title": name, "error": result["error"]})
+        raise RuntimeError(f"Wiki edit failed for {name}: {result['error']}")
+    edit = result.get("edit", {})
+    if edit.get("result") != "Success":
+        _log({"action": "page", "title": name, "result": edit})
+        raise RuntimeError(f"Wiki edit failed for {name}: {edit}")
+    _log({"action": "page", "title": name, "result": "Success", "create": create})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def resolve_media_license(saved: str, item: str, copyrighted: set[str] | None = None) -> str:
+    """Return the saved wiki media license, or the default for this item icon."""
+    key = (saved or "").strip().casefold()
+    if key in MEDIA_LICENSES:
+        return key
+    label_key = MEDIA_LICENSE_BY_LABEL.get((saved or "").strip())
+    if label_key:
+        return label_key
+    if item in (copyrighted or set()):
+        return "copyright"
+    return "screenshot"
+
+
+def media_license_label(saved: str, item: str, copyrighted: set[str] | None = None) -> str:
+    return MEDIA_LICENSES[resolve_media_license(saved, item, copyrighted)]["label"]
+
+
+def _ensure_icon(wiki: Wiki, name: str, thumb: Path, record: dict, copyrighted: set[str], token: str) -> str:
+    filename = file_name(name)
+    existing = wiki.get({
+        "action": "query",
+        "titles": f"File:{filename}",
+        "format": "json",
+        "formatversion": "2",
+    })
+    pages = existing.get("query", {}).get("pages", [])
+    if pages and not pages[0].get("missing"):
+        return token
+    license_key = resolve_media_license(record.get("media_license") or "", name, copyrighted)
+    file_text = _file_text(name, license_key, wiki.username)
+    if "{{Information" not in file_text or MEDIA_LICENSES[license_key]["tag"] not in file_text:
+        raise RuntimeError(f"Item icon for {name} is missing the wiki media license text.")
+    result = {}
+    for attempt in range(6):
+        result = wiki.upload(
+            filename,
+            thumb,
+            file_text,
+            f"Upload item icon for {name}",
+            token,
+        )
+        error = result.get("error") or {}
+        if error.get("code") == "ratelimited":
+            time.sleep(30 * (attempt + 1))
+            token = wiki.csrf()
+            continue
+        break
+    if "error" in result:
+        _log({"action": "upload", "file": filename, "error": result["error"]})
+        raise RuntimeError(f"Wiki upload failed for {filename}: {result['error']}")
+    upload = result.get("upload", {})
+    if upload.get("result") not in {"Success", "Warning"}:
+        _log({"action": "upload", "file": filename, "result": upload})
+        raise RuntimeError(f"Wiki upload failed for {filename}: {upload}")
+    _log({"action": "upload", "file": filename, "result": upload.get("result")})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def _edit_with_retry(wiki: Wiki, params: dict, token: str) -> tuple[dict, str]:
+    result = {}
+    for attempt in range(6):
+        payload = dict(params)
+        payload["token"] = token
+        result = wiki.post(payload)
+        error = result.get("error") or {}
+        if error.get("code") == "ratelimited":
+            time.sleep(30 * (attempt + 1))
+            token = wiki.csrf()
+            continue
+        return result, token
+    return result, token
+
+
+def copyright_item_names() -> set[str]:
+    path = copyright_matches_path()
+    if not path.is_file():
+        return set()
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    return {row["item"] for row in rows if isinstance(row, dict) and row.get("item")}
+
+
+def _copyright_names() -> set[str]:
+    return copyright_item_names()
+
+
+def _file_text(item: str, license_key: str, contributor: str = "") -> str:
+    license_info = MEDIA_LICENSES.get((license_key or "").strip().casefold())
+    if license_info is None:
+        raise RuntimeError(f"Choose a wiki media license before uploading the icon for {item}.")
+    author = license_info["author"].format(contributor=contributor or "wiki editor")
+    return (
+        "== Summary ==\n"
+        "{{Information\n"
+        f"| Description = In-game item icon for {item}, captured during the PokeForce alpha playtest.\n"
+        f"| Source = {license_info['source']}\n"
+        "| Date = 2026\n"
+        f"| Author = {author}\n"
+        f"| Permission = {license_info['permission']}\n"
+        "}}\n\n"
+        "== Licensing ==\n"
+        f"{license_info['tag']}\n"
+    )
+
+
+def _log(event: dict) -> None:
+    with publish_log_path().open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(event, ensure_ascii=False) + "\n")

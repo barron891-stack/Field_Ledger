@@ -54,7 +54,17 @@ CREATE TABLE IF NOT EXISTS item_info (
     thumbnail_rank INTEGER NOT NULL DEFAULT 0,
     category TEXT NOT NULL DEFAULT '',
     sell_value INTEGER,
-    shops TEXT NOT NULL DEFAULT '[]'
+    shops TEXT NOT NULL DEFAULT '[]',
+    first_seen_at TEXT,
+    media_license TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS shop_services (
+    store TEXT NOT NULL,
+    offer TEXT NOT NULL,
+    cost INTEGER,
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (store, offer)
 );
 """
 
@@ -66,6 +76,9 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
     _ensure_item_info_columns(conn)
+    from grabber.wiki_cache import ensure_cache_table
+
+    ensure_cache_table(conn)
     from grabber.starter import apply_starter
 
     apply_starter(conn, db_path)
@@ -84,6 +97,10 @@ def _ensure_item_info_columns(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE item_info ADD COLUMN sell_value INTEGER")
     if "shops" not in columns:
         conn.execute("ALTER TABLE item_info ADD COLUMN shops TEXT NOT NULL DEFAULT '[]'")
+    if "first_seen_at" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN first_seen_at TEXT")
+    if "media_license" not in columns:
+        conn.execute("ALTER TABLE item_info ADD COLUMN media_license TEXT NOT NULL DEFAULT ''")
     conn.execute(
         """
         UPDATE item_info

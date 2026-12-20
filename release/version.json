@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "installer": "https://github.com/barron891-stack/PokeForce_Grabber/raw/master/release/PokeForceWikiGrabberSetup.exe",
   "page": "https://github.com/barron891-stack/PokeForce_Grabber",
   "notes": "Download the new installer from GitHub, then run it to update."
