@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from tkinter import END, BOTH, LEFT, HORIZONTAL, Menu, RIGHT, TOP, VERTICAL, WORD, X, Y, Canvas, Frame, PanedWindow, StringVar, Text, Tk, Toplevel, filedialog, ttk, messagebox
@@ -71,6 +72,7 @@ from grabber.xp_watch import (
     store_battles,
     store_xp,
 )
+from grabber.update import INSTALLER_URL, check_for_update, current_version, fetch_latest
 from grabber.wiki_index import (
     align_subjects,
     canonical_title,
@@ -129,8 +131,10 @@ class GrabberApp:
         self.item_scan_on = False
         self._item_scan_busy = False
         self._item_scan_last = ""
+        self._update_info: dict | None = None
+        self._update_checking = False
 
-        root.title("PokéForce wiki grabber")
+        root.title(f"PokéForce wiki grabber {current_version()}")
         root.geometry("1180x900")
         self.item_choice = StringVar()
         self.item_name_var = StringVar()
@@ -164,6 +168,7 @@ class GrabberApp:
         self._refresh_pokemon_tab()
         if not self.pages:
             root.after(300, self.download_pages)
+        root.after(800, lambda: self.check_updates(manual=False))
         root.protocol("WM_DELETE_WINDOW", self.close)
         self._refresh_sheet()
         self._arm_watch()
@@ -176,6 +181,8 @@ class GrabberApp:
         file_menu.add_command(label="Open data folder", command=self._open_data_folder)
         file_menu.add_command(label="Open spreadsheet", command=self.export_sheet)
         file_menu.add_command(label="Send confirmed logs", command=self.send_confirmed)
+        file_menu.add_separator()
+        file_menu.add_command(label="Check for updates", command=lambda: self.check_updates(manual=True))
 
         bar = ttk.Frame(self.root, padding=8)
         bar.pack(fill=X)
@@ -300,7 +307,13 @@ class GrabberApp:
 
         self._build_items_tab(items_tab)
         self._build_pokemon_tab(pokemon_tab)
-        ttk.Label(self.root, textvariable=self.status_var, padding=(8, 0, 8, 8)).pack(fill=X)
+        self.update_bar = ttk.Frame(self.root, padding=(8, 0, 8, 6))
+        self.update_text = StringVar()
+        ttk.Label(self.update_bar, textvariable=self.update_text).pack(side=LEFT)
+        ttk.Button(self.update_bar, text="Download", command=self.open_update).pack(side=LEFT, padx=(8, 0))
+        ttk.Button(self.update_bar, text="Later", command=self.dismiss_update).pack(side=LEFT, padx=(6, 0))
+        self.status_label = ttk.Label(self.root, textvariable=self.status_var, padding=(8, 0, 8, 8))
+        self.status_label.pack(fill=X)
 
     def _build_items_tab(self, parent: ttk.Frame) -> None:
         top = ttk.Frame(parent, padding=8)
@@ -2251,6 +2264,86 @@ class GrabberApp:
             self.status_var.set(f"Saved {saved} from {store}.")
         else:
             self.status_var.set(f"Saved {saved} from the item tooltip.")
+
+    def check_updates(self, manual: bool = False) -> None:
+        if self._closing or self._update_checking:
+            return
+        self._update_checking = True
+        if manual:
+            self.status_var.set("Checking GitHub for a new version...")
+        threading.Thread(target=self._check_updates_worker, args=(manual,), daemon=True).start()
+
+    def _check_updates_worker(self, manual: bool) -> None:
+        error = ""
+        latest = None
+        update = None
+        try:
+            latest = fetch_latest()
+            update = check_for_update(latest)
+        except Exception as exc:  # noqa: BLE001 - show the failure in the window
+            error = str(exc)
+        self.root.after(0, lambda: self._finish_update_check(manual, latest, update, error))
+
+    def _finish_update_check(self, manual: bool, latest: dict | None, update: dict | None, error: str) -> None:
+        self._update_checking = False
+        if self._closing:
+            return
+        if error:
+            if manual:
+                messagebox.showerror("Check for updates", error, parent=self.root)
+                self.status_var.set(error)
+            return
+        if update is None:
+            self._hide_update_bar()
+            if manual:
+                version = (latest or {}).get("version") or current_version()
+                self.status_var.set(f"This grabber is up to date ({version}).")
+            return
+        self._update_info = update
+        dismissed = get_setting(self.conn, "update_dismissed", "")
+        if manual or dismissed != update["version"]:
+            self._show_update_bar(update)
+            if manual:
+                self._offer_update(update)
+
+    def _show_update_bar(self, update: dict) -> None:
+        self.update_text.set(
+            f"Version {update['version']} is available on GitHub. This copy is {current_version()}."
+        )
+        if not self.update_bar.winfo_ismapped():
+            self.update_bar.pack(fill=X, before=self.status_label)
+        self.status_var.set(f"A new grabber version is available: {update['version']}.")
+
+    def _hide_update_bar(self) -> None:
+        if self.update_bar.winfo_ismapped():
+            self.update_bar.pack_forget()
+
+    def _offer_update(self, update: dict) -> None:
+        notes = update.get("notes") or "Download the new installer from GitHub, then run it to update."
+        if messagebox.askyesno(
+            "Update available",
+            f"Version {update['version']} is available on GitHub.\n"
+            f"This copy is {current_version()}.\n\n"
+            f"{notes}\n\n"
+            "Open the download page now?",
+            parent=self.root,
+        ):
+            self.open_update()
+        else:
+            self.dismiss_update()
+
+    def open_update(self) -> None:
+        url = INSTALLER_URL
+        if self._update_info:
+            url = self._update_info.get("installer") or self._update_info.get("page") or INSTALLER_URL
+        webbrowser.open(url)
+        self.status_var.set("Opened the GitHub download for the new installer.")
+
+    def dismiss_update(self) -> None:
+        if self._update_info:
+            set_setting(self.conn, "update_dismissed", self._update_info["version"])
+            self.conn.commit()
+        self._hide_update_bar()
 
     def close(self) -> None:
         self._save_item_split()

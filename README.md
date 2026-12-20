@@ -15,9 +15,11 @@ Download [PokeForceWikiGrabberSetup.exe](https://github.com/barron891-stack/Poke
 
 The installed app keeps its database, pictures, and exports in `%LOCALAPPDATA%\PokeForce Wiki Grabber\`. Uninstalling the app leaves that folder in place.
 
+When the window opens, the grabber checks GitHub for a newer installer. If one is there, it shows a notice and can open the download. **File → Check for updates** runs that check again. The grabber does not install the new copy by itself. Download `PokeForceWikiGrabberSetup.exe` and run it.
+
 The first time the installed app opens on an empty database, it loads a starter pack of Pokémon and items that have already been found. Those samples fill the Pokémon and Items tabs. They do not add log rows, encounter counts, or pictures from someone else's play. After that, your own finds are added on top.
 
-To rebuild the installer from this folder, install PyInstaller and Inno Setup 6, then run `packaging\build.ps1`. That rebuild also refreshes the starter pack from the local database when `data\grabber.sqlite` is present.
+To rebuild the installer from this folder, install PyInstaller and Inno Setup 6, then run `packaging\build.ps1`. That rebuild also refreshes the starter pack from the local database when `data\grabber.sqlite` is present, and writes `release\version.json` from the grabber version. Bump that version before a rebuild you want other people to notice.
 
 ## Run
 
@@ -46,7 +48,7 @@ The window has a **Log** tab, an **Items** tab, and a **Pokémon** tab.
 
 **Confirm**, **Reject**, **Mark raw**, and **Mark user** change the selected rows. You can select more than one row. Right-click a row to open its picture, edit it, confirm it, or delete it. A harvest row can have a banner picture, an action picture, and a loot picture. The Delete key also deletes the selected rows, after a confirmation.
 
-**File → Open data folder** opens `data\`. **File → Open spreadsheet** and **Open spreadsheet** rewrite the harvest workbook, then open it. **Send confirmed logs** and **File → Send confirmed logs** open the send window for the wiki admin.
+**File → Open data folder** opens `data\`. **File → Open spreadsheet** and **Open spreadsheet** rewrite the harvest workbook, then open it. **Send confirmed logs** and **File → Send confirmed logs** open the send window for the wiki admin. **File → Check for updates** asks GitHub whether a newer installer is published.
 
 ## What gets recorded while you play
 
