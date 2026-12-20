@@ -36,6 +36,60 @@ def _is_item_battle(row, fields: dict) -> bool:
     return row["kind"] == "battle" and bool(fields.get("item"))
 
 
+def _is_catch_battle(row, fields: dict) -> bool:
+    return (
+        row["kind"] == "battle"
+        and bool(fields.get("caught"))
+        and not fields.get("item")
+        and fields.get("amount") is None
+    )
+
+
+def with_zone(summary: str, location: str) -> str:
+    """Append the named zone to a battle summary."""
+    text = " ".join((summary or "").split())
+    place = (location or "").strip()
+    if not text:
+        return place
+    if not place:
+        return text
+    if place.casefold() in text.casefold():
+        return text
+    if not text.endswith("."):
+        text += "."
+    return f"{text} {place}."
+
+
+def xp_battle_summary(subject: str, amount, battle_type: str, wild: list[str], location: str) -> str:
+    if battle_type == "wild":
+        summary = f"{subject} gained {amount} Exp. Points. Wild battle: {', '.join(wild)}."
+    else:
+        summary = f"{subject} gained {amount} Exp. Points. Trainer battle."
+    return with_zone(summary, location)
+
+
+def item_battle_summary(row, fields: dict, location: str) -> str:
+    species = str(fields.get("species") or row["subject"] or "").strip()
+    item = str(fields.get("item") or "").strip()
+    method = str(fields.get("method") or "").strip().casefold()
+    thief = str(fields.get("thief") or "").strip()
+    if method == "dropped" or (row["summary"] or "").casefold().find(" dropped ") >= 0:
+        summary = f"{species} dropped {item}."
+    else:
+        who = f"{thief} stole " if thief else "Stole "
+        summary = f"{who}{species}'s {item}."
+    return with_zone(summary, location)
+
+
+def catch_battle_summary(row, fields: dict, location: str) -> str:
+    species = str(fields.get("species") or row["subject"] or "").strip()
+    if species and species != "Caught Pokémon":
+        summary = f"{species} was caught."
+    else:
+        summary = "A Pokémon was caught."
+    return with_zone(summary, location)
+
+
 def _tracker_increases(conn) -> list[dict]:
     last: dict[str, int] = {}
     rows = []
@@ -266,6 +320,7 @@ def associate_battles(conn) -> int:
         if not location and linked is not None:
             location = usable_route(location_before(conn, int(linked["row"]["id"])))
         if _is_item_battle(row, fields):
+            summary = item_battle_summary(row, fields, location)
             changed = False
             if (fields.get("location") or "") != location:
                 if location:
@@ -276,8 +331,25 @@ def associate_battles(conn) -> int:
             if fields.get("battle_type") != "wild":
                 fields["battle_type"] = "wild"
                 changed = True
+            if row["summary"] != summary:
+                changed = True
             if changed:
-                update_event(conn, int(row["id"]), subject=row["subject"], summary=row["summary"], fields=fields)
+                update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
+                updated += 1
+            continue
+        if _is_catch_battle(row, fields):
+            summary = catch_battle_summary(row, fields, location)
+            changed = False
+            if (fields.get("location") or "") != location:
+                if location:
+                    fields["location"] = location
+                else:
+                    fields.pop("location", None)
+                changed = True
+            if row["summary"] != summary:
+                changed = True
+            if changed:
+                update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
                 updated += 1
             continue
         if not _is_xp_battle(row, fields):
@@ -308,10 +380,7 @@ def associate_battles(conn) -> int:
             wild = [name for name in wild if name in named] or named
         battle_type = "wild" if wild else "trainer"
         amount = fields.get("amount")
-        if battle_type == "wild":
-            summary = f"{row['subject']} gained {amount} Exp. Points. Wild battle: {', '.join(wild)}."
-        else:
-            summary = f"{row['subject']} gained {amount} Exp. Points. Trainer battle."
+        summary = xp_battle_summary(row["subject"], amount, battle_type, wild, location)
         changed = (
             fields.get("battle_type") != battle_type
             or fields.get("wild_species") != wild

@@ -161,6 +161,8 @@ def pokemon_catalog(conn) -> list[dict]:
                 "chain": int(fields.get("active_chain") or 0),
                 "shinies": int(fields.get("shinies_found") or 0),
                 "logged_at": row["created_at"] or "",
+                "status": row["status"],
+                "summary": row["summary"],
             }
         )
     for row in conn.execute(
@@ -180,11 +182,13 @@ def pokemon_catalog(conn) -> list[dict]:
                 continue
             entry["items"].append(
                 {
+                    "id": int(row["id"]),
                     "item": fields.get("item"),
                     "method": fields.get("method") or "",
                     "location": usable_route(str(fields.get("location") or "")),
                     "summary": row["summary"],
                     "logged_at": row["created_at"] or "",
+                    "status": row["status"],
                 }
             )
             continue
@@ -196,6 +200,7 @@ def pokemon_catalog(conn) -> list[dict]:
                 continue
             entry["battles"].append(
                 {
+                    "id": int(row["id"]),
                     "ally": row["subject"],
                     "amount": fields.get("amount"),
                     "battle_type": fields.get("battle_type") or "wild",
@@ -203,6 +208,7 @@ def pokemon_catalog(conn) -> list[dict]:
                     "location": usable_route(str(fields.get("location") or "")),
                     "logged_at": row["created_at"] or "",
                     "summary": row["summary"],
+                    "status": row["status"],
                 }
             )
     from grabber.starter import starter_pokemon_rows
@@ -249,3 +255,49 @@ def pokemon_catalog(conn) -> list[dict]:
     catalog = list(grouped.values())
     catalog.sort(key=lambda item: item["species"].casefold())
     return catalog
+
+
+def pokemon_log_entries(conn, species: str) -> list[dict]:
+    """Tracker and battle rows that recorded this Pokémon."""
+    name = (species or "").strip()
+    if not name:
+        return []
+    entries = []
+    seen: set[int] = set()
+    for row in conn.execute(
+        """
+        SELECT id, status, kind, subject, summary, fields_json, created_at
+        FROM events
+        WHERE kind IN ('tracker', 'battle') AND status IN ('raw', 'confirmed', 'user')
+        ORDER BY id
+        """
+    ):
+        fields = _fields(row)
+        event_id = int(row["id"])
+        matched = False
+        if row["kind"] == "tracker" and _is_species_row(row, fields) and (row["subject"] or "").strip() == name:
+            matched = True
+        elif row["kind"] == "battle":
+            wild = [str(item) for item in (fields.get("wild_species") or fields.get("wild_seen") or []) if item]
+            species_name = str(fields.get("species") or "").strip()
+            subject = (row["subject"] or "").strip()
+            if fields.get("item") and (species_name == name or subject == name):
+                matched = True
+            elif fields.get("caught") and (species_name == name or subject == name):
+                matched = True
+            elif name in wild:
+                matched = True
+        if not matched or event_id in seen:
+            continue
+        seen.add(event_id)
+        entries.append(
+            {
+                "event_id": event_id,
+                "status": row["status"],
+                "kind": row["kind"],
+                "subject": row["subject"],
+                "summary": row["summary"],
+                "created_at": row["created_at"],
+            }
+        )
+    return entries

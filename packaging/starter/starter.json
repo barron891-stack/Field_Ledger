@@ -2,27 +2,40 @@
   "note": "Sample Pokémon and items already found. Personal encounter counts and log rows are not included.",
   "pokemon": [
     {
-      "species": "Butterfree",
+      "species": "Ampharos",
       "routes": [
-        "Route 46",
-        "Union Cave"
+        "Union Forest"
       ],
       "items": []
     },
     {
-      "species": "Caterpie",
+      "species": "Arbok",
       "routes": [
-        "Union Cave"
+        "Union Forest"
       ],
-      "items": [
-        {
-          "item": "Silk",
-          "method": "stolen",
-          "location": "Union Cave",
-          "summary": "Starter sample: Silk.",
-          "logged_at": "Starter sample"
-        }
-      ]
+      "items": []
+    },
+    {
+      "species": "Ariados",
+      "routes": [
+        "Route 29",
+        "Route 30"
+      ],
+      "items": []
+    },
+    {
+      "species": "Beedrill",
+      "routes": [
+        "Union Forest"
+      ],
+      "items": []
+    },
+    {
+      "species": "Bidoof",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
     },
     {
       "species": "Donphan",
@@ -44,7 +57,7 @@
       "routes": [
         "Route 32",
         "Route 33",
-        "Union Cave"
+        "Union Forest"
       ],
       "items": []
     },
@@ -58,7 +71,15 @@
     {
       "species": "Fearow",
       "routes": [
-        "Route 33"
+        "Route 33",
+        "Union Forest"
+      ],
+      "items": []
+    },
+    {
+      "species": "Flaaffy",
+      "routes": [
+        "Union Forest"
       ],
       "items": []
     },
@@ -71,6 +92,34 @@
       "items": []
     },
     {
+      "species": "Gligar",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Golbat",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Goldeen",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Graveler",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
       "species": "Hoothoot",
       "routes": [
         "Route 29",
@@ -78,10 +127,24 @@
         "Route 31",
         "Route 32",
         "Route 36",
-        "Route 37",
-        "Violet City"
+        "Route 37"
       ],
       "items": []
+    },
+    {
+      "species": "Jumpluff",
+      "routes": [
+        "Union Forest"
+      ],
+      "items": [
+        {
+          "item": "Silver Status Powder",
+          "method": "stolen",
+          "location": "Union Forest",
+          "summary": "Starter sample: Silver Status Powder.",
+          "logged_at": "Starter sample"
+        }
+      ]
     },
     {
       "species": "Kakuna",
@@ -106,6 +169,13 @@
       "items": []
     },
     {
+      "species": "Loudred",
+      "routes": [
+        "Union Forest"
+      ],
+      "items": []
+    },
+    {
       "species": "Machoke",
       "routes": [
         "Route 32"
@@ -113,9 +183,16 @@
       "items": []
     },
     {
-      "species": "Metapod",
+      "species": "Magnemite",
       "routes": [
-        "Union Cave"
+        "Route 31"
+      ],
+      "items": []
+    },
+    {
+      "species": "Mightyena",
+      "routes": [
+        "Union Forest"
       ],
       "items": []
     },
@@ -169,6 +246,13 @@
       "items": []
     },
     {
+      "species": "Paras",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
       "species": "Phanpy",
       "routes": [
         "Route 32"
@@ -178,6 +262,7 @@
     {
       "species": "Pidgey",
       "routes": [
+        "Route 30",
         "Route 31"
       ],
       "items": []
@@ -185,7 +270,29 @@
     {
       "species": "Pikachu",
       "routes": [
+        "Route 31",
         "Route 33"
+      ],
+      "items": []
+    },
+    {
+      "species": "Poliwag",
+      "routes": [
+        "Route 31"
+      ],
+      "items": []
+    },
+    {
+      "species": "Poliwhirl",
+      "routes": [
+        "Route 30"
+      ],
+      "items": []
+    },
+    {
+      "species": "Quagsire",
+      "routes": [
+        "Ruins of Alph"
       ],
       "items": []
     },
@@ -193,7 +300,8 @@
       "species": "Raticate",
       "routes": [
         "Route 32",
-        "Route 33"
+        "Route 33",
+        "Union Forest"
       ],
       "items": []
     },
@@ -203,8 +311,7 @@
         "New Bark Woods",
         "Route 29",
         "Route 32",
-        "Route 33",
-        "Union Cave"
+        "Route 33"
       ],
       "items": []
     },
@@ -223,11 +330,33 @@
       "items": []
     },
     {
+      "species": "Sandslash",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Seaking",
+      "routes": [
+        "Route 31"
+      ],
+      "items": []
+    },
+    {
       "species": "Sentret",
       "routes": [
         "New Bark Woods",
+        "Route 30",
         "Route 31",
         "Route 38"
+      ],
+      "items": []
+    },
+    {
+      "species": "Shinx",
+      "routes": [
+        "Route 31"
       ],
       "items": []
     },
@@ -248,7 +377,7 @@
     {
       "species": "Spearow",
       "routes": [
-        "Union Cave"
+        "Route 33"
       ],
       "items": []
     },
@@ -286,6 +415,13 @@
       "items": []
     },
     {
+      "species": "Voltorb",
+      "routes": [
+        "Route 31"
+      ],
+      "items": []
+    },
+    {
       "species": "Vulpix",
       "routes": [
         "Route 37"
@@ -300,9 +436,23 @@
       "items": []
     },
     {
+      "species": "Weepinbell",
+      "routes": [
+        "Union Forest"
+      ],
+      "items": []
+    },
+    {
+      "species": "Whismur",
+      "routes": [
+        "Route 31"
+      ],
+      "items": []
+    },
+    {
       "species": "Wooper",
       "routes": [
-        "Union Cave"
+        "Ruins of Alph"
       ],
       "items": []
     },
@@ -318,6 +468,7 @@
     {
       "species": "Zubat",
       "routes": [
+        "Dark Cave",
         "Route 33",
         "Union Cave"
       ],
@@ -335,7 +486,9 @@
       "category": "Farming",
       "sell_value": 5125,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "Aguav Berry Bronze quality",
@@ -368,15 +521,17 @@
       "thumbnail": "Aguav Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
-      "category": "",
-      "sell_value": null,
+      "category": "Seed, Berry",
+      "sell_value": 5000,
       "shops": [
         {
           "store": "Violet Market",
           "cost": 5125
         }
       ],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "Antidote",
@@ -423,7 +578,8 @@
       "shops": [],
       "locations": [
         "Route 29",
-        "Route 36"
+        "Route 36",
+        "Violet City"
       ]
     },
     {
@@ -478,7 +634,8 @@
         }
       ],
       "locations": [
-        "Route 36"
+        "Route 36",
+        "Violet City"
       ]
     },
     {
@@ -892,7 +1049,9 @@
       "category": "Smithing",
       "sell_value": 70,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Route 37"
+      ]
     },
     {
       "item": "Bronze Dust",
@@ -979,6 +1138,20 @@
       "locations": []
     },
     {
+      "item": "Bronze Trowel Head",
+      "description": "A Bronze Trowel Head, it must be fitted on a handle before it can be used.",
+      "wiki_page": "",
+      "thumbnail": "Bronze Trowel Head.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool Part",
+      "sell_value": 100,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
       "item": "Brown Apricorn",
       "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
       "wiki_page": "Alakazam",
@@ -1048,6 +1221,7 @@
       "shops": [],
       "locations": [
         "Route 29",
+        "Route 30",
         "Route 31",
         "Route 32",
         "Route 33",
@@ -1119,6 +1293,7 @@
       "locations": [
         "Route 29",
         "Route 30",
+        "Route 31",
         "Route 37",
         "Route 38",
         "Ruins of Alph"
@@ -1247,7 +1422,23 @@
       "category": "Mining, Forge, Fuel",
       "sell_value": 120,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Dark Cave"
+      ]
+    },
+    {
+      "item": "Colbur Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "Colbur Berry.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Ruins of Alph"
+      ]
     },
     {
       "item": "Colbur Berry Bronze quality",
@@ -1392,7 +1583,7 @@
     {
       "item": "Cornn Seed",
       "description": "The seed of a Cornn Berry. It can be planted.",
-      "wiki_page": "",
+      "wiki_page": "Abra",
       "thumbnail": "Cornn Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
@@ -1428,7 +1619,9 @@
       "category": "Farming, Cooking",
       "sell_value": 55,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "Dire Hit",
@@ -1462,7 +1655,9 @@
           "cost": 1200
         }
       ],
-      "locations": []
+      "locations": [
+        "Route 37"
+      ]
     },
     {
       "item": "Doppel Bonnet",
@@ -1616,7 +1811,9 @@
       "category": "Healing",
       "sell_value": 450,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Union Forest"
+      ]
     },
     {
       "item": "Escape Rope",
@@ -1885,7 +2082,9 @@
       "category": "Farming, Cooking",
       "sell_value": 30,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Union Beach"
+      ]
     },
     {
       "item": "Glass",
@@ -1927,6 +2126,20 @@
         }
       ],
       "locations": []
+    },
+    {
+      "item": "Gold Apricorn",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "Gold Apricorn.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Union Beach"
+      ]
     },
     {
       "item": "Gold Apricorn Bronze quality",
@@ -1979,7 +2192,9 @@
       "category": "Mining, Forge",
       "sell_value": 165,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Dark Cave"
+      ]
     },
     {
       "item": "Golden Pinap Bronze quality",
@@ -2184,6 +2399,7 @@
       "sell_value": 28,
       "shops": [],
       "locations": [
+        "Route 32",
         "Route 38",
         "Route 46",
         "Ruins of Alph"
@@ -2310,7 +2526,11 @@
       "sell_value": 300,
       "shops": [],
       "locations": [
-        "Route 33"
+        "Route 29",
+        "Route 30",
+        "Route 32",
+        "Route 33",
+        "Union Forest"
       ]
     },
     {
@@ -2400,6 +2620,20 @@
       "locations": []
     },
     {
+      "item": "Kelpsy Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "Kelpsy Berry.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 37"
+      ]
+    },
+    {
       "item": "Kelpsy Berry Bronze quality",
       "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Attack stat.\nEat: restores 1/4 player heart.",
       "wiki_page": "",
@@ -2434,7 +2668,8 @@
       "sell_value": 455,
       "shops": [],
       "locations": [
-        "Ruins of Alph"
+        "Ruins of Alph",
+        "Union Forest"
       ]
     },
     {
@@ -2515,7 +2750,9 @@
       "category": "Farming",
       "sell_value": 24,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "Leppa Berry Bronze quality",
@@ -2607,6 +2844,18 @@
       "locations": [
         "Route 38"
       ]
+    },
+    {
+      "item": "Lum Berry Bronze quality",
+      "description": "If a Pokémon holds one of these\nBerries, it will be able to cure itself of any status condition it may have.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Lum Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 26,
+      "shops": [],
+      "locations": []
     },
     {
       "item": "Lum Berry Silver quality",
@@ -2760,6 +3009,18 @@
           "cost": 44
         }
       ],
+      "locations": []
+    },
+    {
+      "item": "Magost Seed Bronze quality",
+      "description": "The seed of a Magost Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Magost Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 40,
+      "shops": [],
       "locations": []
     },
     {
@@ -2942,18 +3203,6 @@
       "locations": []
     },
     {
-      "item": "Medicinal",
-      "description": "",
-      "wiki_page": "",
-      "thumbnail": "Medicinal.png",
-      "thumbnail_source": "loot",
-      "thumbnail_rank": 1,
-      "category": "",
-      "sell_value": null,
-      "shops": [],
-      "locations": []
-    },
-    {
       "item": "Medicinal Leek",
       "description": "--\nRequired for crafting medicinal compounds. This plant is found growing across many regions.",
       "wiki_page": "",
@@ -2966,6 +3215,7 @@
       "locations": [
         "Route 29",
         "Route 31",
+        "Route 32",
         "Route 33",
         "Route 36",
         "Route 37",
@@ -3140,7 +3390,9 @@
       "category": "Forage, Fuel",
       "sell_value": 1,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Route 33"
+      ]
     },
     {
       "item": "Oak Plank",
@@ -3255,7 +3507,9 @@
           "cost": 368
         }
       ],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "Orange Apricorn Bronze quality",
@@ -3313,30 +3567,6 @@
           "cost": 100
         }
       ],
-      "locations": []
-    },
-    {
-      "item": "Oualot Berry Bronze quality",
-      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Defense stat.\nEat: restores 1/4 player heart.",
-      "wiki_page": "",
-      "thumbnail": "Oualot Berry Bronze quality.png",
-      "thumbnail_source": "scan",
-      "thumbnail_rank": 2,
-      "category": "Farming",
-      "sell_value": 525,
-      "shops": [],
-      "locations": []
-    },
-    {
-      "item": "Oualot Berry Silver quality",
-      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Defense stat.\nEat: restores 1/4 player heart.",
-      "wiki_page": "",
-      "thumbnail": "Oualot Berry Silver quality.png",
-      "thumbnail_source": "scan",
-      "thumbnail_rank": 2,
-      "category": "Farming",
-      "sell_value": 525,
-      "shops": [],
       "locations": []
     },
     {
@@ -3402,10 +3632,36 @@
       "locations": []
     },
     {
+      "item": "Passho Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "Passho Berry.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 30"
+      ]
+    },
+    {
       "item": "Passho Berry Bronze quality",
       "description": "If a Pokémon holding this Berry is hit with a supereffective Water-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
       "wiki_page": "",
       "thumbnail": "Passho Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 129,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Passho Berry Silver quality",
+      "description": "If a Pokémon holding this Berry is hit with a supereffective Water-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Passho Berry Silver quality.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
       "category": "Farming",
@@ -3495,10 +3751,13 @@
       "locations": [
         "Route 29",
         "Route 30",
+        "Route 31",
         "Route 33",
         "Route 36",
         "Route 37",
-        "Route 46"
+        "Route 46",
+        "Union Beach",
+        "Union Forest"
       ]
     },
     {
@@ -3523,7 +3782,9 @@
       "category": "Farming",
       "sell_value": 22,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Route 31"
+      ]
     },
     {
       "item": "Persim Berry Bronze quality",
@@ -3640,6 +3901,7 @@
         }
       ],
       "locations": [
+        "Route 30",
         "Route 37"
       ]
     },
@@ -3695,6 +3957,7 @@
       "sell_value": 5,
       "shops": [],
       "locations": [
+        "Dark Cave",
         "Union Cave"
       ]
     },
@@ -3787,6 +4050,18 @@
       "locations": []
     },
     {
+      "item": "Pomeg Seed",
+      "description": "The seed of a Pomeg Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Pomeg Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 500,
+      "shops": [],
+      "locations": []
+    },
+    {
       "item": "Pop Pod",
       "description": "A pod that bursts with a startling crack when thrown.\nWrapped in a caster fern, it makes a serviceable distractiom",
       "wiki_page": "",
@@ -3865,7 +4140,9 @@
           "cost": 840
         }
       ],
-      "locations": []
+      "locations": [
+        "Union Forest"
+      ]
     },
     {
       "item": "Purple Apricorn Bronze quality",
@@ -3886,8 +4163,8 @@
       "thumbnail": "Purple Apricorn Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
-      "category": "",
-      "sell_value": null,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
       "shops": [
         {
           "store": "Violet Market",
@@ -3921,9 +4198,33 @@
       "locations": []
     },
     {
-      "item": "Qualot Seed",
-      "description": "The seed of a Oualot Berry. It can be planted.",
+      "item": "Qualot Berry Bronze quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Defense stat.\nEat: restores 1/4 player heart.",
       "wiki_page": "",
+      "thumbnail": "Qualot Berry Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Qualot Berry Silver quality",
+      "description": "If a Pokémon is fed this Berry, it will grow more friendly, but it will lose base points for its Defense stat.\nEat: restores 1/4 player heart.",
+      "wiki_page": "",
+      "thumbnail": "Qualot Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 525,
+      "shops": [],
+      "locations": []
+    },
+    {
+      "item": "Qualot Seed",
+      "description": "The seed of a Qualot Berry. It can be planted.",
+      "wiki_page": "Foraging",
       "thumbnail": "Qualot Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
@@ -3963,6 +4264,7 @@
       "shops": [],
       "locations": [
         "Route 31",
+        "Route 32",
         "Route 33"
       ]
     },
@@ -4098,6 +4400,18 @@
           "cost": 29
         }
       ],
+      "locations": []
+    },
+    {
+      "item": "Razz Seed Bronze quality",
+      "description": "The seed of a Razz Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Razz Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 26,
+      "shops": [],
       "locations": []
     },
     {
@@ -4326,7 +4640,8 @@
       "locations": [
         "Route 32",
         "Route 33",
-        "Route 46"
+        "Route 46",
+        "Union Beach"
       ]
     },
     {
@@ -4454,6 +4769,7 @@
       "shops": [],
       "locations": [
         "Dark Cave",
+        "Route 30",
         "Union Cave"
       ]
     },
@@ -4594,7 +4910,9 @@
       "category": "Mining, Forge",
       "sell_value": 75,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Dark Cave"
+      ]
     },
     {
       "item": "Silver Status Powder",
@@ -4606,7 +4924,9 @@
       "category": "Crafting, Farming, Byproduct",
       "sell_value": 22,
       "shops": [],
-      "locations": []
+      "locations": [
+        "Union Forest"
+      ]
     },
     {
       "item": "Sitrus Berry",
@@ -4749,6 +5069,9 @@
       "sell_value": 1,
       "shops": [],
       "locations": [
+        "Dark Cave",
+        "Route 30",
+        "Route 31",
         "Union Cave"
       ]
     },
@@ -5009,6 +5332,7 @@
       "shops": [],
       "locations": [
         "Dark Cave",
+        "Route 30",
         "Union Cave"
       ]
     },
@@ -5187,6 +5511,18 @@
       "locations": []
     },
     {
+      "item": "Wepear Seed Bronze quality",
+      "description": "The seed of a Wepear Berry. It can be planted.",
+      "wiki_page": "",
+      "thumbnail": "Wepear Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 32,
+      "shops": [],
+      "locations": []
+    },
+    {
       "item": "White Apricorn",
       "description": "A white Apricorn. It doesnt have any aroma at all.",
       "wiki_page": "",
@@ -5201,7 +5537,9 @@
           "cost": 134
         }
       ],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "White Apricorn Bronze quality",
@@ -5222,15 +5560,17 @@
       "thumbnail": "White Apricorn Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
-      "category": "",
-      "sell_value": null,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
       "shops": [
         {
           "store": "Violet Market",
           "cost": 3500
         }
       ],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "White Apricorn Silver quality",
@@ -5380,6 +5720,20 @@
       "locations": []
     },
     {
+      "item": "Yache Berry",
+      "description": "",
+      "wiki_page": "",
+      "thumbnail": "Yache Berry.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "locations": [
+        "Route 30"
+      ]
+    },
+    {
       "item": "Yache Berry Bronze quality",
       "description": "If a Pokémon holding this Berry is hit with a supereffective Ice-type move, the power of that move will be weakened.\nEat: restores 1/4 player heart.",
       "wiki_page": "",
@@ -5418,7 +5772,9 @@
           "cost": 440
         }
       ],
-      "locations": []
+      "locations": [
+        "Route 30"
+      ]
     },
     {
       "item": "Yellow Apricorn Bronze quality",
@@ -5439,15 +5795,17 @@
       "thumbnail": "Yellow Apricorn Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
-      "category": "",
-      "sell_value": null,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
       "shops": [
         {
           "store": "Violet Market",
           "cost": 6400
         }
       ],
-      "locations": []
+      "locations": [
+        "Ruins of Alph"
+      ]
     },
     {
       "item": "Yellow Apricorn Silver quality",
@@ -5486,6 +5844,18 @@
       "locations": []
     },
     {
+      "item": "Zap Shard",
+      "description": "A sparking shard, filled with\nElectric-type aura. Who knows what secrets it holds?",
+      "wiki_page": "",
+      "thumbnail": "Zap Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 108,
+      "shops": [],
+      "locations": []
+    },
+    {
       "item": "Zinc",
       "description": "A Silph Co. product that increases a Pokémon's Special Defense\nEVs.",
       "wiki_page": "Silph Co Department Store/Inventory",
@@ -5501,20 +5871,6 @@
         }
       ],
       "locations": []
-    },
-    {
-      "item": "Colbur Berry",
-      "description": "",
-      "wiki_page": "",
-      "thumbnail": "",
-      "thumbnail_source": "",
-      "thumbnail_rank": 0,
-      "category": "",
-      "sell_value": null,
-      "shops": [],
-      "locations": [
-        "Ruins of Alph"
-      ]
     },
     {
       "item": "Haban Berry",
@@ -5545,7 +5901,7 @@
       ]
     },
     {
-      "item": "Kelpsy Berry",
+      "item": "Kebia Berry",
       "description": "",
       "wiki_page": "",
       "thumbnail": "",
@@ -5555,7 +5911,7 @@
       "sell_value": null,
       "shops": [],
       "locations": [
-        "Route 37"
+        "Route 31"
       ]
     },
     {

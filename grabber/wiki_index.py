@@ -290,37 +290,40 @@ def _aligned_subject(kind: str, subject: str, fields_json: str, index: dict[str,
 def _fetch_pages() -> list[tuple[str, list[str]]]:
     pages: dict[str, list[str]] = {}
     continuation: dict[str, str] = {}
-    for _ in range(40):
+    # Category lists continue separately from page titles. A later batch can
+    # return the same titles with no categories, so those names are merged.
+    for request_no in range(1, 201):
         params = {
             "action": "query",
             "format": "json",
             "generator": "allpages",
             "gapnamespace": "0",
-            "gaplimit": "100",
+            "gaplimit": "500",
             "gapfilterredir": "nonredirects",
             "prop": "categories",
-            "cllimit": "50",
+            "cllimit": "500",
             "clshow": "!hidden",
         }
         params.update(continuation)
         payload = _get(params)
-        for page in (payload.get("query") or {}).get("pages", {}).values():
+        raw_pages = (payload.get("query") or {}).get("pages") or {}
+        batch = raw_pages.values() if isinstance(raw_pages, dict) else raw_pages
+        for page in batch:
             title = page.get("title")
             if not title:
                 continue
-            categories = []
+            categories = pages.setdefault(title, [])
             for category in page.get("categories") or []:
                 name = str(category.get("title") or "")
                 if name.startswith("Category:"):
                     name = name[len("Category:") :]
-                if name:
+                if name and name not in categories:
                     categories.append(name)
-            pages[title] = categories
         continuation = payload.get("continue") or {}
         if not continuation:
             break
     else:
-        raise RuntimeError("Wiki page list was still incomplete after 40 requests.")
+        raise RuntimeError(f"Wiki page list was still incomplete after {request_no} requests.")
     return sorted(pages.items(), key=lambda item: item[0].casefold())
 
 

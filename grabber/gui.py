@@ -39,6 +39,7 @@ from grabber.pokemon import (
     drop_johto_tracker_rows,
     latest_area,
     pokemon_catalog,
+    pokemon_log_entries,
     stamp_new_tracker_locations,
 )
 from grabber.share import SHARE_EMAIL, open_share_draft, write_confirmed_share
@@ -140,8 +141,10 @@ class GrabberApp:
         self.item_wiki_var = StringVar()
         self.item_hint_var = StringVar()
         self.item_stats_var = StringVar()
+        self.item_seen_var = StringVar(value="0 items seen")
         self.pokemon_choice = StringVar()
         self.pokemon_stats_var = StringVar()
+        self.pokemon_seen_var = StringVar(value="0 Pokémon seen")
         self._thumb_photo = None
         self._item_catalog: list[dict] = []
         self._pokemon_catalog: list[dict] = []
@@ -325,6 +328,7 @@ class GrabberApp:
         ).pack(side=LEFT)
         self.item_scan_button = ttk.Button(top, text="Item scan", command=self._toggle_item_scan)
         self.item_scan_button.pack(side=LEFT, padx=(12, 0))
+        ttk.Label(top, textvariable=self.item_seen_var).pack(side=RIGHT)
 
         body = ttk.Frame(parent, padding=(8, 0, 8, 8))
         body.pack(fill=BOTH, expand=True)
@@ -683,6 +687,8 @@ class GrabberApp:
         self.pokemon_detail_canvas.itemconfigure(self._pokemon_detail_window, width=width)
         if hasattr(self, "pokemon_stats_label"):
             self.pokemon_stats_label.configure(wraplength=max(180, width - 28))
+        if hasattr(self, "pokemon_log_hint_label"):
+            self.pokemon_log_hint_label.configure(wraplength=max(180, width - 28))
 
     def _scroll_pokemon_detail(self, event) -> None:
         if not hasattr(self, "pokemon_detail_canvas"):
@@ -718,6 +724,7 @@ class GrabberApp:
         self.pokemon_box = ttk.Combobox(top, textvariable=self.pokemon_choice, width=28, state="readonly")
         self.pokemon_box.pack(side=LEFT, padx=(6, 12))
         self.pokemon_box.bind("<<ComboboxSelected>>", lambda _event: self._show_selected_pokemon())
+        ttk.Label(top, textvariable=self.pokemon_seen_var).pack(side=RIGHT)
 
         body = ttk.Frame(parent, padding=(8, 0, 8, 8))
         body.pack(fill=BOTH, expand=True)
@@ -754,6 +761,10 @@ class GrabberApp:
         detail_pane.bind("<Leave>", lambda _event: self.pokemon_detail_canvas.unbind_all("<MouseWheel>"))
         self.pokemon_stats_label = ttk.Label(detail, textvariable=self.pokemon_stats_var, wraplength=420, justify=LEFT)
         self.pokemon_stats_label.pack(anchor="w")
+        pokemon_buttons = ttk.Frame(detail)
+        pokemon_buttons.pack(anchor="w", pady=(6, 8))
+        ttk.Button(pokemon_buttons, text="Show in log", command=self._show_pokemon_in_log).pack(side=LEFT)
+        ttk.Button(pokemon_buttons, text="Edit entry", command=self._edit_pokemon_log_entry).pack(side=LEFT, padx=(6, 0))
         ttk.Label(detail, text="Routes found").pack(anchor="w", pady=(10, 0))
         self.pokemon_routes = Text(detail, height=8, wrap=WORD)
         self._pack_resizable_field(detail, self.pokemon_routes, "pokemon", "routes", 140)
@@ -772,6 +783,7 @@ class GrabberApp:
             self.pokemon_sightings.heading(key, text=label)
             self.pokemon_sightings.column(key, width=width, stretch=key == "location")
         self._pack_resizable_field(detail, self.pokemon_sightings, "pokemon", "sightings", 250)
+        self.pokemon_sightings.bind("<Double-1>", self._edit_pokemon_sighting)
 
         ttk.Label(detail, text="Wild battles").pack(anchor="w", pady=(10, 0))
         battle_columns = ("ally", "xp", "opponents", "location", "when")
@@ -786,6 +798,7 @@ class GrabberApp:
             self.pokemon_battles.heading(key, text=label)
             self.pokemon_battles.column(key, width=width, stretch=key == "opponents")
         self._pack_resizable_field(detail, self.pokemon_battles, "pokemon", "battles", 140)
+        self.pokemon_battles.bind("<Double-1>", self._edit_pokemon_battle)
 
         ttk.Label(detail, text="Battle items").pack(anchor="w", pady=(10, 0))
         item_columns = ("item", "method", "location", "when")
@@ -799,12 +812,31 @@ class GrabberApp:
             self.pokemon_items.heading(key, text=label)
             self.pokemon_items.column(key, width=width, stretch=key == "item")
         self._pack_resizable_field(detail, self.pokemon_items, "pokemon", "items", 100)
+        self.pokemon_items.bind("<Double-1>", self._edit_pokemon_item)
+
+        ttk.Label(detail, text="Log entries").pack(anchor="w", pady=(10, 0))
+        log_columns = ("status", "kind", "summary")
+        self.pokemon_log_tree = ttk.Treeview(detail, columns=log_columns, show="headings", height=6, selectmode="browse")
+        for key, label, width in (
+            ("status", "Status", 80),
+            ("kind", "Kind", 70),
+            ("summary", "Summary", 280),
+        ):
+            self.pokemon_log_tree.heading(key, text=label)
+            self.pokemon_log_tree.column(key, width=width, stretch=key == "summary")
+        self._pack_resizable_field(detail, self.pokemon_log_tree, "pokemon", "logs", 132)
+        self.pokemon_log_tree.bind("<Double-1>", self._edit_pokemon_log_entry)
+        self.pokemon_log_hint_var = StringVar()
+        self.pokemon_log_hint_label = ttk.Label(detail, textvariable=self.pokemon_log_hint_var, wraplength=420, justify=LEFT)
+        self.pokemon_log_hint_label.pack(anchor="w", pady=(4, 0))
         self._refresh_pokemon_tab()
 
     def _refresh_pokemon_tab(self) -> None:
         if not hasattr(self, "pokemon_tree"):
             return
         self._pokemon_catalog = pokemon_catalog(self.conn)
+        seen = len(self._pokemon_catalog)
+        self.pokemon_seen_var.set(f"{seen} Pokémon seen")
         names = [row["species"] for row in self._pokemon_catalog]
         self.pokemon_box.configure(values=names)
         self.pokemon_tree.delete(*self.pokemon_tree.get_children())
@@ -871,6 +903,7 @@ class GrabberApp:
             self.pokemon_sightings.insert(
                 "",
                 END,
+                iid=str(sighting["id"]),
                 values=(
                     sighting["location"],
                     sighting["lifetime"],
@@ -881,29 +914,30 @@ class GrabberApp:
             )
         self.pokemon_battles.delete(*self.pokemon_battles.get_children())
         for battle in row.get("battles") or []:
-            self.pokemon_battles.insert(
-                "",
-                END,
-                values=(
-                    battle["ally"],
-                    battle["amount"],
-                    ", ".join(battle["opponents"]),
-                    battle["location"],
-                    battle["logged_at"],
-                ),
-            )
+            event_id = battle.get("id")
+            insert_args = {"values": (
+                battle["ally"],
+                battle["amount"],
+                ", ".join(battle["opponents"]),
+                battle["location"],
+                battle["logged_at"],
+            )}
+            if event_id:
+                insert_args["iid"] = str(event_id)
+            self.pokemon_battles.insert("", END, **insert_args)
         self.pokemon_items.delete(*self.pokemon_items.get_children())
         for item in row.get("items") or []:
-            self.pokemon_items.insert(
-                "",
-                END,
-                values=(
-                    item["item"],
-                    item["method"],
-                    item["location"],
-                    item["logged_at"],
-                ),
-            )
+            event_id = item.get("id")
+            insert_args = {"values": (
+                item["item"],
+                item["method"],
+                item["location"],
+                item["logged_at"],
+            )}
+            if event_id:
+                insert_args["iid"] = str(event_id)
+            self.pokemon_items.insert("", END, **insert_args)
+        self._fill_pokemon_log_entries(row["species"])
 
     def _clear_pokemon_detail(self) -> None:
         self.pokemon_stats_var.set("No Pokémon tracker rows yet.")
@@ -915,6 +949,97 @@ class GrabberApp:
             self.pokemon_battles.delete(*self.pokemon_battles.get_children())
         if hasattr(self, "pokemon_items"):
             self.pokemon_items.delete(*self.pokemon_items.get_children())
+        if hasattr(self, "pokemon_log_tree"):
+            self.pokemon_log_tree.delete(*self.pokemon_log_tree.get_children())
+        if hasattr(self, "pokemon_log_hint_var"):
+            self.pokemon_log_hint_var.set("")
+
+    def _fill_pokemon_log_entries(self, species: str) -> None:
+        self.pokemon_log_tree.delete(*self.pokemon_log_tree.get_children())
+        entries = pokemon_log_entries(self.conn, species)
+        for entry in entries:
+            status = "User" if entry["status"] == "user" else entry["status"]
+            self.pokemon_log_tree.insert(
+                "",
+                END,
+                iid=str(entry["event_id"]),
+                values=(status, entry["kind"], entry["summary"]),
+            )
+        if entries:
+            self.pokemon_log_hint_var.set("Select a log entry, then edit it or show it on the Log tab.")
+        else:
+            self.pokemon_log_hint_var.set("No log row recorded this Pokémon. It was saved from the starter pack.")
+
+    def _selected_pokemon_log_id(self) -> int | None:
+        if hasattr(self, "pokemon_log_tree"):
+            selected = self.pokemon_log_tree.selection()
+            if selected and str(selected[0]).isdigit():
+                return int(selected[0])
+        for tree in (
+            getattr(self, "pokemon_sightings", None),
+            getattr(self, "pokemon_battles", None),
+            getattr(self, "pokemon_items", None),
+        ):
+            if tree is None:
+                continue
+            selected = tree.selection()
+            if selected and str(selected[0]).isdigit():
+                return int(selected[0])
+        if hasattr(self, "pokemon_log_tree"):
+            children = self.pokemon_log_tree.get_children()
+            if len(children) == 1 and str(children[0]).isdigit():
+                return int(children[0])
+        return None
+
+    def _edit_pokemon_tree_row(self, tree) -> None:
+        selected = tree.selection()
+        if not selected or not str(selected[0]).isdigit():
+            self.status_var.set("Choose a log entry first.")
+            return
+        self._edit_event(int(selected[0]))
+
+    def _edit_pokemon_sighting(self, _event=None) -> None:
+        self._edit_pokemon_tree_row(self.pokemon_sightings)
+
+    def _edit_pokemon_battle(self, _event=None) -> None:
+        self._edit_pokemon_tree_row(self.pokemon_battles)
+
+    def _edit_pokemon_item(self, _event=None) -> None:
+        self._edit_pokemon_tree_row(self.pokemon_items)
+
+    def _edit_pokemon_log_entry(self, _event=None) -> None:
+        event_id = self._selected_pokemon_log_id()
+        if event_id is None:
+            self.status_var.set("Choose a log entry first.")
+            return
+        self._edit_event(event_id)
+
+    def _show_pokemon_in_log(self) -> None:
+        row = self._selected_pokemon_row()
+        if row is None:
+            return
+        entries = pokemon_log_entries(self.conn, row["species"])
+        if not entries:
+            self.status_var.set(f"{row['species']} has no log row. It was saved from the starter pack.")
+            return
+        self.status_filter.set("all")
+        set_setting(self.conn, "status_filter", "all")
+        self.view_filter.set("all")
+        self.search_var.set(row["species"])
+        self.notebook.select(0)
+        self.refresh()
+        ids = [str(entry["event_id"]) for entry in entries if self.tree.exists(str(entry["event_id"]))]
+        selected = self._selected_pokemon_log_id()
+        if selected is not None and str(selected) in ids:
+            ids = [str(selected), *[event_id for event_id in ids if event_id != str(selected)]]
+        if ids:
+            self.tree.selection_set(ids)
+            self.tree.focus(ids[0])
+            self.tree.see(ids[0])
+            self._fill_from_selection()
+        self.status_var.set(
+            f"Showing {len(ids)} log row" + ("s" if len(ids) != 1 else "") + f" for {row['species']}."
+        )
 
     def _items_notes_dirty(self) -> bool:
         row = self._selected_item_row()
@@ -966,6 +1091,12 @@ class GrabberApp:
             and self._item_matches_category(row, chosen_category)
         ]
         visible.sort(key=self._item_sort_key, reverse=self._item_sort_reverse)
+        total = len(self._item_catalog)
+        shown = len(visible)
+        if shown == total:
+            self.item_seen_var.set(f"{total} item" + ("s" if total != 1 else "") + " seen")
+        else:
+            self.item_seen_var.set(f"{shown} shown · {total} items seen")
         self._update_item_headings()
         names = [row["item"] for row in visible]
         self.item_box.configure(values=names)
