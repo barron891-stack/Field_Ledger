@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from grabber.pokedex import height_imperial, weight_imperial
+
 TYPE_RULES = (
     ("Ball", "Catching", "Catching Items"),
     ("Mail", "Mail", "Mail"),
@@ -542,13 +544,125 @@ def pokeforce_location_text(place: str, pokemon: list[str], items: list[str], ba
     return "\n".join(lines).rstrip() + "\n"
 
 
-def pokeforce_pokemon_text(species: str, routes: list[str], battle_loot: list[dict]) -> str:
-    lines = [f"PokéForce finds recorded for {species}.", ""]
-    if routes:
-        lines.append("===Routes===")
-        lines.extend(f"* [[{route}]]" for route in routes)
+def pokeforce_pokemon_text(
+    species: str,
+    routes: list[str],
+    battle_loot: list[dict],
+    pokedex: dict | None = None,
+) -> str:
+    """Pokémon page in the wiki box format, filled with grabber data."""
+    record = pokedex or {}
+    name = " ".join(str(species or record.get("species") or "").split()) or "Pokémon"
+    types = _pokemon_types(record.get("types") or "")
+    lines = [_pokemon_box(name, record, types), ""]
+    lines.append(_pokemon_intro(name, types))
+    lines.append("")
+    evolution_lines = _pokemon_evolution_lines(record)
+    if evolution_lines:
+        lines.append("==Evolution==")
+        lines.extend(evolution_lines)
         lines.append("")
-    loot_lines = []
+    game_lines = _pokemon_game_info_lines(record, routes, battle_loot)
+    if game_lines:
+        lines.append("==Game info==")
+        lines.extend(game_lines)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def location_page_text(place: str, pokemon: list[str], items: list[str], battle_loot: list[dict] | None = None) -> str:
+    section = pokeforce_location_text(place, pokemon, items, battle_loot or [])
+    return merge_pokeforce_section("", section)
+
+
+def pokemon_page_text(
+    species: str,
+    routes: list[str],
+    battle_loot: list[dict] | None = None,
+    pokedex: dict | None = None,
+) -> str:
+    return pokeforce_pokemon_text(species, routes, battle_loot or [], pokedex)
+
+
+def _pokemon_types(raw: str) -> list[str]:
+    text = str(raw or "").replace(",", "/")
+    found = []
+    for part in text.split("/"):
+        name = " ".join(part.split())
+        if name and name not in found:
+            found.append(name)
+    return found
+
+
+def _pokemon_number(raw: str) -> str:
+    match = re.search(r"(\d+(?:\.\d+)?)", str(raw or ""))
+    return match.group(1) if match else ""
+
+
+def _pokemon_ndex(raw: str) -> str:
+    digits = re.sub(r"\D", "", str(raw or ""))
+    if not digits:
+        return ""
+    return digits.zfill(4) if len(digits) <= 4 else digits
+
+
+def _pokemon_box(name: str, record: dict, types: list[str]) -> str:
+    evolution = " ".join(_pokemon_evolution_lines(record)).strip()
+    rows = [
+        ("ndex", _pokemon_ndex(record.get("dex_number") or "")),
+        ("name", name),
+        ("type1", types[0] if types else ""),
+        ("type2", types[1] if len(types) > 1 else ""),
+        ("species", str(record.get("category") or "").strip()),
+        ("gender_m", _pokemon_number(record.get("gender_male") or "")),
+        ("gender_f", _pokemon_number(record.get("gender_female") or "")),
+        ("evolution", evolution),
+        ("height_m", _pokemon_number(record.get("height") or "")),
+        ("height_ft", height_imperial(record.get("height") or "")),
+        ("weight_kg", _pokemon_number(record.get("weight") or "")),
+        ("weight_lbs", weight_imperial(record.get("weight") or "")),
+        ("ability1", str(record.get("ability") or "").strip()),
+        ("hidden_ability", str(record.get("hidden_ability") or "").strip()),
+    ]
+    lines = ["{{PokémonBox"]
+    for key, value in rows:
+        if value:
+            lines.append(f"| {key} = {value}")
+    lines.append("}}")
+    return "\n".join(lines)
+
+
+def _pokemon_intro(name: str, types: list[str]) -> str:
+    if len(types) >= 2:
+        type_text = f"{types[0]}/{types[1]}-type"
+    elif types:
+        type_text = f"{types[0]}-type"
+    else:
+        type_text = ""
+    if type_text:
+        return f"'''{name}''' is a {type_text} Pokémon in PokéForce."
+    return f"'''{name}''' is a Pokémon in PokéForce."
+
+
+def _pokemon_evolution_lines(record: dict) -> list[str]:
+    lines = []
+    for row in record.get("evolution") or []:
+        if not isinstance(row, dict):
+            continue
+        start = str(row.get("from") or "").strip()
+        end = str(row.get("to") or "").strip()
+        condition = str(row.get("condition") or "").strip()
+        if start and end and condition:
+            lines.append(f"[[{start}]] evolves into [[{end}]] at {condition}.")
+        elif end and condition:
+            lines.append(f"Evolves into [[{end}]] at {condition}.")
+        elif end:
+            lines.append(f"Evolves into [[{end}]].")
+    return lines
+
+
+def _pokemon_loot_lines(battle_loot: list[dict]) -> list[str]:
+    lines = []
     for row in battle_loot:
         item = (row.get("item") or "").strip()
         place = (row.get("location") or "").strip()
@@ -565,22 +679,84 @@ def pokeforce_pokemon_text(species: str, routes: list[str], battle_loot: list[di
             continue
         if place:
             text += f" at [[{place}]]"
-        loot_lines.append(text)
+        lines.append(text)
+    return lines
+
+
+def _pokemon_move_table(rows: list[dict], first_heading: str, first_key: str) -> list[str]:
+    lines = [
+        '{| class="wikitable"',
+        f"! {first_heading} !! Move !! Power !! Accuracy !! PP",
+    ]
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        move = str(row.get("move") or "").strip()
+        if not move:
+            continue
+        lines.append("|-")
+        lines.append(
+            "| "
+            + " || ".join(
+                [
+                    str(row.get(first_key) or "").strip() or "—",
+                    f"[[{move}]]",
+                    str(row.get("power") or "").strip() or "—",
+                    str(row.get("accuracy") or "").strip() or "—",
+                    str(row.get("pp") or "").strip() or "—",
+                ]
+            )
+        )
+    lines.append("|}")
+    return lines if len(lines) > 3 else []
+
+
+def _pokemon_game_info_lines(record: dict, routes: list[str], battle_loot: list[dict]) -> list[str]:
+    lines: list[str] = []
+    if routes:
+        lines.append("===Locations===")
+        lines.extend(f"* [[{route}]]" for route in routes)
+        lines.append("")
+    stats = [
+        ("HP", record.get("hp")),
+        ("Attack", record.get("attack")),
+        ("Defense", record.get("defense")),
+        ("Sp. Atk", record.get("spatk")),
+        ("Sp. Def", record.get("spdef")),
+        ("Speed", record.get("speed")),
+        ("Total", record.get("stat_total")),
+    ]
+    if any(str(value or "").strip() for _label, value in stats):
+        lines.append("===Stats===")
+        lines.append('{| class="wikitable"')
+        lines.append("! " + " !! ".join(label for label, _value in stats))
+        lines.append("|-")
+        lines.append("| " + " || ".join(str(value or "").strip() or "—" for _label, value in stats))
+        lines.append("|}")
+        if record.get("ev_yield"):
+            lines.append(f"* EV yield: {record['ev_yield']}")
+        if record.get("catch_rate"):
+            lines.append(f"* Catch rate: {record['catch_rate']}")
+        lines.append("")
+    moves = record.get("moves") or {}
+    level_up = [row for row in (moves.get("level_up") or []) if isinstance(row, dict)]
+    tm_moves = [row for row in (moves.get("tm") or []) if isinstance(row, dict)]
+    if level_up or tm_moves:
+        lines.append("===Learnset===")
+        if level_up:
+            lines.append("====By leveling up====")
+            lines.extend(_pokemon_move_table(level_up, "Level", "level"))
+            lines.append("")
+        if tm_moves:
+            lines.append("====By TM/HM====")
+            lines.extend(_pokemon_move_table(tm_moves, "TM", "tm"))
+            lines.append("")
+    loot_lines = _pokemon_loot_lines(battle_loot)
     if loot_lines:
         lines.append("===Battle loot===")
         lines.extend(loot_lines)
         lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def location_page_text(place: str, pokemon: list[str], items: list[str], battle_loot: list[dict] | None = None) -> str:
-    section = pokeforce_location_text(place, pokemon, items, battle_loot or [])
-    return merge_pokeforce_section("", section)
-
-
-def pokemon_page_text(species: str, routes: list[str], battle_loot: list[dict] | None = None) -> str:
-    section = pokeforce_pokemon_text(species, routes, battle_loot or [])
-    return merge_pokeforce_section("", section)
+    return lines
 
 
 def merge_pokeforce_section(wikitext: str, section_body: str) -> str:

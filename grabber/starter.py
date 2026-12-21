@@ -296,3 +296,38 @@ def apply_starter(conn, db_path: Path) -> bool:
     if changed:
         conn.commit()
     return changed
+
+
+def starter_pokemon_rows(conn) -> list[dict]:
+    ensure_starter_tables(conn)
+    rows = []
+    for row in conn.execute("SELECT species, routes_json, items_json FROM starter_pokemon ORDER BY species"):
+        try:
+            routes = json.loads(row["routes_json"] or "[]")
+        except json.JSONDecodeError:
+            routes = []
+        try:
+            items = json.loads(row["items_json"] or "[]")
+        except json.JSONDecodeError:
+            items = []
+        rows.append(
+            {
+                "species": row["species"],
+                "routes": [str(place) for place in routes if str(place).strip()],
+                "items": items if isinstance(items, list) else [],
+            }
+        )
+    return rows
+
+
+def starter_item_locations(conn) -> dict[str, list[str]]:
+    ensure_starter_tables(conn)
+    found: dict[str, list[str]] = {}
+    for row in conn.execute("SELECT item, locations_json FROM starter_items"):
+        try:
+            locations = json.loads(row["locations_json"] or "[]")
+        except json.JSONDecodeError:
+            locations = []
+        found[row["item"]] = [str(place) for place in locations if str(place).strip()]
+    return found
+

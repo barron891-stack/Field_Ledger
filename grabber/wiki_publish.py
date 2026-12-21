@@ -341,7 +341,7 @@ def _plan_find_updates(conn, observations: dict, skips: list) -> tuple[list[str]
     species = [
         name
         for name, entry in observations["pokemon"].items()
-        if entry["routes"] or entry["battle"]
+        if entry["routes"] or entry["battle"] or entry.get("pokedex")
     ]
     refresh_item_snapshots(conn, places + species)
     location_updates = []
@@ -361,7 +361,13 @@ def _plan_find_updates(conn, observations: dict, skips: list) -> tuple[list[str]
             skips.append({"item": name, "reason": "Pokémon page is not on the wiki"})
             continue
         entry = observations["pokemon"][name]
-        merged = pokemon_update_text(snapshot["wikitext"], name, entry["routes"], entry["battle"])
+        merged = pokemon_update_text(
+            snapshot["wikitext"],
+            name,
+            entry["routes"],
+            entry["battle"],
+            entry.get("pokedex"),
+        )
         if merged.strip() != snapshot["wikitext"].strip():
             pokemon_updates.append(name)
     return location_updates, pokemon_updates
@@ -459,10 +465,10 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
             conn,
             name,
             lambda current, entry=entry, name=name: pokemon_update_text(
-                current, name, entry["routes"], entry["battle"]
+                current, name, entry["routes"], entry["battle"], entry.get("pokedex")
             ),
             token,
-            "Add PokéForce finds to Pokémon page",
+            "Replace Pokémon page with grabber data",
         )
         pokemon_updated.append(name)
         done += 1

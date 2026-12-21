@@ -211,6 +211,7 @@ def pokemon_catalog(conn) -> list[dict]:
                     "status": row["status"],
                 }
             )
+    from grabber.pokedex import pokedex_catalog
     from grabber.starter import starter_pokemon_rows
 
     for sample in starter_pokemon_rows(conn):
@@ -252,6 +253,21 @@ def pokemon_catalog(conn) -> list[dict]:
                 }
             )
             seen_items.add(key)
+    for record in pokedex_catalog(conn):
+        name = record.get("species") or ""
+        if not name:
+            continue
+        grouped.setdefault(
+            name,
+            {
+                "species": name,
+                "encounters": 0,
+                "routes": [],
+                "sightings": [],
+                "battles": [],
+                "items": [],
+            },
+        )
     catalog = list(grouped.values())
     catalog.sort(key=lambda item: item["species"].casefold())
     return catalog

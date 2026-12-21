@@ -79,6 +79,9 @@ def connect(db_path: Path) -> sqlite3.Connection:
     from grabber.skills import ensure_skill_tables
 
     ensure_skill_tables(conn)
+    from grabber.pokedex import ensure_pokedex_tables
+
+    ensure_pokedex_tables(conn)
     from grabber.wiki_cache import ensure_cache_table
 
     ensure_cache_table(conn)

@@ -60,6 +60,7 @@ from grabber.items import (
     remove_item_shop,
 )
 from grabber.item_scan import read_hovered_item
+from grabber.pokedex_scan import read_open_pokedex
 from grabber.skill_scan import read_open_skill
 from grabber.skills import (
     add_skill_unlock,
@@ -75,6 +76,11 @@ from grabber.skills import (
     skill_thumbnail,
 )
 from grabber.battles import refresh_battles
+from grabber.pokedex import (
+    pokedex_record,
+    pokedex_summary_lines,
+    save_pokedex_scan,
+)
 from grabber.pokemon import (
     backfill_tracker_locations,
     drop_johto_tracker_rows,
@@ -191,6 +197,9 @@ class GrabberApp:
         self.skill_scan_on = False
         self._skill_scan_busy = False
         self._skill_scan_last = ""
+        self.pokedex_scan_on = False
+        self._pokedex_scan_busy = False
+        self._pokedex_scan_last = ""
         self._update_info: dict | None = None
         self._update_checking = False
         self.tour: TourGuide | None = None
@@ -1484,6 +1493,10 @@ class GrabberApp:
             if self.item_scan_on:
                 self.item_scan_on = False
                 self.item_scan_button.configure(text="Item scan")
+            if self.pokedex_scan_on:
+                self.pokedex_scan_on = False
+                if hasattr(self, "pokedex_scan_button"):
+                    self.pokedex_scan_button.configure(text="Pokédex scan")
             self._skill_scan_last = ""
             self.status_var.set("Skill scan on. Open a skill, then show General Info or scroll Unlocks.")
             self._poll_skill_scan()
@@ -1558,6 +1571,8 @@ class GrabberApp:
         )
         self.pokemon_route_box.pack(side=LEFT, padx=(6, 12))
         self.pokemon_route_box.bind("<<ComboboxSelected>>", lambda _event: self._on_pokemon_route_filter())
+        self.pokedex_scan_button = ttk.Button(top, text="Pokédex scan", command=self._toggle_pokedex_scan)
+        self.pokedex_scan_button.pack(side=LEFT)
         ttk.Label(top, textvariable=self.pokemon_seen_var).pack(side=RIGHT)
 
         body = ttk.Frame(parent, padding=(8, 0, 8, 8))
@@ -1601,6 +1616,10 @@ class GrabberApp:
         detail_pane.bind("<Leave>", lambda _event: self.pokemon_detail_canvas.unbind_all("<MouseWheel>"))
         self.pokemon_stats_label = ttk.Label(detail, textvariable=self.pokemon_stats_var, wraplength=420, justify=LEFT)
         self.pokemon_stats_label.pack(anchor="w")
+        ttk.Label(detail, text="Pokédex").pack(anchor="w", pady=(10, 0))
+        self.pokemon_pokedex = Text(detail, height=12, wrap=WORD)
+        self._pack_resizable_field(detail, self.pokemon_pokedex, "pokemon", "pokedex", 180)
+        self.pokemon_pokedex.configure(state="disabled")
         pokemon_buttons = ttk.Frame(detail)
         pokemon_buttons.pack(anchor="w", pady=(6, 8))
         ttk.Button(pokemon_buttons, text="Show in log", command=self._show_pokemon_in_log).pack(side=LEFT)
@@ -1830,6 +1849,7 @@ class GrabberApp:
             + ("s" if len(row["routes"]) != 1 else "")
             + "."
         )
+        self._show_pokemon_pokedex(row["species"])
         self.pokemon_routes.configure(state="normal")
         self.pokemon_routes.delete("1.0", END)
         self.pokemon_routes.insert("1.0", "\n".join(routes))
@@ -1875,8 +1895,90 @@ class GrabberApp:
             self.pokemon_items.insert("", END, **insert_args)
         self._fill_pokemon_log_entries(row["species"])
 
+    def _show_pokemon_pokedex(self, species: str) -> None:
+        if not hasattr(self, "pokemon_pokedex"):
+            return
+        record = pokedex_record(self.conn, species) if species else {}
+        self.pokemon_pokedex.configure(state="normal")
+        self.pokemon_pokedex.delete("1.0", END)
+        self.pokemon_pokedex.insert("1.0", "\n".join(pokedex_summary_lines(record) if species else ["No Pokédex scan saved yet."]))
+        self.pokemon_pokedex.configure(state="disabled")
+
+    def _toggle_pokedex_scan(self) -> None:
+        self.pokedex_scan_on = not self.pokedex_scan_on
+        self.pokedex_scan_button.configure(text="Stop Pokédex scan" if self.pokedex_scan_on else "Pokédex scan")
+        if self.pokedex_scan_on:
+            if self.item_scan_on:
+                self.item_scan_on = False
+                self.item_scan_button.configure(text="Item scan")
+            if self.skill_scan_on:
+                self.skill_scan_on = False
+                if hasattr(self, "skill_scan_button"):
+                    self.skill_scan_button.configure(text="Skill scan")
+            self._pokedex_scan_last = ""
+            self.status_var.set("Pokédex scan on. Open a Pokémon's details, then show Stats & Abilities, Moveset, and Evolution.")
+            self._poll_pokedex_scan()
+            return
+        self.status_var.set("Pokédex scan off.")
+
+    def _poll_pokedex_scan(self) -> None:
+        if self._closing or not self.pokedex_scan_on:
+            return
+        if not self._pokedex_scan_busy:
+            self._pokedex_scan_busy = True
+            threading.Thread(target=self._run_pokedex_scan, name="pokedex-scan", daemon=True).start()
+        self.root.after(1200, self._poll_pokedex_scan)
+
+    def _run_pokedex_scan(self) -> None:
+        try:
+            found = read_open_pokedex()
+        except Exception as exc:  # noqa: BLE001 - keep the scan running
+            found = exc
+        self.root.after(0, lambda result=found: self._finish_pokedex_scan(result))
+
+    def _finish_pokedex_scan(self, found) -> None:
+        self._pokedex_scan_busy = False
+        if self._closing or not self.pokedex_scan_on:
+            return
+        if isinstance(found, Exception):
+            self.status_var.set(f"Pokédex scan failed: {found}")
+            return
+        if not found:
+            self._pokedex_scan_last = ""
+            return
+        species = str(found.get("species") or "")
+        tab = str(found.get("tab") or "")
+        scan_key = "|".join(
+            [
+                species.casefold(),
+                tab,
+                str(found.get("dex_number") or ""),
+                str(found.get("types") or ""),
+                str(found.get("hp") or ""),
+                str(found.get("catch_rate") or ""),
+                str(found.get("ev_yield") or ""),
+                str((found.get("moves") or {}).get("level_up") or ""),
+                str((found.get("moves") or {}).get("tm") or ""),
+                str(found.get("evolution") or ""),
+            ]
+        )
+        if not species or scan_key == self._pokedex_scan_last:
+            return
+        try:
+            saved = save_pokedex_scan(self.conn, found)
+        except ValueError as exc:
+            self.status_var.set(str(exc))
+            return
+        self._pokedex_scan_last = scan_key
+        self._refresh_pokemon_tab()
+        self.pokemon_choice.set(saved)
+        self._show_selected_pokemon()
+        tab_label = {"stats": "Stats & Abilities", "moves": "Moveset", "evolution": "Evolution"}.get(tab, tab)
+        self.status_var.set(f"Saved Pokédex {tab_label} for {saved}.")
+
     def _clear_pokemon_detail(self) -> None:
         self.pokemon_stats_var.set("No Pokémon tracker rows yet.")
+        self._show_pokemon_pokedex("")
         self.pokemon_routes.configure(state="normal")
         self.pokemon_routes.delete("1.0", END)
         self.pokemon_routes.configure(state="disabled")
@@ -3399,6 +3501,10 @@ class GrabberApp:
                 self.skill_scan_on = False
                 if hasattr(self, "skill_scan_button"):
                     self.skill_scan_button.configure(text="Skill scan")
+            if self.pokedex_scan_on:
+                self.pokedex_scan_on = False
+                if hasattr(self, "pokedex_scan_button"):
+                    self.pokedex_scan_button.configure(text="Pokédex scan")
             self._item_scan_last = ""
             self.status_var.set("Item scan on. Mouse over a bank or inventory item, or select a shop item.")
             self._poll_item_scan()
@@ -3614,7 +3720,7 @@ class GrabberApp:
         if not name:
             return
         entry = find_observations(self.conn, self.index)["pokemon"].get(name)
-        if entry is None or (not entry["routes"] and not entry["battle"]):
+        if entry is None or (not entry["routes"] and not entry["battle"] and not entry.get("pokedex")):
             return
         snapshot = cached_item(self.conn, name)
         if snapshot is None:
@@ -3636,6 +3742,7 @@ class GrabberApp:
             name,
             entry["routes"],
             entry["battle"],
+            entry.get("pokedex"),
         )
         self._show_preview_window(f"Wiki preview: {name}", proposed, current, name)
 
@@ -3874,7 +3981,7 @@ class GrabberApp:
             ("shop_creates", "Create shop pages"),
             ("shop_updates", "Update shop pages"),
             ("location_updates", "Update location pages"),
-            ("pokemon_updates", "Update Pokémon pages"),
+            ("pokemon_updates", "Replace Pokémon pages"),
             ("skills_updates", "Update Skills page"),
             ("skill_creates", "Create skill pages"),
             ("skill_updates", "Update skill pages"),
@@ -3901,7 +4008,8 @@ class GrabberApp:
             body,
             text=(
                 "Existing shop inventory pages stay unchanged. "
-                "Location and Pokémon pages keep their existing text. "
+                "Location pages keep their existing text. "
+                "Pokémon pages keep the PokémonBox and usual layout, filled with the grabber's scanned details, routes, and battle loot. "
                 "The Skills page keeps its Skill System and leaderboard sections. "
                 "A new item or skill picture is uploaded only with the Information box and a Screenshot license for skill icons."
             ),
@@ -4486,6 +4594,7 @@ class GrabberApp:
         self._closing = True
         self.item_scan_on = False
         self.skill_scan_on = False
+        self.pokedex_scan_on = False
         self.watching.set("0")
         self.xp_watch.stop()
         if self.hotkey is not None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from grabber.battles import battle_item_rows
 from grabber.items import confirmed_item_catalog, item_record, parse_shops, shop_services
 from grabber.skills import connection_db_path, item_skill_unlocks, skill_catalog, skill_record, skill_thumbnail
+from grabber.pokedex import pokedex_has_data, pokedex_record
 from grabber.pokemon import pokemon_catalog
 from grabber.review import clean_description
 from grabber.wiki_cache import cached_item
@@ -37,7 +38,7 @@ def find_observations(conn, index: dict[str, str] | None = None) -> dict:
         return locations.setdefault(name, {"pokemon": [], "items": [], "battle": []})
 
     def poke_entry(name: str) -> dict:
-        return pokemon.setdefault(name, {"routes": [], "battle": []})
+        return pokemon.setdefault(name, {"routes": [], "battle": [], "pokedex": {}})
 
     for row in items:
         for place in row.get("found_places") or []:
@@ -71,6 +72,9 @@ def find_observations(conn, index: dict[str, str] | None = None) -> dict:
 
     for poke in pokemon_catalog(conn):
         entry = poke_entry(poke["species"])
+        record = pokedex_record(conn, poke["species"])
+        if pokedex_has_data(record):
+            entry["pokedex"] = record
         for route in poke.get("routes") or []:
             if route and route not in entry["routes"]:
                 entry["routes"].append(route)
@@ -84,9 +88,12 @@ def find_observations(conn, index: dict[str, str] | None = None) -> dict:
         entry["pokemon"].sort(key=str.casefold)
         entry["items"].sort(key=str.casefold)
         entry["battle"] = _unique_place_loot(entry["battle"])
-    for entry in pokemon.values():
+    for name, entry in pokemon.items():
         entry["routes"].sort(key=str.casefold)
         entry["battle"] = _unique_pokemon_loot(entry["battle"])
+        record = pokedex_record(conn, name)
+        if pokedex_has_data(record):
+            entry["pokedex"] = record
     return {"items": item_rows, "locations": locations, "pokemon": pokemon}
 
 
@@ -182,12 +189,12 @@ def draft_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
         })
 
     for species, entry in observations["pokemon"].items():
-        if not entry["routes"] and not entry["battle"]:
+        if not entry["routes"] and not entry["battle"] and not pokedex_has_data(entry.get("pokedex")):
             continue
         drafts.append({
             "kind": "Pokémon",
             "title": species,
-            "text": pokemon_page_text(species, entry["routes"], entry["battle"]),
+            "text": pokemon_page_text(species, entry["routes"], entry["battle"], entry.get("pokedex")),
         })
 
     skill_records = skill_draft_records(conn)
@@ -218,11 +225,14 @@ def location_update_text(current: str, place: str, pokemon: list[str], items: li
     return merge_pokeforce_section(current, section)
 
 
-def pokemon_update_text(current: str, species: str, routes: list[str], battle_loot: list[dict]) -> str:
-    section = pokeforce_pokemon_text(species, routes, battle_loot)
-    if not section.strip():
-        return current
-    return merge_pokeforce_section(current, section)
+def pokemon_update_text(
+    current: str,
+    species: str,
+    routes: list[str],
+    battle_loot: list[dict],
+    pokedex: dict | None = None,
+) -> str:
+    return pokeforce_pokemon_text(species, routes, battle_loot, pokedex)
 
 
 def _unique_place_loot(rows: list[dict]) -> list[dict]:

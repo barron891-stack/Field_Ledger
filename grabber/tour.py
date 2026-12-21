@@ -191,10 +191,19 @@ TOUR_STEPS = (
         "title": "Pokémon tab",
         "body": (
             "The Pokémon tab lists species from the shiny tracker, with encounter counts and the routes they were found at. "
-            "Show in log opens those tracker and battle rows. Preview wiki draft shows the PokéForce section the grabber would add."
+            "Show in log opens those tracker and battle rows. Preview wiki draft shows the PokémonBox page the grabber would publish."
         ),
         "tab": "Pokémon",
         "target": "tab:Pokémon",
+    },
+    {
+        "title": "Pokédex scan",
+        "body": (
+            "Click Pokédex scan, open a Pokémon's details in the game, and switch Stats & Abilities, Moveset, and Evolution. "
+            "The scan saves the stats, moves, and evolution."
+        ),
+        "tab": "Pokémon",
+        "target": "pokedex_scan_button",
     },
     {
         "title": "Drafts tab",

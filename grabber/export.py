@@ -98,7 +98,7 @@ def export_packs(conn, out_dir: Path) -> list[Path]:
         body = [
             f"# {subject}",
             "",
-            "Use this pack to draft a wiki section. Keep imported main-series Pokémon text intact, and add PokéForce observations separately.",
+            "Use this pack to draft a wiki page from the grabber's recorded finds.",
             "Publish a crafting recipe or a shop price from a note you confirmed. Keep drop rates and XP as sample counts until the sample is large enough to label.",
             "",
         ]
@@ -135,7 +135,7 @@ def export_drafts(conn, out_dir: Path) -> list[Path]:
     index_lines = [
         "# Wiki drafts",
         "",
-        "These drafts are for review. Keep imported main-series text on existing pages, and add PokéForce notes separately.",
+        "These drafts are for review. Pokémon drafts keep the PokémonBox and usual page layout, filled with grabber data.",
         "",
     ]
     for row in draft_catalog(conn):
