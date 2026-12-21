@@ -1,5 +1,5 @@
 #define AppName "PokeForce Wiki Grabber"
-#define AppVersion "1.0.2"
+#define AppVersion "1.0.3"
 #define AppExe "PokeForceGrabber.exe"
 
 [Setup]
@@ -12,8 +12,8 @@ VersionInfoCompany=BarronDevWorks
 VersionInfoCopyright=Copyright (c) 2026 BarronDevWorks
 VersionInfoDescription=PokeForce Wiki Grabber Setup
 VersionInfoProductName=PokeForce Wiki Grabber
-VersionInfoVersion=1.0.2
-VersionInfoProductVersion=1.0.2
+VersionInfoVersion=1.0.3
+VersionInfoProductVersion=1.0.3
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -37,6 +37,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "..\dist\PokeForceGrabber\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"

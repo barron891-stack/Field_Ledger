@@ -51,3 +51,18 @@ def out_dir() -> Path:
 
 def db_path() -> Path:
     return data_dir() / "grabber.sqlite"
+
+
+def readme_path() -> Path | None:
+    """Plain-text readme beside the source folder or the installed app."""
+    candidates = []
+    if frozen():
+        candidates.append(Path(sys.executable).resolve().parent / "README.txt")
+        packed = getattr(sys, "_MEIPASS", None)
+        if packed:
+            candidates.append(Path(packed) / "README.txt")
+    candidates.append(source_root() / "README.txt")
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None

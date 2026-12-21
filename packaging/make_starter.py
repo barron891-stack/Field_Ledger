@@ -13,12 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from grabber.items import parse_shops
+from grabber.items import parse_shops, thumbnail_dest
 from grabber.pokemon import usable_route
+from grabber.skills import skill_thumbnail_path
 
 DB_PATH = ROOT / "data" / "grabber.sqlite"
 OUT_DIR = ROOT / "packaging" / "starter"
 THUMB_OUT = OUT_DIR / "item_thumbs"
+SKILL_THUMB_OUT = OUT_DIR / "skill_thumbs"
+ITEM_THUMB_DIR = ROOT / "data" / "item_thumbs"
+SKILL_THUMB_DIR = ROOT / "data" / "skill_thumbs"
 
 
 def _fields(row: sqlite3.Row) -> dict:
@@ -48,11 +52,30 @@ def _add_place(bucket: dict[str, set[str]], name: str, place: str) -> None:
         bucket.setdefault(name, set()).add(route)
 
 
+def _item_thumb_source(name: str, thumbnail: str | None) -> Path | None:
+    source = Path(thumbnail) if thumbnail else None
+    if source is not None and source.is_file():
+        return source
+    fallback = ITEM_THUMB_DIR / thumbnail_dest(DB_PATH, name).name
+    return fallback if fallback.is_file() else None
+
+
+def _skill_thumb_source(skill: str) -> Path | None:
+    source = SKILL_THUMB_DIR / skill_thumbnail_path(DB_PATH, skill).name
+    return source if source.is_file() else None
+
+
+def _reset_folder(folder: Path) -> None:
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+
+
 def build_starter() -> Path:
     if not DB_PATH.is_file():
         raise SystemExit(f"No local database at {DB_PATH}")
 
-    conn = sqlite3.connect(f"file:{DB_PATH.as_posix()}?mode=ro", uri=True)
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
 
     pokemon: dict[str, dict] = {}
@@ -112,13 +135,12 @@ def build_starter() -> Path:
 
     items = []
     seen: set[str] = set()
-    if THUMB_OUT.exists():
-        shutil.rmtree(THUMB_OUT)
-    THUMB_OUT.mkdir(parents=True, exist_ok=True)
+    _reset_folder(THUMB_OUT)
 
     for row in conn.execute(
         """
-        SELECT item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank, category, sell_value, shops
+        SELECT item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank,
+               category, sell_value, shops, media_license
         FROM item_info
         ORDER BY item COLLATE NOCASE
         """
@@ -127,8 +149,8 @@ def build_starter() -> Path:
         if not _usable_item(name):
             continue
         thumb_name = ""
-        source = Path(row["thumbnail"]) if row["thumbnail"] else None
-        if source is not None and source.is_file():
+        source = _item_thumb_source(name, row["thumbnail"])
+        if source is not None:
             thumb_name = f"{name}.png"
             shutil.copy2(source, THUMB_OUT / thumb_name)
         items.append(
@@ -142,6 +164,7 @@ def build_starter() -> Path:
                 "category": row["category"] or "",
                 "sell_value": None if row["sell_value"] is None else int(row["sell_value"]),
                 "shops": parse_shops(row["shops"]),
+                "media_license": row["media_license"] or "",
                 "locations": sorted(item_locations.get(name, set())),
             }
         )
@@ -161,12 +184,67 @@ def build_starter() -> Path:
                 "category": "",
                 "sell_value": None,
                 "shops": [],
+                "media_license": "",
                 "locations": sorted(places),
             }
         )
 
+    skills = []
+    _reset_folder(SKILL_THUMB_OUT)
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    if "skill_info" in tables:
+        for row in conn.execute("SELECT * FROM skill_info ORDER BY skill COLLATE NOCASE"):
+            skill = str(row["skill"] or "").strip()
+            if not skill:
+                continue
+            thumb_name = ""
+            source = _skill_thumb_source(skill)
+            if source is not None:
+                thumb_name = source.name
+                shutil.copy2(source, SKILL_THUMB_OUT / thumb_name)
+            unlocks = []
+            if "skill_unlocks" in tables:
+                for unlock in conn.execute(
+                    """
+                    SELECT item, level, kind, description
+                    FROM skill_unlocks
+                    WHERE skill = ? COLLATE NOCASE
+                    ORDER BY level IS NULL, level, item COLLATE NOCASE
+                    """,
+                    (skill,),
+                ):
+                    unlocks.append(
+                        {
+                            "item": unlock["item"] or "",
+                            "level": unlock["level"],
+                            "kind": unlock["kind"] or "",
+                            "description": unlock["description"] or "",
+                        }
+                    )
+            skills.append(
+                {
+                    "skill": skill,
+                    "category": row["category"] or "",
+                    "dominion": row["dominion"] or "",
+                    "tools": row["tools"] or "",
+                    "station": row["station"] or "",
+                    "nodes": row["nodes"] or "",
+                    "passive_buffs": row["passive_buffs"] or "",
+                    "passive_effects": row["passive_effects"] or "",
+                    "general_info": row["general_info"] or "",
+                    "thumbnail": thumb_name,
+                    "unlocks": unlocks,
+                }
+            )
+
     payload = {
-        "note": "Sample Pokémon and items already found. Personal encounter counts and log rows are not included.",
+        "note": (
+            "Sample Pokémon, items, and skills already found. "
+            "Personal encounter counts and log rows are not included."
+        ),
         "pokemon": [
             {
                 "species": entry["species"],
@@ -176,11 +254,15 @@ def build_starter() -> Path:
             for entry in sorted(pokemon.values(), key=lambda row: row["species"].casefold())
         ],
         "items": items,
+        "skills": skills,
     }
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / "starter.json"
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {len(payload['pokemon'])} Pokemon and {len(payload['items'])} items to {out_path}")
+    print(
+        f"Wrote {len(payload['pokemon'])} Pokemon, {len(payload['items'])} items, "
+        f"and {len(payload['skills'])} skills to {out_path}"
+    )
     return out_path
 
 

@@ -1,12 +1,15 @@
-"""Draft wiki sections from grabber locations, shops, Pokémon, and items."""
+"""Draft wiki sections from grabber locations, shops, Pokémon, items, and skills."""
 
 from __future__ import annotations
 
 from grabber.battles import battle_item_rows
 from grabber.items import confirmed_item_catalog, item_record, parse_shops, shop_services
+from grabber.skills import connection_db_path, item_skill_unlocks, skill_catalog, skill_record, skill_thumbnail
 from grabber.pokemon import pokemon_catalog
 from grabber.review import clean_description
+from grabber.wiki_cache import cached_item
 from grabber.wiki_text import (
+    DEFAULT_SKILLS_PAGE,
     classify,
     item_image_name,
     item_page_text,
@@ -17,6 +20,9 @@ from grabber.wiki_text import (
     pokeforce_pokemon_text,
     shop_page_text,
     shop_wiki_title,
+    skill_image_name,
+    skill_page_text,
+    skills_page_text,
 )
 
 
@@ -109,8 +115,35 @@ def shop_catalog(conn, index: dict[str, str] | None = None) -> dict[str, list[di
     return shops
 
 
+def skill_draft_records(conn) -> list[dict]:
+    """Saved skills with unlocks and thumbnail paths for wiki drafts."""
+    db_path = connection_db_path(conn)
+    records = []
+    for row in skill_catalog(conn):
+        record = skill_record(conn, row["skill"])
+        record["thumbnail"] = skill_thumbnail(db_path, record["skill"])
+        records.append(record)
+    return records
+
+
+def skill_draft_images(records: list[dict]) -> dict[str, str]:
+    images = {}
+    for record in records:
+        image = skill_image_name(record.get("skill") or "", record.get("thumbnail") or "")
+        if image:
+            images[record["skill"]] = image
+    return images
+
+
+def skills_overview_text(conn, records: list[dict] | None = None) -> str:
+    records = skill_draft_records(conn) if records is None else records
+    snapshot = cached_item(conn, "Skills")
+    current = snapshot["wikitext"] if snapshot and snapshot.get("wikitext") else DEFAULT_SKILLS_PAGE
+    return skills_page_text(current, records, skill_draft_images(records))
+
+
 def draft_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
-    """One draft page per item, shop, location, and Pokémon the grabber knows."""
+    """One draft page per item, shop, location, Pokémon, and skill the grabber knows."""
     observations = find_observations(conn, index)
     drafts = []
 
@@ -130,6 +163,7 @@ def draft_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
                 wiki_category,
                 row.get("found_places") or [],
                 row.get("battle_loot") or [],
+                item_skill_unlocks(conn, row["item"]),
             ),
         })
 
@@ -155,6 +189,23 @@ def draft_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
             "title": species,
             "text": pokemon_page_text(species, entry["routes"], entry["battle"]),
         })
+
+    skill_records = skill_draft_records(conn)
+    if skill_records:
+        drafts.append({
+            "kind": "Skill",
+            "title": "Skills",
+            "text": skills_overview_text(conn, skill_records),
+        })
+        for record in skill_records:
+            drafts.append({
+                "kind": "Skill",
+                "title": record["skill"],
+                "text": skill_page_text(
+                    record,
+                    skill_image_name(record["skill"], record.get("thumbnail") or ""),
+                ),
+            })
 
     drafts.sort(key=lambda row: (row["kind"], row["title"].casefold()))
     return drafts

@@ -11,8 +11,17 @@ import uuid
 from http.cookiejar import CookieJar
 from pathlib import Path
 
-from grabber.drafts import find_observations, location_update_text, pokemon_update_text, shop_catalog
+from grabber.drafts import (
+    find_observations,
+    location_update_text,
+    pokemon_update_text,
+    shop_catalog,
+    skill_draft_images,
+    skill_draft_records,
+    skills_overview_text,
+)
 from grabber.items import confirmed_item_catalog, item_record, usable_store_name
+from grabber.skills import item_skill_unlocks
 from grabber.paths import data_dir
 from grabber.review import clean_description, item_review_flags
 from grabber.wiki_auth import load_login, reserved_account, wiki_account
@@ -21,12 +30,17 @@ from grabber.wiki_text import (
     classify,
     file_name,
     is_grabber_shop_page,
+    is_grabber_skill_page,
     item_image_name,
     item_page_text,
     parse_item_page,
     shop_page_text,
     shop_store_name,
     shop_wiki_title,
+    skill_file_name,
+    skill_image_name,
+    skill_page_text,
+    skills_page_text,
 )
 
 MEDIA_LICENSES = {
@@ -179,13 +193,16 @@ class Wiki:
 
 
 def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
-    """List item, shop, location, and Pokémon pages that would be created, updated, or skipped."""
+    """List item, shop, location, Pokémon, and skill pages that would be created, updated, or skipped."""
     creates = []
     updates = []
     shop_creates = []
     shop_updates = []
     location_updates = []
     pokemon_updates = []
+    skill_creates = []
+    skill_updates = []
+    skills_updates = []
     skips = []
     observations = find_observations(conn, index)
     for row in observations["items"].values():
@@ -235,6 +252,7 @@ def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
             skips.append({"item": name, "reason": reason})
     location_updates, pokemon_updates = _plan_find_updates(conn, observations, skips)
     shop_creates, shop_updates = _plan_shop_updates(conn, skips)
+    skill_creates, skill_updates, skills_updates = _plan_skill_updates(conn, skips)
     return {
         "creates": creates,
         "updates": updates,
@@ -242,8 +260,48 @@ def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
         "shop_updates": shop_updates,
         "location_updates": location_updates,
         "pokemon_updates": pokemon_updates,
+        "skill_creates": skill_creates,
+        "skill_updates": skill_updates,
+        "skills_updates": skills_updates,
         "skips": skips,
     }
+
+
+def _plan_skill_updates(conn, skips: list) -> tuple[list[str], list[str], list[str]]:
+    records = skill_draft_records(conn)
+    if not records:
+        return [], [], []
+    titles = ["Skills"] + [record["skill"] for record in records]
+    refresh_item_snapshots(conn, titles)
+    creates = []
+    updates = []
+    overview = []
+    images = skill_draft_images(records)
+    snapshot = cached_item(conn, "Skills")
+    current = snapshot["wikitext"] if snapshot and snapshot.get("wikitext") else ""
+    proposed = skills_page_text(current, records, images) if current else skills_overview_text(conn, records)
+    if snapshot is None or snapshot.get("missing") or not current:
+        skips.append({"item": "Skills", "reason": "Skills page is not on the wiki"})
+    elif proposed.strip() != current.replace("\r\n", "\n").strip():
+        overview.append("Skills")
+    else:
+        skips.append({"item": "Skills", "reason": "already matches the wiki"})
+    for record in records:
+        title = record["skill"]
+        page = cached_item(conn, title)
+        text = skill_page_text(record, images.get(title) or "")
+        if page is None or page.get("missing") or not (page.get("wikitext") or "").strip():
+            creates.append(title)
+            continue
+        current_text = (page.get("wikitext") or "").replace("\r\n", "\n")
+        if not is_grabber_skill_page(current_text):
+            skips.append({"item": title, "reason": "custom skill article"})
+            continue
+        if text.strip() != current_text.strip():
+            updates.append(title)
+        else:
+            skips.append({"item": title, "reason": "already matches the wiki"})
+    return creates, updates, overview
 
 
 def _plan_shop_updates(conn, skips: list) -> tuple[list[str], list[str]]:
@@ -320,6 +378,9 @@ def publish_total(plan: dict) -> int:
             "shop_updates",
             "location_updates",
             "pokemon_updates",
+            "skill_creates",
+            "skill_updates",
+            "skills_updates",
         )
     )
 
@@ -406,7 +467,41 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
         pokemon_updated.append(name)
         done += 1
         note(name)
-    refresh_item_snapshots(conn, created + updated + shop_created + shop_updated + location_updated + pokemon_updated)
+    skill_created = []
+    skill_updated = []
+    skills_updated = []
+    records = {record["skill"]: record for record in skill_draft_records(conn)}
+    uploaded = set()
+    for title in (plan.get("skills_updates") or []) + (plan.get("skill_creates") or []) + (plan.get("skill_updates") or []):
+        for record in records.values():
+            thumb = Path(record.get("thumbnail") or "")
+            if record["skill"] in uploaded or not thumb.is_file():
+                continue
+            if title == "Skills" or title == record["skill"]:
+                token = _ensure_skill_icon(wiki, record["skill"], thumb, token)
+                uploaded.add(record["skill"])
+    for title in plan.get("skills_updates") or []:
+        note(title)
+        token = _publish_skills_page(wiki, conn, token)
+        skills_updated.append(title)
+        done += 1
+        note(title)
+    for title in plan.get("skill_creates") or []:
+        note(title)
+        token = _publish_skill_page(wiki, records.get(title) or {"skill": title, "unlocks": []}, token, create=True)
+        skill_created.append(title)
+        done += 1
+        note(title)
+    for title in plan.get("skill_updates") or []:
+        note(title)
+        token = _publish_skill_page(wiki, records.get(title) or {"skill": title, "unlocks": []}, token, create=False)
+        skill_updated.append(title)
+        done += 1
+        note(title)
+    refresh_item_snapshots(
+        conn,
+        created + updated + shop_created + shop_updated + location_updated + pokemon_updated + skill_created + skill_updated + skills_updated,
+    )
     return {
         "created": created,
         "updated": updated,
@@ -414,8 +509,120 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
         "shop_updated": shop_updated,
         "location_updated": location_updated,
         "pokemon_updated": pokemon_updated,
+        "skill_created": skill_created,
+        "skill_updated": skill_updated,
+        "skills_updated": skills_updated,
         "plan": plan,
     }
+
+
+def _publish_skills_page(wiki: Wiki, conn, token: str) -> str:
+    snapshot = cached_item(conn, "Skills")
+    current = snapshot["wikitext"] if snapshot else ""
+    records = skill_draft_records(conn)
+    text = skills_page_text(current, records, skill_draft_images(records))
+    params = {
+        "action": "edit",
+        "title": "Skills",
+        "text": text,
+        "summary": "Update Skills list from grabber data",
+        "format": "json",
+        "nocreate": "1",
+    }
+    result, token = _edit_with_retry(wiki, params, token)
+    if "error" in result:
+        _log({"action": "page", "title": "Skills", "error": result["error"]})
+        raise RuntimeError(f"Wiki edit failed for Skills: {result['error']}")
+    edit = result.get("edit", {})
+    if edit.get("result") != "Success":
+        _log({"action": "page", "title": "Skills", "result": edit})
+        raise RuntimeError(f"Wiki edit failed for Skills: {edit}")
+    _log({"action": "page", "title": "Skills", "result": "Success"})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def _publish_skill_page(wiki: Wiki, record: dict, token: str, *, create: bool) -> str:
+    title = record.get("skill") or ""
+    text = skill_page_text(record, skill_image_name(title, record.get("thumbnail") or ""))
+    params = {
+        "action": "edit",
+        "title": title,
+        "text": text,
+        "summary": "Create skill page from grabber data" if create else "Update skill page from grabber data",
+        "format": "json",
+    }
+    if create:
+        params["createonly"] = "1"
+    else:
+        params["nocreate"] = "1"
+    result, token = _edit_with_retry(wiki, params, token)
+    if "error" in result:
+        _log({"action": "page", "title": title, "error": result["error"]})
+        raise RuntimeError(f"Wiki edit failed for {title}: {result['error']}")
+    edit = result.get("edit", {})
+    if edit.get("result") != "Success":
+        _log({"action": "page", "title": title, "result": edit})
+        raise RuntimeError(f"Wiki edit failed for {title}: {edit}")
+    _log({"action": "page", "title": title, "result": "Success", "create": create, "skill": True})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def _ensure_skill_icon(wiki: Wiki, skill: str, thumb: Path, token: str) -> str:
+    filename = skill_file_name(skill)
+    existing = wiki.get({
+        "action": "query",
+        "titles": f"File:{filename}",
+        "format": "json",
+        "formatversion": "2",
+    })
+    pages = existing.get("query", {}).get("pages", [])
+    if pages and not pages[0].get("missing"):
+        return token
+    file_text = _skill_file_text(skill, wiki.username)
+    result = {}
+    for attempt in range(6):
+        result = wiki.upload(
+            filename,
+            thumb,
+            file_text,
+            f"Upload skill icon for {skill}",
+            token,
+        )
+        error = result.get("error") or {}
+        if error.get("code") == "ratelimited":
+            time.sleep(30 * (attempt + 1))
+            token = wiki.csrf()
+            continue
+        break
+    if "error" in result:
+        _log({"action": "upload", "file": filename, "error": result["error"]})
+        raise RuntimeError(f"Wiki upload failed for {filename}: {result['error']}")
+    upload = result.get("upload", {})
+    if upload.get("result") not in {"Success", "Warning"}:
+        _log({"action": "upload", "file": filename, "result": upload})
+        raise RuntimeError(f"Wiki upload failed for {filename}: {upload}")
+    _log({"action": "upload", "file": filename, "result": upload.get("result")})
+    time.sleep(2)
+    return wiki.csrf()
+
+
+def _skill_file_text(skill: str, contributor: str = "") -> str:
+    license_info = MEDIA_LICENSES["screenshot"]
+    author = license_info["author"].format(contributor=contributor or "wiki editor")
+    return (
+        "== Summary ==\n"
+        "{{Information\n"
+        f"| Description = In-game skill icon for {skill}, captured during the PokeForce alpha playtest.\n"
+        f"| Source = {license_info['source']}\n"
+        "| Date = 2026\n"
+        f"| Author = {author}\n"
+        f"| Permission = {license_info['permission']}\n"
+        "}}\n\n"
+        "== Licensing ==\n"
+        f"{license_info['tag']}\n"
+    )
 
 
 def _publish_shop(wiki: Wiki, conn, title: str, token: str, *, create: bool) -> str:
@@ -493,6 +700,7 @@ def _publish_one(wiki: Wiki, conn, name: str, token: str, copyrighted: set[str],
         wiki_category,
         row.get("found_places") or [],
         row.get("battle_loot") or [],
+        item_skill_unlocks(conn, name),
     )
     params = {
         "action": "edit",

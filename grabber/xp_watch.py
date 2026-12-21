@@ -17,7 +17,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from grabber.store import connect, insert_event, update_event
+from grabber.store import connect, insert_event, stamp_picture_mode, update_event
 from grabber.wiki_index import canonical_title, place_title, title_index
 
 _AMOUNT = re.compile(r"\+(\d[\d,]*)\s*xp\b", re.IGNORECASE)
@@ -1219,6 +1219,7 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
     if old_loot and old_loot in summary:
         summary = summary.replace(old_loot, "").rstrip()
     summary = f"{summary} {record['loot']}".strip()
+    fields = stamp_picture_mode(conn, fields)
     conn.execute(
         "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
         (summary, json.dumps(fields, ensure_ascii=False), match["id"]),
@@ -1285,6 +1286,7 @@ def attach_note(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
     summary = match["summary"].rstrip()
     if note not in summary:
         summary = f"{summary} {note}".strip()
+    fields = stamp_picture_mode(conn, fields)
     conn.execute(
         "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
         (summary, json.dumps(fields, ensure_ascii=False), match["id"]),
@@ -1369,6 +1371,7 @@ def fill_xp(conn, parsed: dict, images: list[Path | None], folder: Path) -> bool
         fields["item"] = parsed.get("item")
         fields["quantity"] = parsed.get("quantity")
         fields["verb"] = parsed.get("verb")
+    fields = stamp_picture_mode(conn, fields)
     conn.execute(
         "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
         (summary, json.dumps(fields, ensure_ascii=False), match["id"]),

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from grabber.items import location_before
 from grabber.pokemon import usable_route
-from grabber.store import delete_events, insert_event, update_event
+from grabber.store import delete_events, insert_event, player_mode, update_event
 from grabber.xp_watch import grabber_ui_text, ocr_saved_image, parse_battle, usable_battle_item
 
 
@@ -277,6 +277,10 @@ def recover_battle_items(conn) -> int:
             if stored:
                 added += 1
                 known_items.add(key)
+                if player_mode(conn):
+                    from grabber.items import mark_item_seen
+
+                    mark_item_seen(conn, str(item))
         battle["fields"]["items_checked"] = True
         update_event(
             conn,
@@ -437,15 +441,18 @@ def refresh_battles(conn) -> None:
 
 
 def battle_item_rows(conn) -> list[dict]:
-    """Confirmed battle loot only. Raw battle items stay off the Items tab."""
+    """Battle loot for the Items tab. Editor mode waits for Confirm. Player mode includes raw rows."""
+    statuses = ("raw", "confirmed") if player_mode(conn) else ("confirmed",)
+    placeholders = ", ".join("?" for _ in statuses)
     rows = []
     for row in conn.execute(
-        """
+        f"""
         SELECT id, kind, subject, summary, fields_json, created_at, status
         FROM events
-        WHERE kind = 'battle' AND status = 'confirmed'
+        WHERE kind = 'battle' AND status IN ({placeholders})
         ORDER BY id
-        """
+        """,
+        statuses,
     ):
         fields = _fields(row)
         if not _is_item_battle(row, fields):

@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from grabber.store import list_events
+from grabber.store import list_events, player_mode
 
 _TRAIL_QTY = re.compile(r"\s+x\s*\d+$", re.IGNORECASE)
 
@@ -266,7 +266,8 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
 def export_harvests(conn, out_dir: Path) -> list[Path]:
     """Write harvest rows, one row per item, and per-item XP averages."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    harvests = _harvest_rows(conn)
+    statuses = ("raw", "confirmed") if player_mode(conn) else ("confirmed",)
+    harvests = _harvest_rows(conn, statuses=statuses)
     harvest_table = []
     item_table = []
     for harvest in harvests:
@@ -447,7 +448,7 @@ def export_harvests(conn, out_dir: Path) -> list[Path]:
 
 
 def refresh_harvest_sheet(conn, out_dir: Path) -> Path:
-    """Rewrite the harvest spreadsheet from every confirmed XP row."""
+    """Rewrite the harvest spreadsheet. Editor mode uses confirmed XP. Player mode also uses raw XP."""
     return export_harvests(conn, out_dir)[0]
 
 

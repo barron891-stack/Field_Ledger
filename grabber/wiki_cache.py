@@ -10,7 +10,8 @@ import urllib.request
 from grabber.items import parse_shops
 from grabber.review import clean_description
 from grabber.store import utc_now
-from grabber.wiki_text import PLACEHOLDER_DESC, location_lines, parse_item_page
+from grabber.skills import item_skill_unlocks
+from grabber.wiki_text import PLACEHOLDER_DESC, location_lines, parse_item_page, skill_lines
 
 API = "https://pokeforce.fandom.com/api.php"
 USER_AGENT = "PokeForceWikiGrabber/0.2 (item page compare)"
@@ -175,7 +176,8 @@ def wiki_item_status(
         sell_ok = sell_value == snapshot["sell_value"]
     shop_ok = _shop_key(shops) == _shop_key(snapshot["shops"])
     location_ok = places is None or location_lines(places, battle_loot) == (parsed.get("locations") or [])
-    return "matches" if desc_ok and sell_ok and shop_ok and location_ok else "differs"
+    skill_ok = skill_lines(item_skill_unlocks(conn, item)) == (parsed.get("skills") or [])
+    return "matches" if desc_ok and sell_ok and shop_ok and location_ok and skill_ok else "differs"
 
 
 def wiki_diff_reasons(
@@ -209,6 +211,8 @@ def wiki_diff_reasons(
         reasons.append("shop list differs")
     if places is not None and location_lines(places, battle_loot) != (parsed.get("locations") or []):
         reasons.append("location list differs")
+    if skill_lines(item_skill_unlocks(conn, item)) != (parsed.get("skills") or []):
+        reasons.append("skill unlock list differs")
     return reasons
 
 

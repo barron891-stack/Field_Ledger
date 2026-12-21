@@ -6,12 +6,16 @@ ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / "packaging" / "grabber.ico"
 STARTER = ROOT / "packaging" / "starter"
 VERSION = ROOT / "packaging" / "file_version_info.txt"
+README = ROOT / "README.txt"
 
 a = Analysis(
     [str(ROOT / "grabber.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=[(str(STARTER), "starter")] if STARTER.is_dir() else [],
+    datas=(
+        ([(str(STARTER), "starter")] if STARTER.is_dir() else [])
+        + ([(str(README), ".")] if README.is_file() else [])
+    ),
     hiddenimports=["PIL._tkinter_finder", "PIL.ImageTk"],
     hookspath=[],
     hooksconfig={},

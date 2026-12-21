@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from grabber.items import is_item_thumbnail
-from grabber.store import auto_screenshot_kinds
+from grabber.store import (
+    EDITOR_MODE,
+    auto_screenshot_kinds,
+    picture_retention_seconds,
+    player_mode,
+    preserve_editor_photos,
+    stamp_picture_mode,
+)
 
 _SHOT_KEYS = ("screenshot", "action_screenshot", "loot_screenshot")
 
@@ -129,6 +136,7 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
         if not isinstance(fields, dict):
             fields = {}
         fields["screenshot"] = str(dest)
+        fields = stamp_picture_mode(conn, fields, row["evidence"] or str(dest))
         evidence = row["evidence"] or str(dest)
         conn.execute(
             "UPDATE events SET fields_json = ?, evidence = ? WHERE id = ?",
@@ -254,6 +262,86 @@ def release_pictures(conn, folder: Path, event_ids: list[int] | None = None) -> 
     if targets:
         conn.commit()
     return deleted
+
+
+def expire_player_pictures(conn, folder: Path, db_path: Path) -> int:
+    """In player mode, drop log pictures after the chosen keep time. Item thumbnails stay."""
+    if not player_mode(conn):
+        return 0
+    from grabber.items import backfill_loot_thumbnails, keep_item_thumbnails
+    from grabber.store import backfill_editor_picture_marks
+
+    backfill_editor_picture_marks(conn)
+    backfill_loot_thumbnails(conn, db_path)
+    keep_item_thumbnails(conn, db_path)
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=picture_retention_seconds(conn))
+    folder = folder.resolve()
+    rows = conn.execute("SELECT id, created_at, evidence, fields_json FROM events").fetchall()
+    kept: set[Path] = set()
+    targets = []
+    for row in rows:
+        fields = _fields(row["fields_json"])
+        paths = _picture_paths(row["evidence"], fields)
+        created = _parse_created(row["created_at"])
+        editor_photo = fields.get("picture_mode") == EDITOR_MODE
+        if created is None or created > cutoff or (editor_photo and preserve_editor_photos(conn)):
+            for path in paths:
+                try:
+                    kept.add(path.resolve())
+                except OSError:
+                    kept.add(path)
+            continue
+        targets.append((row, fields, paths))
+    deleted = 0
+    for row, fields, paths in targets:
+        changed = False
+        for key in _SHOT_KEYS:
+            if key in fields:
+                fields.pop(key, None)
+                changed = True
+        evidence = row["evidence"]
+        if evidence and str(evidence).lower().endswith(".png"):
+            evidence = None
+            changed = True
+        if changed:
+            conn.execute(
+                "UPDATE events SET fields_json = ?, evidence = ? WHERE id = ?",
+                (json.dumps(fields, ensure_ascii=False), evidence, row["id"]),
+            )
+        for path in paths:
+            try:
+                resolved = path.resolve()
+            except OSError:
+                resolved = path
+            if resolved in kept:
+                continue
+            if folder not in resolved.parents and resolved.parent != folder:
+                continue
+            from grabber.items import is_item_thumbnail
+
+            if is_item_thumbnail(resolved, db_path):
+                continue
+            if resolved.is_file():
+                resolved.unlink()
+                deleted += 1
+            kept.add(resolved)
+    if targets:
+        conn.commit()
+    drop_unreferenced_pictures(conn, folder)
+    return deleted
+
+
+def _parse_created(value: str | None) -> datetime | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
 
 
 def drop_unreferenced_pictures(conn, folder: Path) -> int:

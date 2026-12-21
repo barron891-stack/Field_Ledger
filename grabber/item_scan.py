@@ -22,6 +22,10 @@ _SHOP_SKIP = {
     "total",
     "inventory",
     "bank",
+    "max",
+    "after",
+    "+5",
+    "+10",
 }
 _SKIP_NAMES = {
     "inventory",
@@ -158,7 +162,11 @@ def read_shop_image(image: Image.Image, cursor: tuple[int, int] | None = None) -
         return dict(_shop_cache_result)
     selected_lines = _shop_row_lines(image, layout["selected"])
     title_lines = _ocr_crop(image.crop(layout["title"]), "grabber-shop-title-")
-    description_lines = _ocr_crop(image.crop(layout["description"]), "grabber-shop-desc-")
+    description_lines = (
+        _ocr_crop(image.crop(layout["description"]), "grabber-shop-desc-")
+        if layout.get("description")
+        else []
+    )
     if selected_lines is None or title_lines is None:
         return None
     chosen = parse_shop_selection(selected_lines)
@@ -183,7 +191,7 @@ def read_shop_image(image: Image.Image, cursor: tuple[int, int] | None = None) -
     store = parse_shop_title(title_lines)
     if chosen is None or not store:
         return None
-    description = parse_shop_description(description_lines or [])
+    description = parse_shop_description(description_lines or [], chosen["item"])
     found = {
         "item": chosen["item"],
         "category": "",
@@ -207,7 +215,7 @@ def find_shop_layout(image: Image.Image, cursor: tuple[int, int] | None = None) 
     picture = _shop_picture_box(image, selected)
     title = _shop_title_box(image, selected, picture)
     description = _shop_description_box(image, selected)
-    if title[2] - title[0] < 80 or title[3] - title[1] < 24 or description is None:
+    if title[2] - title[0] < 80 or title[3] - title[1] < 24:
         return None
     return {
         "selected": selected,
@@ -257,16 +265,28 @@ def parse_shop_title(lines: list[str]) -> str:
     return ""
 
 
-def parse_shop_description(lines: list[str]) -> str:
+def parse_shop_description(lines: list[str], item_name: str = "") -> str:
     """Read the selected item's shop description."""
-    body = []
+    cleaned = []
+    wanted = item_name.strip().casefold()
     for line in lines:
         text = " ".join(line.split()).strip()
-        if not text or text.casefold() in _SHOP_SKIP or text.casefold().startswith("total"):
+        folded = text.casefold().lstrip("•- ").strip()
+        if not text or folded in _SHOP_SKIP or folded.startswith("total") or folded.startswith("in bag"):
+            continue
+        if wanted and folded == wanted:
             continue
         if _shop_price(text) is not None and len(text) < 12:
             continue
-        body.append(text)
+        cleaned.append(text)
+    sentences = [text for text in cleaned if "." in text or len(text) > 28]
+    body = sentences or [
+        text
+        for text in cleaned
+        if not (text.lstrip().startswith(("•", "-")) or (len(text) <= 24 and text.replace(" ", "").isalpha()))
+    ]
+    if not body:
+        body = cleaned
     description = _join_description(body)
     return (
         description.replace("Pok\ufffdmon", "Pokémon")
@@ -384,7 +404,7 @@ def _ocr_crop(
 
 
 def _selected_shop_row(image: Image.Image, cursor: tuple[int, int] | None = None) -> tuple[int, int, int, int] | None:
-    gold_row = _gold_selected_row(image)
+    gold_row = _gold_outline_row(image) or _gold_selected_row(image)
     if gold_row is not None:
         return gold_row
     width, height = image.size
@@ -613,28 +633,57 @@ def _usable_shop_item_name(text: str) -> bool:
     )
 
 
-def _shop_description_box(image: Image.Image, selected: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
-    pixels = image.load()
+def _shop_list_bottom(image: Image.Image, selected: tuple[int, int, int, int]) -> int:
+    """Return the bottom of the shop list, including rows below the selection."""
     left, _top, right, bottom = selected
-    search_top = min(image.size[1] - 8, bottom + 4)
-    search_bottom = min(image.size[1] - 4, bottom + 820)
-    border_y = None
-    for y in range(search_top, search_bottom):
+    pixels = image.load()
+    price_left = left + int((right - left) * 0.55)
+    last = bottom
+    gap = 0
+    for y in range(bottom, min(image.size[1], bottom + 900)):
+        gold = sum(1 for x in range(price_left, right) if _shop_gold(*pixels[x, y]))
+        if gold >= 4:
+            last = y
+            gap = 0
+        else:
+            gap += 1
+            if last > bottom and gap > 48:
+                break
+    return last
+
+
+def _shop_panel_below(
+    image: Image.Image,
+    selected: tuple[int, int, int, int],
+    search_top: int,
+) -> tuple[int, int, int, int] | None:
+    pixels = image.load()
+    left, _top, right, _bottom = selected
+    search_bottom = min(image.size[1] - 4, search_top + 980)
+    borders: list[int] = []
+    for y in range(max(0, search_top), search_bottom):
         hits = sum(1 for x in range(left, right) if _shop_panel_border(*pixels[x, y]))
         if hits > (right - left) * 0.45:
-            border_y = y
-            break
-    if border_y is None:
-        return None
-    end_y = min(image.size[1], border_y + 180)
-    for y in range(border_y + 40, min(image.size[1] - 2, border_y + 220)):
-        hits = sum(1 for x in range(left, right) if _shop_panel_border(*pixels[x, y]))
-        if hits > (right - left) * 0.45:
-            end_y = y
-            break
-    if end_y - border_y < 36:
-        return None
-    return (left, border_y, right, end_y)
+            if not borders or y - borders[-1] > 3:
+                borders.append(y)
+    for index, border_y in enumerate(borders):
+        end_y = None
+        for later in borders[index + 1 :]:
+            if 80 <= later - border_y <= 280:
+                end_y = later
+        if end_y is None:
+            continue
+        return (left, border_y, right, end_y)
+    return None
+
+
+def _shop_description_box(image: Image.Image, selected: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
+    immediate = _shop_panel_below(image, selected, selected[3] + 4)
+    list_bottom = _shop_list_bottom(image, selected)
+    if immediate is not None and immediate[1] <= list_bottom + 8:
+        return immediate
+    below_list = _shop_panel_below(image, selected, list_bottom + 4)
+    return below_list or immediate
 
 
 def _shop_price(line: str) -> int | None:
@@ -868,6 +917,49 @@ def _shop_gold(red: int, green: int, blue: int) -> bool:
     return red > 180 and green > 150 and blue < 120
 
 
+def _gold_outline_row(image: Image.Image) -> tuple[int, int, int, int] | None:
+    """Find a shop row drawn with one continuous gold outline."""
+    pixels = image.load()
+    width, height = image.size
+    points = [
+        (x, y)
+        for y in range(height)
+        for x in range(width)
+        if _shop_gold(*pixels[x, y])
+    ]
+    if len(points) < 40:
+        return None
+    unused = set(points)
+    best = None
+    while unused:
+        start = unused.pop()
+        blob = [start]
+        stack = [start]
+        while stack:
+            x, y = stack.pop()
+            for point in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if point in unused:
+                    unused.remove(point)
+                    blob.append(point)
+                    stack.append(point)
+        if len(blob) < 80:
+            continue
+        left = min(point[0] for point in blob)
+        top = min(point[1] for point in blob)
+        right = max(point[0] for point in blob) + 1
+        bottom = max(point[1] for point in blob) + 1
+        row_width = right - left
+        row_height = bottom - top
+        if row_width < 500 or not 40 <= row_height <= 140:
+            continue
+        if len(blob) > row_width * row_height * 0.28:
+            continue
+        row = (left, top, right, bottom)
+        if best is None or row_width > best[2] - best[0]:
+            best = row
+    return best
+
+
 def _gold_selected_row(image: Image.Image) -> tuple[int, int, int, int] | None:
     """Find the shop row outlined in gold."""
     pixels = image.load()
@@ -987,7 +1079,7 @@ def _shop_title_box(
     picture: tuple[int, int, int, int] | None,
 ) -> tuple[int, int, int, int]:
     """Find the shop name above the item list."""
-    left = max(0, (picture[0] if picture else selected[0] - 420) - 20)
+    left = max(0, (picture[0] if picture else selected[0] - 420) - 48)
     right = min(image.size[0], selected[0] + 80)
     list_top = _shop_list_top(image, selected, picture)
     search_bottom = max(1, list_top - 8)
@@ -998,7 +1090,10 @@ def _shop_title_box(
         bright = sum(
             1
             for x in range(left, right, 2)
-            if pixels[x, y][0] > 180 and pixels[x, y][1] > 180 and pixels[x, y][2] > 180
+            if (
+                pixels[x, y][0] > 180 and pixels[x, y][1] > 180 and pixels[x, y][2] > 180
+            )
+            or _shop_gold(*pixels[x, y])
         )
         if bright >= 8:
             bright_rows.append(y)
@@ -1092,7 +1187,9 @@ def _classify_shop_glyph(glyph: Image.Image) -> str:
 
 
 def _shop_selected(red: int, green: int, blue: int) -> bool:
-    return 32 <= red <= 48 and 22 <= green <= 40 and 45 <= blue <= 65 and blue >= red + 8
+    if 32 <= red <= 48 and 22 <= green <= 40 and 45 <= blue <= 65 and blue >= red + 8:
+        return True
+    return 48 <= red <= 70 and 44 <= green <= 64 and 26 <= blue <= 44 and red >= green and green > blue + 8
 
 
 def _shop_orange(red: int, green: int, blue: int) -> bool:

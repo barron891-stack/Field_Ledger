@@ -9,6 +9,7 @@ from pathlib import Path
 
 from grabber.export import _harvest_rows
 from grabber.store import delete_events, update_event, utc_now
+from grabber.skills import rename_skill_unlock_item
 from grabber.wiki_index import canonical_title, title_index
 
 _SAFE_NAME = re.compile(r"[^\w .()-]+", re.UNICODE)
@@ -408,7 +409,7 @@ def remember_scanned_item(
     rank = int(record["thumbnail_rank"] or 0)
     has_file = bool(thumbnail and Path(thumbnail).is_file())
     shops = list(record["shops"])
-    if store.strip():
+    if store.strip() and (not shop_picture or isinstance(buy_cost, int)):
         shops = merge_shop(shops, resolve_store_name(conn, store), buy_cost)
     replace_picture = icon is not None and not (source == "user" and has_file)
     if shop_picture:
@@ -570,7 +571,12 @@ def stamp_confirmed_battle_items(conn, event_ids: list[int]) -> None:
             "SELECT kind, status, fields_json FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
-        if row is None or row["kind"] != "battle" or row["status"] != "confirmed":
+        if row is None or row["kind"] != "battle":
+            continue
+        from grabber.store import player_mode
+
+        allowed = {"raw", "confirmed"} if player_mode(conn) else {"confirmed"}
+        if row["status"] not in allowed:
             continue
         try:
             fields = json.loads(row["fields_json"] or "{}")
@@ -1143,6 +1149,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         entry["harvest_count"] = len(entry["harvests"])
         entry["total_xp"] = sum(xp_values) if xp_values else 0
         entry["average_xp"] = round(sum(xp_values) / len(xp_values), 2) if xp_values else ""
+        entry["average_xp_hour"] = average_xp_per_hour(entry["harvests"])
         record = item_record(conn, entry["item"])
         entry["category"] = record["category"]
         entry["sell_value"] = record["sell_value"]
@@ -1214,6 +1221,45 @@ def _unique_loot(rows: list[dict]) -> list[dict]:
 
 
 NEW_ITEM_HOURS = 6
+FARM_SESSION_GAP = timedelta(minutes=15)
+
+
+def average_xp_per_hour(harvests: list[dict]) -> float | str:
+    """Average XP per hour from harvest stretches. A gap over 15 minutes starts a new stretch."""
+    timed: list[tuple[datetime, int]] = []
+    for harvest in harvests:
+        if not isinstance(harvest.get("xp"), int):
+            continue
+        parsed = _parse_seen(str(harvest.get("harvested_at") or ""))
+        if parsed is None:
+            continue
+        timed.append((parsed, harvest["xp"]))
+    if len(timed) < 2:
+        return ""
+    timed.sort(key=lambda row: row[0])
+    active_seconds = 0.0
+    counted_xp = 0
+    start = timed[0][0]
+    last = timed[0][0]
+    session_xp = timed[0][1]
+    session_count = 1
+    for when, amount in timed[1:]:
+        if when - last > FARM_SESSION_GAP:
+            if session_count >= 2:
+                active_seconds += (last - start).total_seconds()
+                counted_xp += session_xp
+            start = when
+            session_xp = 0
+            session_count = 0
+        last = when
+        session_xp += amount
+        session_count += 1
+    if session_count >= 2:
+        active_seconds += (last - start).total_seconds()
+        counted_xp += session_xp
+    if active_seconds <= 0 or counted_xp <= 0:
+        return ""
+    return round(counted_xp / (active_seconds / 3600), 1)
 
 
 def _parse_seen(value: str) -> datetime | None:
@@ -1426,6 +1472,7 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
         keep_first_seen(conn, new_saved, kept["first_seen_at"], old_record["first_seen_at"])
         if old_saved:
             conn.execute("DELETE FROM item_info WHERE item = ?", (old_saved,))
+        rename_skill_unlock_item(conn, old_name, new_saved)
         conn.commit()
         return new_saved
     thumbnail = _move_item_thumbnail(db_path, old_name, new_name, old_record["thumbnail"])
@@ -1447,8 +1494,10 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
             media_license=old_record["media_license"],
         )
         keep_first_seen(conn, new_name, old_record["first_seen_at"])
+        rename_skill_unlock_item(conn, old_name, new_name)
         conn.commit()
     else:
+        rename_skill_unlock_item(conn, old_name, new_name)
         conn.commit()
     return new_name
 

@@ -1,4 +1,4 @@
-"""Build wiki stub text for items, shops, locations, and Pokémon drafts."""
+"""Build wiki stub text for items, shops, locations, Pokémon, and skills."""
 
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ SHOP_LINE = re.compile(
     re.IGNORECASE,
 )
 PLACEHOLDER_DESC = "The in-game description for this item has not been recorded yet."
-MANAGED_HEADINGS = {"Shops", "Locations"}
-SECTION_END = ("== Shops ==", "== Locations ==", "{{stub}}", "[[Category:")
+MANAGED_HEADINGS = {"Shops", "Locations", "Skills"}
+SECTION_END = ("== Shops ==", "== Locations ==", "== Skills ==", "{{stub}}", "[[Category:")
 
 
 def tags_of(category: str) -> list[str]:
@@ -89,6 +89,21 @@ def location_lines(places: list[str], battle_loot: list[dict] | None = None) -> 
     return lines
 
 
+def skill_lines(unlocks: list[dict] | None = None) -> list[str]:
+    """Wiki lines for the skills that unlock an item."""
+    lines = []
+    for row in unlocks or []:
+        skill = (row.get("skill") or "").strip()
+        level = row.get("level")
+        if not skill:
+            continue
+        if isinstance(level, int):
+            lines.append(f"* Unlocked by [[{skill}]] at Level {level}.")
+        else:
+            lines.append(f"* Unlocked by [[{skill}]].")
+    return lines
+
+
 def item_page_text(
     item: str,
     description: str,
@@ -99,6 +114,7 @@ def item_page_text(
     wiki_category: str,
     places: list[str] | None = None,
     battle_loot: list[dict] | None = None,
+    skill_unlocks: list[dict] | None = None,
 ) -> str:
     fields = [f"|name={item}", f"|image={image}"]
     if item_type:
@@ -129,6 +145,11 @@ def item_page_text(
         lines.append("== Shops ==")
         lines.extend(shop_lines)
         lines.append("")
+    unlocked = skill_lines(skill_unlocks)
+    if unlocked:
+        lines.append("== Skills ==")
+        lines.extend(unlocked)
+        lines.append("")
     lines.append("{{stub}}")
     lines.append("[[Category:Items]]")
     if wiki_category:
@@ -141,6 +162,225 @@ def item_image_name(item: str, thumbnail: str) -> str:
     if thumbnail and Path(thumbnail).is_file():
         return file_name(item)
     return "Monster001.png"
+
+
+SKILL_PAGE_HEADINGS = {"General info", "Unlocks"}
+SKILL_BLURBS = {
+    "Apricorn Farming": "Farming and harvesting Apricorns to use in Poké Ball crafting.",
+    "Alchemy": "Brewing potions, elixirs, and other magical or chemical substances.",
+    "Archaeology": "Excavating for fossils, artifacts, and historical items.",
+    "Battling": "Engaging in combat against wild Pokémon, NPCs, and other trainers.",
+    "Berry Farming": "Planting, watering, and harvesting various types of Berries.",
+    "Bonding": "Increasing your friendship, trust, and connection with your party Pokémon.",
+    "Breeding": "Pairing Pokémon together at daycares to produce Eggs with unique stats or moves.",
+    "Carpentry": "Crafting wooden items, structures, or furniture.",
+    "Catering": "Preparing large amounts of food or hosting service-related culinary activities.",
+    "Commerce": "Trading, market interactions, and improving economic transactions.",
+    "Cooking": "Preparing meals and dishes that provide healing to trainers and Pokémon.",
+    "Crop Farming": "Traditional agriculture focused on growing crops and vegetables.",
+    "Deco Crafting": "Creating decorative items for secret bases, houses, or guilds.",
+    "Digging": "Shoveling or excavating the ground for hidden items and treasures. Sand collection.",
+    "Disassembly": "Breaking down existing equipment or items into basic crafting materials.",
+    "Egg Gathering": "Collecting eggs, potentially linked with breeding or wild exploration.",
+    "Fishing": "Using a fishing rod to catch water-type Pokémon and aquatic items.",
+    "Foraging": "Gathering wild plants, herbs, and materials from nature.",
+    "Handicraft": "General crafting of miscellaneous trinkets, tools, or items.",
+    "Honey Harvesting": "Attracting Pokémon and or gathering the resource honey.",
+    "Milking": "Extracting milk from certain Pokémon (like Miltank) for culinary use.",
+    "Mining": "Excavating rocks and caves for ores, stones, and Tumblestones.",
+    "Paint Harvesting": "Extracting colors or dyes from the environment or specific Smeargle-related resources.",
+    "Poké Ball Catching": "Your proficiency and success metrics when capturing wild Pokémon.",
+    "Poké Ball Smithing": "Hand-crafting custom Poké Balls using Apricorns and components.",
+    "Powder Harvesting": "Collecting status powders, spores, or crushed ingredients.",
+    "Shearing": "Collecting wool from Pokémon like Mareep.",
+    "Silk Harvesting": "Gathering silk from bug-type Pokémon like Spinarak or Caterpie.",
+    "Smelting": "Processing raw ores found via Mining into usable metal bars.",
+    "Smithing": "Forging metal bars into tools, gear, or items.",
+    "Synthesis": "Combining type shards from Pokémon captures into plates.",
+    "Taming": "Calming or befriending wild or aggressive Pokémon.",
+    "Tracking": "Following footprints or clues to find rare, elusive, or legendary Pokémon.",
+    "Training": "Leveling up and improving the base stats, effort values, or combat capabilities of your Pokémon.",
+    "Woodcutting": "Chopping down trees to gather various tiers of logs and lumber for wood.",
+}
+DEFAULT_SKILLS_PAGE = """== Skill System ==
+The Skill System consists of a wide range of gameplay mechanics designed to expand how players experience and interact with the world. Inspired by traditional “Life Skills” found in many MMOs, this system allows players to grow their characters beyond combat, rewarding time and dedication in various professions and activities. At launch, players will be able to master 35 skills. Each one offers their own progression path, resources to gather, and benefits to unlock, giving every adventurer a unique way to shape their journey. By using a skill, you earn experience points (XP) for it. The more XP you gain, the higher your level in that skill will grow. As players level up their skills, they’ll advance through tiered milestones, each granting distinctive bonuses, improved efficiency, and exclusive rewards.
+
+Those who reach the pinnacle of mastery may even earn special cosmetic items to showcase their accomplishments to the world.
+
+A trainer's '''Overall Rank''' on the [https://pokeforce.org/leaderboards leaderboards] is determined by their total level combined across all 35 skills.
+
+[[Trainer rank]] is determined by completing quests from the [[Job Board]]. It does not count towards your total skill level.
+
+''<small>Note: PokéForce is currently in Alpha testing. Several of the skills listed below are not available currently for training in the live test builds.</small>''
+
+== List of Skills ==
+Below is a complete breakdown of all 35 skills found in PokéForce, organized alphabetically.
+
+== Total Level & Leaderboards ==
+A player's cumulative level across all 35 skills dictates their standing on the **Overall Leaderboard**.
+* If two players have the same Total Level, the player with the higher **Total XP** wins the tie-breaker.
+* Note that **Trainer Rank** and standard achievement counters are separate and do not count toward this Total Level.
+
+== References == <references group="Offical Source - PokeForce"/>
+[[Category:Skills]]
+[[Category:Game Mechanics]]
+{{stub}}
+"""
+
+
+def skill_file_name(skill: str) -> str:
+    safe = (skill or "").replace("/", "-").replace("\\", "-").replace(":", " -")
+    return f"{safe} skill.png"
+
+
+def skill_image_name(skill: str, thumbnail: str) -> str:
+    if thumbnail and Path(thumbnail).is_file():
+        return skill_file_name(skill)
+    return ""
+
+
+def _clean_unlock_description(description: str) -> str:
+    text = " ".join((description or "").split())
+    folded = text.casefold()
+    if not text:
+        return ""
+    if "handi" in folded and "recipe" in folded:
+        return "Handicraft recipe"
+    if folded.startswith("discover recipe"):
+        return "Discover recipe through capture"
+    if folded.startswith("berry farming"):
+        return text
+    return ""
+
+
+def _skill_field_lines(record: dict) -> list[str]:
+    lines = []
+    for label, key in (
+        ("Category", "category"),
+        ("Dominion", "dominion"),
+        ("Tools", "tools"),
+        ("Skill Station", "station"),
+        ("Nodes", "nodes"),
+    ):
+        value = " ".join(str(record.get(key) or "").split())
+        if value:
+            lines.append(f"* {label}: {value}")
+    return lines
+
+
+def _skill_note_lines(text: str) -> list[str]:
+    lines = []
+    for raw in (text or "").splitlines():
+        line = " ".join(raw.split())
+        if line:
+            lines.append(f"* {line}")
+    return lines
+
+
+def skill_page_text(record: dict, image: str = "") -> str:
+    """Wiki text for one skill page, using the saved Skill Book details."""
+    skill = record.get("skill") or ""
+    lines = []
+    if image:
+        lines.append(f"[[File:{image}|64px]]")
+        lines.append("")
+    category = " ".join(str(record.get("category") or "").split())
+    if category:
+        lines.append(f"'''{skill}''' is a [[{category}]] skill in [[Skills|PokéForce]].")
+    else:
+        lines.append(f"'''{skill}''' is a skill in [[Skills|PokéForce]].")
+    lines.append("")
+    lines.append("== General info ==")
+    fields = _skill_field_lines(record)
+    lines.extend(fields or ["* No general info saved yet."])
+    buffs = _skill_note_lines(record.get("passive_buffs") or "")
+    effects = _skill_note_lines(record.get("passive_effects") or "")
+    if buffs:
+        lines.append("")
+        lines.append("=== Passive buffs ===")
+        lines.extend(buffs)
+    if effects:
+        lines.append("")
+        lines.append("=== Passive effects ===")
+        lines.extend(effects)
+    lines.append("")
+    lines.append("== Unlocks ==")
+    unlocks = record.get("unlocks") or []
+    if not unlocks:
+        lines.append("This skill has no level unlocks yet.")
+    else:
+        lines.append('{| class="wikitable"')
+        lines.append("! Level !! Unlock !! Kind")
+        for row in unlocks:
+            item = " ".join(str(row.get("item") or "").split())
+            if not item:
+                continue
+            level = row.get("level")
+            level_text = str(level) if isinstance(level, int) else ""
+            kind = " ".join(str(row.get("kind") or "").split())
+            note = _clean_unlock_description(row.get("description") or "")
+            unlock = f"[[{item}]]"
+            if note:
+                unlock = f"{unlock}<br />{note}"
+            lines.append("|-")
+            lines.append(f"| {level_text} || {unlock} || {kind}")
+        lines.append("|}")
+    lines.append("")
+    lines.append("[[Category:Skills]]")
+    lines.append("{{stub}}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def is_grabber_skill_page(wikitext: str) -> bool:
+    text = wikitext or ""
+    headings = set(re.findall(r"^==\s*(.+?)\s*==", text, re.M))
+    return SKILL_PAGE_HEADINGS.issubset(headings) and "[[Category:Skills]]" in text
+
+
+def skills_list_section(records: list[dict], images: dict[str, str] | None = None) -> str:
+    """Alphabetical Skills list with each saved skill icon."""
+    images = images or {}
+    by_name = {row.get("skill"): row for row in records if row.get("skill")}
+    names = sorted(set(SKILL_BLURBS) | set(by_name), key=str.casefold)
+    lines = [
+        "== List of Skills ==",
+        "Below is a complete breakdown of all 35 skills found in PokéForce, organized alphabetically.",
+        "",
+    ]
+    current_letter = ""
+    for name in names:
+        letter = name[:1].upper()
+        if letter != current_letter:
+            if current_letter:
+                lines.append("")
+            lines.append(f"=== {letter} ===")
+            current_letter = letter
+        record = by_name.get(name) or {}
+        image = images.get(name) or ""
+        icon = f"[[File:{image}|32px]] " if image else ""
+        status = "Active" if name in by_name else "TBD"
+        status_text = (
+            f"(Status: <span style=\"color:green;\">{status}</span>)"
+            if status == "Active"
+            else f"(Status: {status})"
+        )
+        blurb = SKILL_BLURBS.get(name) or "Skill details from the Skill Book."
+        lines.append(f"* {icon}'''[[{name}]]''' – ''{status_text}'' {blurb}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def skills_page_text(current: str, records: list[dict], images: dict[str, str] | None = None) -> str:
+    """Replace the Skills list and leave the rest of the Skills page in place."""
+    text = (current or DEFAULT_SKILLS_PAGE).replace("\r\n", "\n")
+    section = skills_list_section(records, images).rstrip() + "\n"
+    pattern = re.compile(r"^==\s*List of Skills\s*==\s*\n.*?(?=^==(?!=)|\Z)", re.S | re.M)
+    if pattern.search(text):
+        return pattern.sub(section, text, count=1).rstrip() + "\n"
+    if not text.strip():
+        return DEFAULT_SKILLS_PAGE.replace("== List of Skills ==\nBelow is a complete breakdown of all 35 skills found in PokéForce, organized alphabetically.\n", section)
+    return text.rstrip() + "\n\n" + section
 
 
 def parse_item_page(wikitext: str) -> dict:
@@ -187,6 +427,7 @@ def parse_item_page(wikitext: str) -> dict:
         "sell_value": sell,
         "shops": shops,
         "locations": _bullet_lines(_section(text, "== Locations ==")),
+        "skills": _bullet_lines(_section(text, "== Skills ==")),
         "image": image,
         "item_type": item_type,
     }
