@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from grabber.pokedex import height_imperial, weight_imperial
+from grabber.national_dex import NATIONAL_DEX
+from grabber.pokedex import ensure_pokedex_tables, height_imperial, pokedex_catalog, weight_imperial
 
 TYPE_RULES = (
     ("Ball", "Catching", "Catching Items"),
@@ -549,15 +550,18 @@ def pokeforce_pokemon_text(
     routes: list[str],
     battle_loot: list[dict],
     pokedex: dict | None = None,
+    conn=None,
 ) -> str:
     """Pokémon page in the wiki box format, filled with grabber data."""
-    record = pokedex or {}
+    record = dict(pokedex or {})
     name = " ".join(str(species or record.get("species") or "").split()) or "Pokémon"
+    if conn is not None:
+        record["evolves_from"] = evolves_from_links(conn, name, record)
     types = _pokemon_types(record.get("types") or "")
     lines = [_pokemon_box(name, record, types), ""]
     lines.append(_pokemon_intro(name, types))
     lines.append("")
-    evolution_lines = _pokemon_evolution_lines(record)
+    evolution_lines = _pokemon_evolution_lines(record, name)
     if evolution_lines:
         lines.append("==Evolution==")
         lines.extend(evolution_lines)
@@ -580,8 +584,9 @@ def pokemon_page_text(
     routes: list[str],
     battle_loot: list[dict] | None = None,
     pokedex: dict | None = None,
+    conn=None,
 ) -> str:
-    return pokeforce_pokemon_text(species, routes, battle_loot or [], pokedex)
+    return pokeforce_pokemon_text(species, routes, battle_loot or [], pokedex, conn)
 
 
 def _pokemon_types(raw: str) -> list[str]:
@@ -607,10 +612,13 @@ def _pokemon_ndex(raw: str) -> str:
 
 
 def _pokemon_box(name: str, record: dict, types: list[str]) -> str:
-    evolution = " ".join(_pokemon_evolution_lines(record)).strip()
+    evolution = " ".join(_pokemon_box_evolution_lines(record, name)).strip()
+    previous, following = national_dex_neighbors(name, record.get("dex_number") or "")
     rows = [
-        ("ndex", _pokemon_ndex(record.get("dex_number") or "")),
+        ("ndex", _pokemon_ndex(record.get("dex_number") or "") or NATIONAL_DEX.get(name, "")),
         ("name", name),
+        ("prev", previous),
+        ("next", following),
         ("type1", types[0] if types else ""),
         ("type2", types[1] if len(types) > 1 else ""),
         ("species", str(record.get("category") or "").strip()),
@@ -622,6 +630,7 @@ def _pokemon_box(name: str, record: dict, types: list[str]) -> str:
         ("weight_kg", _pokemon_number(record.get("weight") or "")),
         ("weight_lbs", weight_imperial(record.get("weight") or "")),
         ("ability1", str(record.get("ability") or "").strip()),
+        ("ability2", str(record.get("ability2") or "").strip()),
         ("hidden_ability", str(record.get("hidden_ability") or "").strip()),
     ]
     lines = ["{{PokémonBox"]
@@ -644,14 +653,25 @@ def _pokemon_intro(name: str, types: list[str]) -> str:
     return f"'''{name}''' is a Pokémon in PokéForce."
 
 
-def _pokemon_evolution_lines(record: dict) -> list[str]:
+def _pokemon_evolution_lines(record: dict, name: str = "") -> list[str]:
     lines = []
+    for row in record.get("evolves_from") or []:
+        if not isinstance(row, dict):
+            continue
+        start = str(row.get("from") or "").strip()
+        condition = str(row.get("condition") or "").strip()
+        if start and condition:
+            lines.append(f"Evolves from [[{start}]] at {condition}.")
+        elif start:
+            lines.append(f"Evolves from [[{start}]].")
     for row in record.get("evolution") or []:
         if not isinstance(row, dict):
             continue
         start = str(row.get("from") or "").strip()
         end = str(row.get("to") or "").strip()
         condition = str(row.get("condition") or "").strip()
+        if name and end and end.casefold() == name.casefold():
+            continue
         if start and end and condition:
             lines.append(f"[[{start}]] evolves into [[{end}]] at {condition}.")
         elif end and condition:
@@ -659,6 +679,117 @@ def _pokemon_evolution_lines(record: dict) -> list[str]:
         elif end:
             lines.append(f"Evolves into [[{end}]].")
     return lines
+
+
+def _pokemon_box_evolution_lines(record: dict, name: str = "") -> list[str]:
+    lines = []
+    for row in record.get("evolves_from") or []:
+        if not isinstance(row, dict):
+            continue
+        start = str(row.get("from") or "").strip()
+        if start:
+            lines.append(f"Evolves from [[{start}]].")
+    for row in record.get("evolution") or []:
+        if not isinstance(row, dict):
+            continue
+        start = str(row.get("from") or "").strip()
+        end = str(row.get("to") or "").strip()
+        condition = str(row.get("condition") or "").strip()
+        if not end:
+            continue
+        if name and end.casefold() == name.casefold():
+            continue
+        if name and start and start.casefold() != name.casefold() and end.casefold() != name.casefold():
+            continue
+        if condition:
+            lines.append(f"Evolves into [[{end}]] at {condition}.")
+        else:
+            lines.append(f"Evolves into [[{end}]].")
+    return lines
+
+
+def national_dex_neighbors(name: str, dex_number: str = "") -> tuple[str, str]:
+    """Return the previous and next National Pokédex species."""
+    by_number = {int(number): species for species, number in NATIONAL_DEX.items() if str(number).isdigit()}
+    current = NATIONAL_DEX.get(name) or _pokemon_ndex(dex_number)
+    if not current or not str(current).isdigit():
+        return "", ""
+    number = int(current)
+    previous = ""
+    following = ""
+    for delta in range(1, 30):
+        if not previous and (number - delta) in by_number:
+            previous = by_number[number - delta]
+        if not following and (number + delta) in by_number:
+            following = by_number[number + delta]
+        if previous and following:
+            break
+    return previous, following
+
+
+def evolves_from_links(conn, species: str, record: dict | None = None) -> list[dict]:
+    """Find saved evolution rows that lead into this Pokémon."""
+    name = " ".join(str(species or "").split())
+    if not name:
+        return []
+    found = []
+    seen = set()
+    for row in _evolution_predecessors(conn).get(name.casefold(), []):
+        start = str(row.get("from") or "").strip()
+        key = start.casefold()
+        if not start or key in seen:
+            continue
+        seen.add(key)
+        found.append({"from": start, "condition": str(row.get("condition") or "").strip()})
+    if isinstance(record, dict):
+        for row in record.get("evolution") or []:
+            if not isinstance(row, dict):
+                continue
+            start = str(row.get("from") or "").strip()
+            end = str(row.get("to") or "").strip()
+            key = start.casefold()
+            if not start or end.casefold() != name.casefold() or start.casefold() == name.casefold() or key in seen:
+                continue
+            seen.add(key)
+            found.append({"from": start, "condition": str(row.get("condition") or "").strip()})
+    return found
+
+
+def _evolution_predecessors(conn) -> dict[str, list[dict]]:
+    if conn is None:
+        return {}
+    ensure_pokedex_tables(conn)
+    stamp_row = conn.execute(
+        "SELECT COUNT(*), TOTAL(LENGTH(COALESCE(evolution_json, ''))) FROM pokedex_info"
+    ).fetchone()
+    stamp = tuple(stamp_row) if stamp_row is not None else (0, 0)
+    cached = getattr(conn, "_evolution_predecessors", None)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    mapping: dict[str, list[dict]] = {}
+    seen: dict[str, set[str]] = {}
+    for saved in pokedex_catalog(conn):
+        for row in saved.get("evolution") or []:
+            if not isinstance(row, dict):
+                continue
+            start = str(row.get("from") or "").strip()
+            end = str(row.get("to") or "").strip()
+            if not start or not end or start.casefold() == end.casefold():
+                continue
+            key = end.casefold()
+            start_key = start.casefold()
+            used = seen.setdefault(key, set())
+            if start_key in used:
+                continue
+            used.add(start_key)
+            mapping.setdefault(key, []).append(
+                {"from": start, "condition": str(row.get("condition") or "").strip()}
+            )
+    try:
+        conn._evolution_predecessors = (stamp, mapping)
+    except Exception:
+        pass
+    return mapping
 
 
 def _pokemon_loot_lines(battle_loot: list[dict]) -> list[str]:

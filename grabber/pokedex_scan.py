@@ -17,7 +17,6 @@ _HEADER = re.compile(r"#\s*0*(\d{1,4})\s+(.+)$")
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 _HEIGHT = re.compile(r"(\d+(?:\.\d+)?)\s*m\b", re.IGNORECASE)
 _WEIGHT = re.compile(r"(\d+(?:\.\d+)?)\s*kg\b", re.IGNORECASE)
-_TOTAL = re.compile(r"total\s*:\s*(\d+)", re.IGNORECASE)
 _CATCH = re.compile(r"catch\s*rate\s*:?\s*(\d+)", re.IGNORECASE)
 _EV = re.compile(r"(\d+)\s*(HP|Attack|Defense|Sp\.?\s*Atk|Sp\.?\s*Def|Speed|SpA|SpD|Atk|Def|Spe)\b", re.IGNORECASE)
 _LEVEL = re.compile(r"^(?:lv\.?|level)\s*(\d+)\b", re.IGNORECASE)
@@ -75,6 +74,10 @@ _SKIP_EVO = {
     "cry",
     "hunt target",
     "back",
+    "encounter tracker",
+    "tracker",
+    "this pokémon does not evolve further.",
+    "this pokemon does not evolve further.",
 }
 
 
@@ -115,7 +118,13 @@ def read_pokedex_image(image: Image.Image) -> dict | None:
         return None
     header_lines = _ocr_light(image.crop(layout["header"]), "grabber-dex-header-", 3)
     species, dex_number = _parse_header(header_lines)
-    if not species:
+    if not species or not dex_number or not _looks_like_species(species):
+        header_lines += _ocr_crop(image.crop(layout["header"]), "grabber-dex-header-plain-", 3) or []
+        species, dex_number = _parse_header(header_lines)
+        if not species:
+            header_lines += _ocr_light(image.crop(layout["header"]), "grabber-dex-header-light4-", 4)
+            species, dex_number = _parse_header(header_lines)
+    if not species and not dex_number:
         return None
     found = {
         "species": species,
@@ -136,6 +145,25 @@ def read_pokedex_image(image: Image.Image) -> dict | None:
         plain = _parse_stats(_ocr_crop(right, "grabber-dex-stats-", 2) or [])
         light = _parse_stats(_ocr_light(right, "grabber-dex-stats-light-", 3))
         found.update(_merge_stats(plain, light))
+        if not found.get("weight") or not found.get("height"):
+            extra = _parse_stats(_ocr_crop(right, "grabber-dex-stats-", 3) or [])
+            if not found.get("weight") and extra.get("weight"):
+                found["weight"] = extra["weight"]
+            if not found.get("height") and extra.get("height"):
+                found["height"] = extra["height"]
+        found.update(_read_stat_rows(right))
+        from grabber.pokedex import computed_stat_total
+
+        total = computed_stat_total(found)
+        if total:
+            found["stat_total"] = total
+        else:
+            found.pop("stat_total", None)
+        if _ability_list_scrolled(right):
+            if found.get("ability") and not found.get("ability2"):
+                found["ability2"] = found.pop("ability")
+            else:
+                found.pop("ability", None)
     elif tab == "moves":
         found["moves"] = _read_moves(image, layout)
     elif tab == "evolution":
@@ -211,7 +239,7 @@ def _badge_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
             continue
         if box not in boxes:
             boxes.append(box)
-    boxes.sort(key=lambda box: (box[1], box[0]))
+    boxes.sort(key=lambda box: (box[0], box[1]))
     return boxes
 
 
@@ -402,7 +430,12 @@ def _right_panel(image: Image.Image, card: tuple[int, int, int, int], ev: tuple[
 
 
 def _near_card(badge: tuple[int, int, int, int], card: tuple[int, int, int, int]) -> bool:
-    return badge[0] >= card[0] - 8 and badge[2] <= card[2] + 8 and badge[1] >= card[1] and badge[3] <= card[3] + 12
+    return (
+        badge[0] >= card[0] - 8
+        and badge[2] <= card[2] + 8
+        and badge[1] >= card[3] - 100
+        and badge[3] <= card[3] + 16
+    )
 
 
 def _detect_tab(tab_lines: list[str], right: Image.Image) -> str:
@@ -446,28 +479,105 @@ def _ocr_ev(crop: Image.Image) -> list[str]:
     return lines
 
 
+_SPECIES_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9'’.\-♀♂ ]{0,28}$")
+_SKIP_SPECIES = {
+    "normal",
+    "shiny",
+    "cry",
+    "back",
+    "stats & abilities",
+    "moveset",
+    "evolution",
+    "hp",
+    "attack",
+    "defense",
+    "speed",
+    "abilities",
+    "catch rate",
+    "ev yield",
+    "base stats",
+    "pokémon data",
+    "pokemon data",
+}
+
+
+def valid_species_name(name: str) -> bool:
+    text = " ".join(str(name or "").split())
+    if not text or not _SPECIES_NAME.match(text):
+        return False
+    folded = text.casefold()
+    if folded in _SKIP_SPECIES or folded.startswith("total"):
+        return False
+    if any(part.isdigit() for part in text.split()):
+        return False
+    return True
+
+
+def valid_ability_name(name: str) -> bool:
+    text = " ".join(str(name or "").split())
+    if not valid_species_name(text):
+        return False
+    letters = sum(1 for char in text if char.isalpha())
+    if letters < 3 or letters < len(text.replace(" ", "")) * 0.7:
+        return False
+    if any(mark in text for mark in ("'", "’", '"', "`")) and letters < 6:
+        return False
+    if letters <= 5 and all(char.isupper() for char in text if char.isalpha()):
+        return False
+    return True
+
+
+def _looks_like_species(name: str) -> bool:
+    if not valid_species_name(name):
+        return False
+    if not name[:1].isupper():
+        return False
+    folded = name.casefold()
+    if folded.endswith("am") or folded.endswith("pm") or "tracker" in folded:
+        return False
+    if re.search(r"\d", name) and not re.fullmatch(r"[A-Z][a-z]+[0-9]", name):
+        return False
+    letters = [char for char in name if char.isalpha()]
+    if letters and all(char.isupper() for char in letters) and len(letters) <= 5:
+        return False
+    return True
+
+
 def _parse_header(lines: list[str]) -> tuple[str, str]:
     cleaned = [" ".join(line.split()) for line in lines if line and line.strip()]
     dex_number = ""
     species = ""
-    for line in cleaned:
+    dex_index = -1
+    for index, line in enumerate(cleaned):
         match = _HEADER.search(line)
         if match:
-            return _clean_species(match.group(2)), match.group(1).zfill(3)
+            name = _clean_species(match.group(2))
+            number = match.group(1).zfill(3)
+            dex_number = number
+            dex_index = index
+            if _looks_like_species(name):
+                return name, number
+            continue
         number = _DEX.search(line)
         if number and not dex_number:
             dex_number = number.group(1).zfill(3)
-            rest = _DEX.sub("", line).strip(" -:")
-            if rest:
-                species = _clean_species(rest)
-    if not species:
-        for line in cleaned:
-            if _DEX.search(line) or line.casefold() in {"normal", "shiny", "cry", "back"}:
+            dex_index = index
+            rest = _clean_species(_DEX.sub("", line).strip(" -:"))
+            if _looks_like_species(rest):
+                species = rest
+    if not species and dex_index >= 0:
+        for line in cleaned[dex_index + 1:]:
+            folded = line.casefold()
+            if _DEX.search(line) or folded in _SKIP_SPECIES or "tracker" in folded or "encounter" in folded or "total" in folded:
+                continue
+            if re.search(r"\d:\d{2}\s*[ap]m", folded) or folded.endswith("am") or folded.endswith("pm"):
                 continue
             name = _clean_species(line)
-            if name and name.casefold() not in {"stats & abilities", "moveset", "evolution"}:
+            if _looks_like_species(name):
                 species = name
                 break
+    if species and not dex_number:
+        species = ""
     return species, dex_number
 
 
@@ -503,7 +613,7 @@ def _read_types(image: Image.Image, layout: dict) -> str:
             matched = _type_from_color(crop)
         if matched and matched not in names:
             names.append(matched)
-    return " / ".join(names)
+    return " / ".join(names[:2])
 
 
 _TYPE_COLORS = {
@@ -549,48 +659,70 @@ def _type_from_color(crop: Image.Image) -> str:
     return best if best_score < 3500 else ""
 
 
+def _ev_stat_name(stat: str) -> str:
+    return {
+        "hp": "HP",
+        "attack": "Attack",
+        "atk": "Attack",
+        "defense": "Defense",
+        "def": "Defense",
+        "speed": "Speed",
+        "spe": "Speed",
+        "spatk": "Sp. Atk",
+        "spa": "Sp. Atk",
+        "spdef": "Sp. Def",
+        "spd": "Sp. Def",
+    }.get(re.sub(r"[^a-z]", "", stat.casefold()), stat)
+
+
+def _catch_rate_from_ev(cleaned: list[str], joined: str) -> str:
+    match = re.search(
+        r"catch\s*rate\s*:?\s*(\d+)(?!\s*(?:HP|Attack|Defense|Sp\.?\s*Atk|Sp\.?\s*Def|Speed)\b)",
+        joined,
+        re.IGNORECASE,
+    )
+    if match:
+        return match.group(1)
+    seen_label = False
+    for line in cleaned:
+        folded = line.casefold()
+        if "catch rate" in folded:
+            seen_label = True
+            digits = re.search(r"catch\s*rate\s*:?\s*(\d+)\s*$", line, re.IGNORECASE)
+            if digits:
+                return digits.group(1)
+            continue
+        if seen_label and _NUMBER.match(line):
+            return line
+    numbers = [line for line in cleaned if _NUMBER.match(line)]
+    return numbers[-1] if seen_label and numbers else ""
+
+
 def _parse_ev(lines: list[str]) -> dict:
     found = {}
     cleaned = [" ".join(line.split()) for line in lines if line and line.strip()]
     joined = " ".join(cleaned)
-    catch = _CATCH.search(joined)
-    if catch:
-        found["catch_rate"] = catch.group(1)
-    else:
-        for index, line in enumerate(cleaned):
-            if "catch rate" in line.casefold():
-                digits = re.search(r"(\d+)", line)
-                if digits:
-                    found["catch_rate"] = digits.group(1)
-                elif index + 1 < len(cleaned) and _NUMBER.match(cleaned[index + 1]):
-                    found["catch_rate"] = cleaned[index + 1]
-    ev = _EV.search(joined.replace("IHP", "1 HP").replace("lHP", "1 HP"))
-    if ev:
-        stat = ev.group(2)
-        stat = {
-            "hp": "HP",
-            "attack": "Attack",
-            "atk": "Attack",
-            "defense": "Defense",
-            "def": "Defense",
-            "speed": "Speed",
-            "spe": "Speed",
-        }.get(re.sub(r"[^a-z]", "", stat.casefold()), stat)
-        if "atk" in stat.casefold() and "sp" in joined.casefold():
-            pass
-        found["ev_yield"] = f"{ev.group(1)} {stat}"
-    else:
+    catch_rate = _catch_rate_from_ev(cleaned, joined)
+    if catch_rate:
+        found["catch_rate"] = catch_rate
+    joined_fix = joined.replace("IHP", "1 HP").replace("lHP", "1 HP").replace("|HP", "1 HP")
+    yields = []
+    seen = set()
+    for ev in _EV.finditer(joined_fix):
+        text = f"{ev.group(1)} {_ev_stat_name(ev.group(2))}"
+        if text not in seen:
+            yields.append(text)
+            seen.add(text)
+    if not yields:
         for line in cleaned:
             text = line.replace("IHP", "1 HP").replace("lHP", "1 HP").replace("|HP", "1 HP")
-            match = _EV.search(text)
-            if match:
-                found["ev_yield"] = f"{match.group(1)} {match.group(2)}"
-                break
-    if not found.get("ev_yield"):
-        joined_fix = joined.replace("IHP", "1 HP").replace("lHP", "1 HP").replace("|HP", "1 HP")
-        ev = _EV.search(joined_fix)
-        if ev:
-            found["ev_yield"] = f"{ev.group(1)} {ev.group(2)}"
+            for ev in _EV.finditer(text):
+                item = f"{ev.group(1)} {_ev_stat_name(ev.group(2))}"
+                if item not in seen:
+                    yields.append(item)
+                    seen.add(item)
+    if yields:
+        found["ev_yield"] = ", ".join(yields)
     return found
 
 
@@ -744,6 +876,8 @@ def _merge_stats(plain: dict, light: dict) -> dict:
             continue
         if key == "category" and str(value).casefold() in {"weight", "height", "gender", "category"}:
             continue
+        if key == "ability2" and merged.get("ability2"):
+            continue
         merged[key] = value
     if str(merged.get("category") or "").casefold() in {"weight", "height", "gender", "category"}:
         merged["category"] = plain.get("category") or light.get("category") or ""
@@ -760,9 +894,6 @@ def _parse_stats(lines: list[str]) -> dict:
     found: dict = {}
     cleaned = [" ".join(line.split()) for line in lines if line and line.strip()]
     joined = " | ".join(cleaned)
-    total = _TOTAL.search(joined)
-    if total:
-        found["stat_total"] = total.group(1)
     height = _HEIGHT.search(joined)
     if height:
         found["height"] = f"{height.group(1)} m"
@@ -832,6 +963,8 @@ def _parse_stats(lines: list[str]) -> dict:
             continue
         if len(line) > 40:
             description.append(line)
+        elif description and line.casefold() not in {"abilities", "hp", "attack", "defense", "speed"}:
+            description.append(line)
     if labels and numbers and len(numbers) >= len(labels):
         for key, value in zip(labels, numbers):
             found[key] = value
@@ -844,12 +977,16 @@ def _parse_stats(lines: list[str]) -> dict:
     regular = []
     hidden = ""
     for line in abilities:
+        cleaned_ability = re.sub(r"\s*\(hidden\)\s*", "", line, flags=re.IGNORECASE).strip()
         if "(hidden)" in line.casefold():
-            hidden = re.sub(r"\s*\(hidden\)\s*", "", line, flags=re.IGNORECASE).strip()
-        elif line.casefold() not in {"abilities"}:
-            regular.append(line)
+            if valid_ability_name(cleaned_ability):
+                hidden = cleaned_ability
+        elif line.casefold() not in {"abilities"} and valid_ability_name(cleaned_ability):
+            regular.append(cleaned_ability)
     if regular:
         found["ability"] = regular[0]
+    if len(regular) > 1:
+        found["ability2"] = regular[1]
     if hidden:
         found["hidden_ability"] = hidden
     if description:
@@ -857,31 +994,557 @@ def _parse_stats(lines: list[str]) -> dict:
     return found
 
 
+def _read_stat_rows(panel: Image.Image) -> dict:
+    pixels = panel.load()
+    width, height = panel.size
+    bands = []
+    start = None
+    end = 0
+    left_limit = max(1, int(width * 0.28))
+    for y in range(int(height * 0.28), int(height * 0.86)):
+        bright = 0
+        for x in range(0, left_limit, 2):
+            r, g, b = pixels[x, y]
+            if r > 170 and g > 170 and b > 170:
+                bright += 1
+        if bright > 4:
+            if start is None:
+                start = y
+            end = y
+        elif start is not None:
+            if end - start >= 8:
+                bands.append((start, end))
+            start = None
+    if start is not None and end - start >= 8:
+        bands.append((start, end))
+    found = {}
+    order = ("hp", "attack", "defense", "spatk", "spdef", "speed")
+    in_stats = False
+    next_stat = 0
+    for top, bottom in bands:
+        crop = panel.crop((0, max(0, top - 4), left_limit, min(height, bottom + 6)))
+        lines = _ocr_crop(crop, "grabber-dex-stat-row-", 3) or []
+        text = " ".join(lines)
+        folded = re.sub(r"[^a-z0-9]+", " ", text.casefold()).strip()
+        if "base stats" in folded or folded.startswith("base"):
+            in_stats = True
+            next_stat = 0
+            continue
+        if folded.startswith("abilit"):
+            break
+        if not in_stats:
+            continue
+        key = ""
+        if folded.startswith("hp") or folded == "hp":
+            key = "hp"
+        elif "attack" in folded and "sp" not in folded and not folded.startswith("s "):
+            key = "attack"
+        elif "defense" in folded and "def" in folded and "sp" not in folded and "atk" not in folded:
+            key = "defense"
+        elif "atk" in folded:
+            key = "spatk"
+        elif "def" in folded:
+            key = "spdef"
+        elif "speed" in folded or "eed" in folded:
+            key = "speed"
+        elif next_stat < len(order):
+            key = order[next_stat]
+        number = re.search(r"(\d{1,3})\b", text)
+        if key and number:
+            found[key] = number.group(1)
+            if key in order:
+                next_stat = order.index(key) + 1
+    return found
+
+
+def _ability_list_scrolled(panel: Image.Image) -> bool:
+    pixels = panel.load()
+    width, height = panel.size
+    bands = []
+    start = None
+    end = 0
+    for y in range(int(height * 0.68), height - 2):
+        ink = 0
+        for x in range(24, int(width * 0.42), 2):
+            r, g, b = pixels[x, y]
+            if b > 120 and g > 70 and r < 170 and b > r:
+                ink += 1
+            elif r > 160 and g > 130 and b < 100:
+                ink += 1
+        if ink > 4:
+            if start is None:
+                start = y
+            end = y
+        elif start is not None:
+            if end - start + 1 >= 3:
+                bands.append(end - start + 1)
+            start = None
+    if start is not None and end - start + 1 >= 3:
+        bands.append(end - start + 1)
+    if len(bands) < 2:
+        return False
+    return bands[0] <= 10 and max(bands[1:]) >= 16
+
+
 def _read_moves(image: Image.Image, layout: dict) -> dict:
     right = layout["right"]
     panel = image.crop(right)
-    table = panel.crop((0, int(panel.height * 0.16), panel.width, int(panel.height * 0.62)))
-    lines = _ocr_crop(table, "grabber-dex-moves-", 2) or []
-    if len(lines) < 4:
-        lines = _ocr_crop(panel, "grabber-dex-moves-full-", 2) or []
-    text = " ".join(lines).casefold()
-    kind = "level_up"
-    if ("tm / hm" in text or "tm/hm" in text) and "lvl" not in text and "lvi" not in text and "level up" not in text:
-        kind = "tm"
-    parsed = _parse_move_table(lines, kind)
+    kind = _moves_kind(panel)
+    parsed = _read_move_rows(panel, kind)
     if not parsed:
-        parsed = _move_rows(panel)
-        last_level = ""
-        filled = []
-        for row in parsed:
-            if kind == "level_up":
-                if row.get("level"):
-                    last_level = row["level"]
-                elif last_level:
-                    row["level"] = last_level
-            filled.append(row)
-        parsed = filled
+        table = panel.crop((0, int(panel.height * 0.16), panel.width, int(panel.height * 0.96)))
+        lines = _ocr_crop(table, "grabber-dex-moves-", 2) or []
+        if len(lines) < 4:
+            lines = _ocr_crop(panel, "grabber-dex-moves-full-", 2) or []
+        parsed = _parse_move_table(lines, kind)
     return {kind: parsed, "level_up" if kind == "tm" else "tm": []}
+
+
+def _level_column_crop(crop: Image.Image) -> Image.Image:
+    width, height = crop.size
+    return crop.crop((0, 0, max(1, int(width * 0.12)), height))
+
+
+def _classify_tm_letter(glyph: Image.Image) -> str:
+    gray = glyph.convert("L").resize((10, 16), Image.Resampling.NEAREST)
+    pixels = gray.load()
+    bits = [[1 if pixels[x, y] > 80 else 0 for x in range(10)] for y in range(16)]
+    top = sum(bits[1])
+    mid = sum(bits[8])
+    left = sum(bits[y][1] for y in range(2, 15))
+    right = sum(bits[y][8] for y in range(2, 15))
+    center = sum(bits[y][4] or bits[y][5] for y in range(4, 15))
+    if top >= 8 and center >= 8 and left <= 3 and right <= 3:
+        return "T"
+    if left >= 8 and right >= 8 and (bits[5][4] or bits[5][5] or bits[6][4] or bits[6][5]):
+        return "M"
+    if left >= 8 and right >= 8 and mid >= 6 and not bits[4][4] and not bits[4][5]:
+        return "H"
+    return ""
+
+
+def _read_level_mark(crop: Image.Image) -> str:
+    boxes = [box for box in _glyph_boxes(crop, _move_ink) if box[3] - box[1] >= 14]
+    if len(boxes) != 2:
+        return ""
+    letters = "".join(_classify_tm_letter(crop.crop(box)) for box in boxes)
+    if letters in {"TM", "HM"}:
+        return letters
+    return ""
+
+
+def _merge_stacked_glyphs(boxes: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:
+    """Join vertically split pieces of one level digit, such as a broken 3."""
+    ordered = sorted(boxes, key=lambda box: (box[1], box[0]))
+    merged: list[tuple[int, int, int, int]] = []
+    for box in ordered:
+        if merged:
+            prev = merged[-1]
+            overlap = min(prev[2], box[2]) - max(prev[0], box[0])
+            gap = box[1] - prev[3]
+            height = max(prev[3], box[3]) - min(prev[1], box[1])
+            width = max(prev[2], box[2]) - min(prev[0], box[0])
+            if overlap > 0 and -2 <= gap <= 2 and height <= 28 and width <= 16:
+                merged[-1] = (
+                    min(prev[0], box[0]),
+                    min(prev[1], box[1]),
+                    max(prev[2], box[2]),
+                    max(prev[3], box[3]),
+                )
+                continue
+        merged.append(box)
+    return sorted(merged, key=lambda box: box[0])
+
+
+def _level_digit_boxes(crop: Image.Image) -> list[tuple[int, int, int, int]]:
+    boxes = _merge_stacked_glyphs(_glyph_boxes(crop, _move_ink))
+    return [box for box in boxes if box[3] - box[1] >= 14]
+
+
+def _read_level_number(crop: Image.Image) -> str:
+    raw = _merge_stacked_glyphs(_glyph_boxes(crop, _move_ink))
+    if any(box[3] - box[1] < 18 for box in raw):
+        return ""
+    boxes = _level_digit_boxes(crop)
+    if not boxes or len(boxes) > 3:
+        return ""
+    digits = [_classify_pokedex_digit(crop.crop(box)) for box in boxes]
+    if not digits or not all(digits):
+        return ""
+    value = "".join(digits)
+    if value.isdigit() and int(value) <= 100:
+        return value
+    return ""
+
+
+def _level_ocr_lines(crop: Image.Image) -> list[str]:
+    """Keep trying level OCR until a usable 0-100 number or TM/HM mark appears."""
+    collected: list[str] = []
+    for scale in (3, 4):
+        collected.extend(_ocr_crop(crop, "grabber-dex-move-lvl-", scale) or [])
+        if _usable_level_ocr(collected):
+            return collected
+    collected.extend(_ocr_padded(crop, "grabber-dex-move-lvl-", 4))
+    return collected
+
+
+def _usable_level_ocr(lines: list[str]) -> bool:
+    for line in lines:
+        text = " ".join(line.split())
+        folded = text.casefold()
+        if folded in {"tm", "hm"} or re.match(r"^(tm|hm)\s*\d+$", folded):
+            return True
+        if _NUMBER.match(folded) and int(folded) <= 100:
+            return True
+    return False
+
+
+def _moves_kind(panel: Image.Image) -> str:
+    width, height = panel.size
+    pixels = panel.load()
+    bands = []
+    start = None
+    end = 0
+    for y in range(int(height * 0.18), int(height * 0.98)):
+        bright = 0
+        for x in range(int(width * 0.10), int(width * 0.55), 3):
+            r, g, b = pixels[x, y]
+            if r > 150 and g > 150 and b > 150:
+                bright += 1
+        if bright > 3:
+            if start is None:
+                start = y
+            end = y
+        elif start is not None:
+            if end - start >= 8:
+                bands.append((start, end))
+            start = None
+    if start is not None and end - start >= 8:
+        bands.append((start, end))
+    tm_marks = 0
+    level_marks = 0
+    for top, bottom in bands:
+        crop = panel.crop((0, max(0, top - 8), width, min(height, bottom + 10)))
+        mark = _read_level_mark(_level_column_crop(crop))
+        if mark in {"TM", "HM"}:
+            tm_marks += 1
+        elif mark:
+            level_marks += 1
+    if tm_marks >= 2 and tm_marks > level_marks:
+        return "tm"
+    body = panel.crop((0, int(height * 0.16), int(width * 0.18), int(height * 0.92)))
+    lines = _ocr_crop(body, "grabber-dex-move-kind-", 3) or []
+    text = " ".join(lines).casefold()
+    if " tm" in f" {text}" or text.startswith("tm"):
+        return "tm"
+    return "level_up"
+
+
+def _read_move_rows(panel: Image.Image, kind: str) -> list[dict]:
+    pixels = panel.load()
+    width, height = panel.size
+    bands = []
+    start = None
+    end = 0
+    for y in range(int(height * 0.18), int(height * 0.98)):
+        bright = 0
+        for x in range(int(width * 0.10), int(width * 0.55), 3):
+            r, g, b = pixels[x, y]
+            if r > 150 and g > 150 and b > 150:
+                bright += 1
+        if bright > 3:
+            if start is None:
+                start = y
+            end = y
+        elif start is not None:
+            if end - start >= 8:
+                bands.append((start, end))
+            start = None
+    if start is not None and end - start >= 8:
+        bands.append((start, end))
+    rows = []
+    last_level = ""
+    for top, bottom in bands:
+        if bottom - top < 14:
+            continue
+        crop = panel.crop((0, max(0, top - 8), width, min(height, bottom + 10)))
+        parsed = _parse_move_band(crop, kind)
+        if not parsed or not _complete_move_row(parsed, kind):
+            continue
+        if kind == "level_up":
+            if parsed.get("level"):
+                last_level = parsed["level"]
+            elif last_level:
+                parsed["level"] = last_level
+        rows.append(parsed)
+    return rows
+
+
+def _complete_move_row(parsed: dict, kind: str) -> bool:
+    name = str(parsed.get("move") or "")
+    if not name or any(ch.isdigit() for ch in name):
+        return False
+    if kind == "tm" and parsed.get("tm") not in {"TM", "HM"}:
+        return False
+    if kind == "level_up" and not parsed.get("level") and not parsed.get("pp"):
+        return False
+    if not parsed.get("pp") and not parsed.get("accuracy") and not parsed.get("power"):
+        return False
+    return True
+
+
+def _ocr_short_move_name(name_crop: Image.Image) -> list[str]:
+    """Short names such as Fly often OCR only after a tight crop and a large scale."""
+    boxes = [box for box in _glyph_boxes(name_crop, _move_ink) if box[3] - box[1] >= 12]
+    if not boxes:
+        return _ocr_crop(name_crop, "grabber-dex-move-name-plain-", 10) or []
+    left = max(0, min(box[0] for box in boxes) - 8)
+    right = min(name_crop.width, max(box[2] for box in boxes) + 8)
+    tight = name_crop.crop((left, 0, max(left + 1, right), name_crop.height))
+    for scale in (8, 10):
+        lines = _ocr_crop(tight, "grabber-dex-move-name-short-", scale) or []
+        if any(_MOVE_NAME.match(" ".join(line.split())) for line in lines):
+            return lines
+        padded = _ocr_padded(tight, "grabber-dex-move-name-short-", scale)
+        if any(_MOVE_NAME.match(" ".join(line.split())) for line in padded):
+            return padded
+    return _ocr_crop(name_crop, "grabber-dex-move-name-plain-", 10) or []
+
+
+def _ocr_padded(crop: Image.Image, prefix: str, scale: int = 4) -> list[str]:
+    padded = Image.new("RGB", (crop.width + 48, crop.height + 48), (0, 0, 0))
+    padded.paste(crop, (24, 24))
+    lines = _ocr_crop(padded, prefix, scale) or []
+    if lines:
+        return lines
+    return _ocr_light(padded, prefix + "light-", scale)
+
+
+def _parse_move_band(crop: Image.Image, kind: str) -> dict | None:
+    width, height = crop.size
+    level_crop = _level_column_crop(crop)
+    name_crop = crop.crop((int(width * 0.11), 0, max(int(width * 0.12) + 1, int(width * 0.58)), height))
+    power = _move_cell_value(crop.crop((int(width * 0.695), 0, int(width * 0.770), height)))
+    accuracy = _move_cell_value(crop.crop((int(width * 0.765), 0, int(width * 0.845), height)))
+    pp = _move_cell_value(crop.crop((int(width * 0.840), 0, int(width * 0.915), height)))
+    mark = _read_level_mark(level_crop)
+    level_lines = [] if mark else _level_ocr_lines(level_crop)
+    name_lines = _ocr_padded(name_crop, "grabber-dex-move-name-", 4)
+    name_lines += _ocr_crop(name_crop, "grabber-dex-move-name-plain-", 5) or []
+    if not any(_MOVE_NAME.match(" ".join(line.split())) for line in name_lines):
+        name_lines += _ocr_short_move_name(name_crop)
+    level = "" if mark else _read_level_number(level_crop)
+    tm = mark if mark in {"TM", "HM"} else ""
+    for line in level_lines:
+        text = " ".join(line.split())
+        folded = text.casefold()
+        if folded in {"tm", "hm"} or re.match(r"^(tm|hm)\s*\d+$", folded):
+            tm = text.upper().replace(" ", "")
+            continue
+        if not level and _NUMBER.match(folded) and int(folded) <= 100:
+            level = folded
+    candidates = []
+    for line in name_lines:
+        text = " ".join(line.split())
+        folded = text.casefold()
+        if folded in _SKIP_MOVES or folded in {"tm", "hm", "lvl", "lvi"}:
+            continue
+        if _MOVE_NAME.match(text) and not any(ch.isdigit() for ch in text):
+            candidates.append(_clean_move_name(text))
+    if not candidates:
+        left = crop.crop((0, 0, int(width * 0.62), height))
+        whole = _ocr_padded(left, "grabber-dex-move-left-", 4)
+        whole += _ocr_crop(left, "grabber-dex-move-left-plain-", 4) or []
+        for line in whole:
+            text = " ".join(line.split())
+            folded = text.casefold()
+            if folded in _SKIP_MOVES or folded in {"tm", "hm"}:
+                continue
+            if kind == "level_up" and _NUMBER.match(folded) and int(folded) <= 100 and not level:
+                level = folded
+                continue
+            if _MOVE_NAME.match(text) and not any(ch.isdigit() for ch in text):
+                candidates.append(_clean_move_name(text))
+    titled = [name for name in candidates if _title_move_name(name)]
+    move = max(titled or candidates, key=len) if candidates else ""
+    if not move:
+        return None
+    if power == "" and pp:
+        power = "—"
+    if accuracy == "" and pp:
+        accuracy = "—"
+    return {
+        "level": level if kind == "level_up" else "",
+        "move": move,
+        "power": power,
+        "accuracy": accuracy,
+        "pp": pp if pp != "—" else pp,
+        "tm": tm if kind == "tm" else "",
+    }
+
+
+def _clean_move_name(name: str) -> str:
+    text = " ".join(str(name or "").split())
+    fixes = {
+        "ouick attack": "Quick Attack",
+        "aqility": "Agility",
+        "winq attack": "Wing Attack",
+        "wina attack": "Wing Attack",
+        "hoost": "Roost",
+    }
+    fixed = fixes.get(text.casefold(), text)
+    if fixed and fixed == fixed.casefold():
+        return fixed.title()
+    return fixed
+
+
+def _title_move_name(name: str) -> bool:
+    words = str(name or "").split()
+    if not words:
+        return False
+    return all(word[:1].isupper() and (len(word) == 1 or word[1:].islower() or word.isupper()) for word in words)
+
+
+def _move_values_from_strip(crop: Image.Image) -> tuple[str, str, str]:
+    lines = _ocr_crop(crop, "grabber-dex-move-strip-", 5) or []
+    lines += _ocr_light(crop, "grabber-dex-move-strip-light-", 5)
+    values = []
+    for line in lines:
+        for token in " ".join(line.split()).replace("IOO", "100").replace("ioo", "100").split():
+            if _NUMBER.match(token) or token in {"—", "-", "–", "−"}:
+                values.append("—" if token in {"—", "-", "–", "−"} else token)
+    # Keep the first complete reading; later OCR passes often repeat the same numbers.
+    compact = []
+    for value in values:
+        if compact and compact[-1] == value and len(compact) >= 3:
+            continue
+        compact.append(value)
+    if len(compact) >= 3:
+        return compact[0], compact[1], compact[2]
+    width = crop.width
+    dashes = [
+        _looks_like_dash(crop.crop((0, 0, width // 3, crop.height))),
+        _looks_like_dash(crop.crop((width // 3, 0, (2 * width) // 3, crop.height))),
+        _looks_like_dash(crop.crop(((2 * width) // 3, 0, width, crop.height))),
+    ]
+    if len(compact) == 2:
+        if dashes[0]:
+            return "—", compact[0], compact[1]
+        if dashes[1]:
+            return compact[0], "—", compact[1]
+        return compact[0], compact[1], ""
+    if len(compact) == 1:
+        return "—" if dashes[0] else "", "—" if dashes[1] else "", compact[0]
+    return "", "", ""
+
+
+def _move_cell_value(crop: Image.Image) -> str:
+    glyphs = _read_move_glyphs(crop)
+    if glyphs:
+        return glyphs
+    padded = Image.new("RGB", (crop.width + 36, crop.height + 36), (0, 0, 0))
+    padded.paste(crop, (18, 18))
+    lines = _ocr_crop(padded, "grabber-dex-move-cell-", 8) or []
+    if not lines:
+        lines = _ocr_crop(crop, "grabber-dex-move-cell-", 5) or []
+    if not lines:
+        lines = _ocr_light(crop, "grabber-dex-move-cell-light-", 5)
+    for line in lines:
+        text = " ".join(line.split()).replace("ioo", "100").replace("IOO", "100")
+        if _NUMBER.match(text):
+            return text
+        if text in {"—", "-", "–", "−"}:
+            return "—"
+    if _looks_like_dash(crop):
+        return "—"
+    return ""
+
+
+def _move_ink(color: tuple[int, int, int]) -> bool:
+    r, g, b = color
+    return r > 150 and g > 150 and b > 150
+
+
+def _read_move_glyphs(crop: Image.Image) -> str:
+    if _looks_like_dash(crop) and not _glyph_boxes(crop, _move_ink):
+        return "—"
+    boxes = _glyph_boxes(crop, _move_ink)
+    if not boxes:
+        return "—" if _looks_like_dash(crop) else ""
+    digits = []
+    for box in boxes:
+        glyph = crop.crop(box)
+        if glyph.width >= glyph.height * 1.3 and glyph.height <= 8:
+            return "—"
+        digit = _classify_pokedex_digit(glyph)
+        if not digit:
+            return ""
+        digits.append(digit)
+    return "".join(digits)
+
+
+def _classify_pokedex_digit(glyph: Image.Image) -> str:
+    if glyph.width <= 8:
+        return "1"
+    gray = glyph.convert("L").resize((10, 16), Image.Resampling.NEAREST)
+    pixels = gray.load()
+    bits = [[1 if pixels[x, y] > 80 else 0 for x in range(10)] for y in range(16)]
+    top = sum(bits[1])
+    mid = sum(bits[8])
+    bot = sum(bits[14])
+    left_top = sum(bits[y][1] for y in range(2, 7))
+    left_bot = sum(bits[y][1] for y in range(9, 15))
+    right_top = sum(bits[y][8] for y in range(2, 7))
+    right_bot = sum(bits[y][8] for y in range(9, 15))
+    hole = bits[8][4] == 0 and bits[8][5] == 0 and bits[4][4] == 0 and bits[12][5] == 0
+    mid_bar = bits[7][4] or bits[7][5] or bits[6][4] or bits[6][5]
+    upper_right_open = not bits[5][7] and not bits[5][8]
+    lower_left = bits[9][1] or bits[9][2] or bits[10][1] or bits[10][2]
+    right_stem = sum(bits[y][7] for y in range(10, 16))
+    lower_left_wall = bits[10][1] or bits[10][2] or bits[11][1] or bits[11][2]
+    if hole and not mid_bar and top >= 4 and bot >= 4 and left_top >= 3 and right_top >= 3 and lower_left_wall:
+        return "0"
+    open_gap = (not bits[9][1] and not bits[10][1]) or (not bits[10][1] and not bits[11][1])
+    if top >= 5 and left_top >= 3 and right_top >= 3 and right_bot >= 4 and open_gap and bot >= 5:
+        return "9"
+    lower_left_gap = not bits[11][1] and not bits[12][1] and not bits[11][2] and not bits[12][2]
+    if top >= 6 and left_top >= 3 and right_top <= 2 and right_bot >= 3 and bot >= 5 and lower_left_gap:
+        return "5"
+    if mid_bar and left_top >= 3 and left_bot >= 3 and right_bot >= 3 and upper_right_open and lower_left and bot >= 5 and not lower_left_gap:
+        return "6"
+    if top >= 6 and mid_bar and bot >= 5 and left_top >= 3 and left_bot >= 3 and right_top >= 3 and right_bot >= 3:
+        return "8"
+    if top >= 6 and right_top >= 3 and right_bot <= 2 and left_bot <= 2 and bot <= 4:
+        return "7"
+    if top >= 6 and left_top >= 3 and right_top <= 2 and right_bot >= 3:
+        return "5"
+    if top >= 5 and left_top <= 2 and right_bot >= 4 and bot >= 4:
+        return "3"
+    if top <= 4 and bot <= 4 and mid >= 4 and right_stem >= 4 and sum(bits[10]) >= 6:
+        return "4"
+    if top >= 5 and right_top >= 3 and bot >= 6 and right_bot <= 2 and left_bot <= 3:
+        return "2"
+    return ""
+
+
+def _looks_like_dash(crop: Image.Image) -> bool:
+    gray = crop.convert("L")
+    pixels = gray.load()
+    width, height = gray.size
+    if width < 6 or height < 6:
+        return False
+    mid = height // 2
+    ink = 0
+    rows = 0
+    for y in range(max(0, mid - 3), min(height, mid + 4)):
+        row_ink = 0
+        for x in range(width):
+            if pixels[x, y] > 130:
+                row_ink += 1
+        if row_ink:
+            rows += 1
+            ink += row_ink
+    return rows <= 5 and 4 <= ink <= max(8, int(width * 0.55))
 
 
 def _parse_move_table(lines: list[str], kind: str) -> list[dict]:
@@ -1081,9 +1744,9 @@ def _parse_evolution(lines: list[str], species: str) -> list[dict]:
         if _LEVEL.match(line) or "stone" in folded or "trade" in folded or "friend" in folded or folded.startswith("use "):
             conditions.append(line)
             continue
-        if folded in {"evolutlon", "evolutionary", "line"}:
+        if folded in {"evolutlon", "evolutionary", "line"} or "does not evolve" in folded:
             continue
-        if _MOVE_NAME.match(line) and line.casefold() not in _SKIP_EVO:
+        if _looks_like_species(line) and line.casefold() not in _SKIP_EVO:
             names.append(line)
     ordered = []
     for name in names:

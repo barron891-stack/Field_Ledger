@@ -81,12 +81,12 @@ TOUR_STEPS = (
         "body": (
             "The Log tab is the play record. "
             "New harvest, battle, and note rows start as raw. "
-            "Location, tracker, and session rows are confirmed when they are saved."
+            "Location, tracker, and session rows are confirmed when they are saved. A tracker or battle row that attributes a Pokémon to a city, town, or shop is rejected, because those places have no natural spawns."
         ),
         "player_body": (
             "The Log tab is the play record. "
             "In Player mode, new rows stay raw. "
-            "Harvest items, battle loot, and Pokémon still show from those raw rows."
+            "Harvest items, battle loot, and Pokémon still show from those raw rows. A Pokémon row attributed to a city, town, or shop is rejected."
         ),
         "tab": "Log",
         "target": "tab:Log",
@@ -142,6 +142,7 @@ TOUR_STEPS = (
         "title": "Items tab",
         "body": (
             "The Items tab lists harvest items, scanned shop items, and starter-pack samples. "
+            "Search finds an item by name, category, wiki page, or description. "
             "Choose an item to see its thumbnail, description, stores, locations, skill unlocks, and harvest XP."
         ),
         "tab": "Items",
@@ -162,6 +163,7 @@ TOUR_STEPS = (
         "body": (
             "Needs review lists unfinished names or descriptions. "
             "Wiki differs lists pages that no longer match the grabber. "
+            "Check for Errors looks at the selected item when you click it. If a misspelled move is found, you can accept a suggestion, decline it, or type the correct word. "
             "After you correct an item, click Save description. Preview wiki page shows the stub beside the current wiki text."
         ),
         "tab": "Items",
@@ -190,8 +192,8 @@ TOUR_STEPS = (
     {
         "title": "Pokémon tab",
         "body": (
-            "The Pokémon tab lists species from the shiny tracker, with encounter counts and the routes they were found at. "
-            "Show in log opens those tracker and battle rows. Preview wiki draft shows the PokémonBox page the grabber would publish."
+            "The Pokémon tab lists species from the shiny tracker, with the wiki Pokédex number, encounter counts, the routes they were found at, and whether the wiki page matches the grabber. Search finds a Pokémon by number, name, route, or wiki page. Click a column heading to sort, including by Pokédex number. Cities, towns, and shops are left out of Routes found. Needs review lists Pokémon with no Pokédex number, or with scanned Pokédex text that looks wrong. Check all entries for errors checks every Pokémon. Check for Errors in the Pokémon panel checks only the selected Pokémon. Show Declined lists declined move spellings for that Pokémon so an accidental decline can be undone. Those checks look for misspelled moves and names, and a misspelled move can be accepted, declined, or typed correctly. "
+            "Preview wiki draft sits on the same row as Edit Pokédex. Tracker updates and Log entries open those lists in their own windows. Edit entry sits next to Log entries, above the wild battles. Show in log sits in the Log entries window and opens those tracker and battle rows. Preview wiki draft shows the PokémonBox page the grabber would publish, including previous and next Pokédex links and Evolves from when that scan is saved."
         ),
         "tab": "Pokémon",
         "target": "tab:Pokémon",
@@ -200,7 +202,7 @@ TOUR_STEPS = (
         "title": "Pokédex scan",
         "body": (
             "Click Pokédex scan, open a Pokémon's details in the game, and switch Stats & Abilities, Moveset, and Evolution. "
-            "The scan saves the stats, moves, and evolution."
+            "The scan saves the stats, moves, and evolution. The grabber adds the six scanned base stats for the total. The Pokémon tab lists each of those fields on its own line. Edit Pokédex, or double-click the Pokédex details, to correct a missed or misread field. Check all entries for errors, or Check for Errors, can correct a misspelled move without opening the full editor."
         ),
         "tab": "Pokémon",
         "target": "pokedex_scan_button",
@@ -219,7 +221,7 @@ TOUR_STEPS = (
         "title": "Wiki menu",
         "body": (
             "Wiki login saves your bot password on this computer. "
-            "Update wiki pages downloads the current titles. "
+            "Update wiki pages downloads the current titles and checks item and Pokémon pages against the wiki. "
             "Send confirmed logs packs a zip for the wiki admin."
         ),
         "player_body": (

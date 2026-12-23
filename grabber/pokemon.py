@@ -3,14 +3,51 @@
 from __future__ import annotations
 
 import json
+import re
 
 from grabber.items import location_before, named_place
-from grabber.store import delete_events
+from grabber.store import delete_events, set_status
+
+_FOUND_AT = re.compile(r"\s*Found at [^.]*\.", re.IGNORECASE)
+
+
+_SHOP_NAMES = {
+    "azalea farmers market",
+    "azalea market",
+    "bike shop",
+    "cherrygrove mart",
+    "goldenrod department store",
+    "poké mart",
+    "poke mart",
+    "silph co department store",
+    "silph co. department store",
+    "violet market",
+}
+_SHOP_ENDINGS = (" market", " mart", " shop", " store")
+
+
+def is_settlement(location: str) -> bool:
+    """Cities and towns do not have Pokémon spawns."""
+    place = named_place(location).casefold()
+    return place.endswith(" city") or place.endswith(" town")
+
+
+def is_shop(location: str) -> bool:
+    """Shops do not have Pokémon spawns."""
+    place = named_place(location).casefold()
+    if not place:
+        return False
+    if place in _SHOP_NAMES or place.endswith("/inventory"):
+        return True
+    return place.endswith(_SHOP_ENDINGS) or " department store" in place
 
 
 def usable_route(location: str) -> str:
-    """Return a named route. A bare Johto map load is not a route."""
-    return named_place(location)
+    """Return a spawn route. Johto map loads, cities, towns, and shops are not routes."""
+    place = named_place(location)
+    if not place or is_settlement(place) or is_shop(place):
+        return ""
+    return place
 
 
 def latest_area(conn) -> str:
@@ -34,10 +71,19 @@ def _is_species_row(row, fields: dict) -> bool:
     return row["kind"] == "tracker" and subject and subject != "Shiny log" and "species_id" in fields
 
 
+def tracker_summary_with_route(summary: str, location: str) -> str:
+    """Put the route on a tracker summary the same way harvest rows do."""
+    cleaned = _FOUND_AT.sub("", summary or "").strip()
+    place = named_place(location)
+    if not place:
+        return cleaned
+    return f"{cleaned} Found at {place}.".strip()
+
+
 def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> str:
-    """Save the route onto one species tracker row."""
+    """Save the route onto one species tracker row and mention it in the summary."""
     row = conn.execute(
-        "SELECT id, kind, subject, fields_json FROM events WHERE id = ?",
+        "SELECT id, kind, subject, summary, fields_json FROM events WHERE id = ?",
         (event_id,),
     ).fetchone()
     if row is None:
@@ -45,15 +91,22 @@ def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> 
     fields = _fields(row)
     if not _is_species_row(row, fields):
         return ""
-    place = usable_route(location or "") or usable_route(location_before(conn, event_id))
+    place = named_place(location or "") or named_place(location_before(conn, event_id))
+    summary = tracker_summary_with_route(row["summary"] or "", place)
     if not place:
+        if fields.get("location") or summary != (row["summary"] or ""):
+            fields.pop("location", None)
+            conn.execute(
+                "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
+                (summary, json.dumps(fields, ensure_ascii=False), event_id),
+            )
         return ""
-    if fields.get("location") == place:
+    if fields.get("location") == place and summary == (row["summary"] or ""):
         return place
     fields["location"] = place
     conn.execute(
-        "UPDATE events SET fields_json = ? WHERE id = ?",
-        (json.dumps(fields, ensure_ascii=False), event_id),
+        "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
+        (summary, json.dumps(fields, ensure_ascii=False), event_id),
     )
     return place
 
@@ -74,22 +127,20 @@ def backfill_tracker_locations(conn) -> int:
     """Fill location on species tracker rows that do not have it yet."""
     updated = 0
     for row in conn.execute(
-        "SELECT id, kind, subject, fields_json FROM events WHERE kind = 'tracker' ORDER BY id"
+        "SELECT id, kind, subject, summary, fields_json FROM events WHERE kind = 'tracker' ORDER BY id"
     ):
         fields = _fields(row)
         if not _is_species_row(row, fields):
             continue
         saved = str(fields.get("location") or "").strip()
-        current = usable_route(location_before(conn, int(row["id"])))
-        if saved and usable_route(saved) and saved == current:
+        current = named_place(location_before(conn, int(row["id"])))
+        summary = row["summary"] or ""
+        wanted = tracker_summary_with_route(summary, current)
+        if saved and named_place(saved) and saved == current and summary == wanted:
             continue
         if not current:
-            if saved:
-                fields.pop("location", None)
-                conn.execute(
-                    "UPDATE events SET fields_json = ? WHERE id = ?",
-                    (json.dumps(fields, ensure_ascii=False), int(row["id"])),
-                )
+            if saved or summary != wanted:
+                stamp_tracker_location(conn, int(row["id"]), location="")
                 updated += 1
             continue
         if stamp_tracker_location(conn, int(row["id"]), location=current):
@@ -109,10 +160,46 @@ def drop_johto_tracker_rows(conn) -> int:
         if not _is_species_row(row, fields):
             continue
         place = str(fields.get("location") or "").strip() or location_before(conn, int(row["id"]))
-        if place and not usable_route(place):
+        if place and not named_place(place):
             doomed.append(int(row["id"]))
     if doomed:
         delete_events(conn, doomed)
+        conn.commit()
+    return len(doomed)
+
+
+def _battle_names_pokemon(row, fields: dict) -> bool:
+    if fields.get("item") and str(fields.get("species") or row["subject"] or "").strip():
+        return True
+    if fields.get("caught"):
+        return True
+    wild = [name for name in (fields.get("wild_species") or fields.get("wild_seen") or []) if name]
+    return bool(wild) or str(fields.get("battle_type") or "").casefold() == "wild"
+
+
+def reject_settlement_pokemon_rows(conn) -> int:
+    """Reject tracker and battle rows that attribute a Pokémon to a city, town, or shop."""
+    doomed: list[int] = []
+    for row in conn.execute(
+        """
+        SELECT id, kind, subject, summary, fields_json, status
+        FROM events
+        WHERE kind IN ('tracker', 'battle') AND status != 'rejected'
+        ORDER BY id
+        """
+    ):
+        fields = _fields(row)
+        place = named_place(str(fields.get("location") or "").strip()) or named_place(
+            location_before(conn, int(row["id"]))
+        )
+        if not is_settlement(place) and not is_shop(place):
+            continue
+        if row["kind"] == "tracker" and _is_species_row(row, fields):
+            doomed.append(int(row["id"]))
+        elif row["kind"] == "battle" and _battle_names_pokemon(row, fields):
+            doomed.append(int(row["id"]))
+    if doomed:
+        set_status(conn, doomed, "rejected")
         conn.commit()
     return len(doomed)
 
@@ -268,7 +355,20 @@ def pokemon_catalog(conn) -> list[dict]:
                 "items": [],
             },
         )
+    from grabber.pokedex import pokedex_record, pokemon_dex_number
+    from grabber.review import declined_move_words, pokemon_review_flags
+
     catalog = list(grouped.values())
+    for entry in catalog:
+        record = pokedex_record(conn, entry["species"])
+        entry["dex_number"] = pokemon_dex_number(conn, entry["species"], record)
+        entry["review_flags"] = pokemon_review_flags(
+            entry["species"],
+            entry["dex_number"],
+            record,
+            declined_moves=declined_move_words(conn, "pokemon", entry["species"]),
+        )
+        entry["needs_review"] = bool(entry["review_flags"])
     catalog.sort(key=lambda item: item["species"].casefold())
     return catalog
 

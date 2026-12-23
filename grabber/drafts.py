@@ -27,9 +27,15 @@ from grabber.wiki_text import (
 )
 
 
-def find_observations(conn, index: dict[str, str] | None = None) -> dict:
+def find_observations(
+    conn,
+    index: dict[str, str] | None = None,
+    *,
+    items: list[dict] | None = None,
+    pokemon_rows: list[dict] | None = None,
+) -> dict:
     """Places, Pokémon, and battle loot the grabber can list on the wiki."""
-    items = confirmed_item_catalog(conn, index)
+    items = list(items) if items is not None else confirmed_item_catalog(conn, index)
     item_rows = {row["item"]: row for row in items}
     locations: dict[str, dict] = {}
     pokemon: dict[str, dict] = {}
@@ -70,7 +76,7 @@ def find_observations(conn, index: dict[str, str] | None = None) -> dict:
         if loot not in entry["battle"]:
             entry["battle"].append(loot)
 
-    for poke in pokemon_catalog(conn):
+    for poke in pokemon_rows if pokemon_rows is not None else pokemon_catalog(conn):
         entry = poke_entry(poke["species"])
         record = pokedex_record(conn, poke["species"])
         if pokedex_has_data(record):
@@ -91,9 +97,10 @@ def find_observations(conn, index: dict[str, str] | None = None) -> dict:
     for name, entry in pokemon.items():
         entry["routes"].sort(key=str.casefold)
         entry["battle"] = _unique_pokemon_loot(entry["battle"])
-        record = pokedex_record(conn, name)
-        if pokedex_has_data(record):
-            entry["pokedex"] = record
+        if not pokedex_has_data(entry.get("pokedex")):
+            record = pokedex_record(conn, name)
+            if pokedex_has_data(record):
+                entry["pokedex"] = record
     return {"items": item_rows, "locations": locations, "pokemon": pokemon}
 
 
@@ -194,7 +201,7 @@ def draft_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
         drafts.append({
             "kind": "Pokémon",
             "title": species,
-            "text": pokemon_page_text(species, entry["routes"], entry["battle"], entry.get("pokedex")),
+            "text": pokemon_page_text(species, entry["routes"], entry["battle"], entry.get("pokedex"), conn),
         })
 
     skill_records = skill_draft_records(conn)
@@ -231,8 +238,9 @@ def pokemon_update_text(
     routes: list[str],
     battle_loot: list[dict],
     pokedex: dict | None = None,
+    conn=None,
 ) -> str:
-    return pokeforce_pokemon_text(species, routes, battle_loot, pokedex)
+    return pokeforce_pokemon_text(species, routes, battle_loot, pokedex, conn)
 
 
 def _unique_place_loot(rows: list[dict]) -> list[dict]:

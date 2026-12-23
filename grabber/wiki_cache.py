@@ -18,6 +18,8 @@ USER_AGENT = "PokeForceWikiGrabber/0.2 (item page compare)"
 
 
 def ensure_cache_table(conn) -> None:
+    if getattr(conn, "_wiki_cache_ready", False):
+        return
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS wiki_item_cache (
@@ -33,6 +35,10 @@ def ensure_cache_table(conn) -> None:
         """
     )
     conn.commit()
+    try:
+        conn._wiki_cache_ready = True
+    except Exception:
+        pass
 
 
 def cached_item(conn, title: str) -> dict | None:
@@ -178,6 +184,38 @@ def wiki_item_status(
     location_ok = places is None or location_lines(places, battle_loot) == (parsed.get("locations") or [])
     skill_ok = skill_lines(item_skill_unlocks(conn, item)) == (parsed.get("skills") or [])
     return "matches" if desc_ok and sell_ok and shop_ok and location_ok and skill_ok else "differs"
+
+
+def _normalize_wiki_text(text: str) -> str:
+    lines = (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    return "\n".join(line.rstrip() for line in lines).strip()
+
+
+def wiki_pokemon_status(conn, title: str, proposed: str) -> str:
+    """Return missing, differs, matches, or unchecked for a Pokémon page."""
+    snapshot = cached_item(conn, title)
+    if snapshot is None:
+        return "unchecked"
+    if snapshot["missing"]:
+        return "missing"
+    if _normalize_wiki_text(snapshot["wikitext"]) == _normalize_wiki_text(proposed):
+        return "matches"
+    return "differs"
+
+
+def wiki_pokemon_diff_reasons(conn, title: str, proposed: str) -> list[str]:
+    snapshot = cached_item(conn, title)
+    if snapshot is None:
+        return ["wiki text has not been checked yet"]
+    if snapshot["missing"]:
+        return ["wiki page is missing"]
+    current = snapshot["wikitext"] or ""
+    reasons = []
+    if "{{MainGameNotice}}" in current or "{{RedactBlock}}" in current:
+        reasons.append("wiki page still has main game data")
+    if _normalize_wiki_text(current) != _normalize_wiki_text(proposed):
+        reasons.append("wiki page differs from the grabber draft")
+    return reasons
 
 
 def wiki_diff_reasons(

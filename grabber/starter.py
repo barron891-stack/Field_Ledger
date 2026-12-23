@@ -9,6 +9,7 @@ from pathlib import Path
 
 from grabber.items import item_record, save_item_record, thumbnail_dest
 from grabber.paths import frozen, source_root
+from grabber.pokemon import usable_route
 from grabber.skills import ensure_skill_tables, skill_thumbnail_path
 from grabber.store import get_setting, set_setting
 
@@ -108,7 +109,7 @@ def _apply_pokemon(conn, pokemon_rows: list) -> None:
         species = str(row.get("species") or "").strip()
         if not species:
             continue
-        routes = [str(place) for place in (row.get("routes") or []) if str(place).strip()]
+        routes = [usable_route(str(place)) for place in (row.get("routes") or []) if usable_route(str(place))]
         items = row.get("items") if isinstance(row.get("items"), list) else []
         conn.execute(
             """
@@ -313,7 +314,7 @@ def starter_pokemon_rows(conn) -> list[dict]:
         rows.append(
             {
                 "species": row["species"],
-                "routes": [str(place) for place in routes if str(place).strip()],
+                "routes": [usable_route(str(place)) for place in routes if usable_route(str(place))],
                 "items": items if isinstance(items, list) else [],
             }
         )

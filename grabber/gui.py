@@ -15,8 +15,25 @@ from PIL import Image, ImageTk
 from grabber.drafts import draft_catalog, find_observations, pokemon_update_text
 from grabber.paths import readme_path
 from grabber.export import export_harvests, export_packs, refresh_harvest_sheet
-from grabber.review import clean_description
-from grabber.wiki_cache import cached_item, refresh_item_snapshots
+from grabber.review import (
+    apply_item_move_fix,
+    apply_pokemon_move_fix,
+    clean_description,
+    decline_move_fix,
+    declined_move_list,
+    declined_move_words,
+    forget_declined_move_fix,
+    item_review_flags,
+    misspelled_item_moves,
+    misspelled_pokemon_moves,
+    pokemon_review_flags,
+)
+from grabber.wiki_cache import (
+    cached_item,
+    refresh_item_snapshots,
+    wiki_pokemon_diff_reasons,
+    wiki_pokemon_status,
+)
 from grabber.wiki_auth import clear_login, reserved_account, save_login, saved_username
 from grabber.wiki_publish import (
     MEDIA_LICENSE_BY_LABEL,
@@ -77,9 +94,19 @@ from grabber.skills import (
 )
 from grabber.battles import refresh_battles
 from grabber.pokedex import (
+    evolution_text,
+    height_label,
+    moves_text,
+    parse_evolution_text,
+    parse_moves_text,
+    STAT_KEYS,
+    computed_stat_total,
+    pokedex_has_data,
     pokedex_record,
-    pokedex_summary_lines,
+    pokemon_dex_number,
+    save_pokedex_record,
     save_pokedex_scan,
+    weight_label,
 )
 from grabber.pokemon import (
     backfill_tracker_locations,
@@ -87,6 +114,7 @@ from grabber.pokemon import (
     latest_area,
     pokemon_catalog,
     pokemon_log_entries,
+    reject_settlement_pokemon_rows,
     stamp_new_tracker_locations,
 )
 from grabber.share import SHARE_EMAIL, open_share_draft, write_confirmed_share
@@ -219,6 +247,7 @@ class GrabberApp:
         self.dark_mode = BooleanVar(value=get_setting(self.conn, "dark_mode", "0") == "1")
         self._native_theme = ttk.Style().theme_use()
         self.item_category_filter = StringVar(value=get_setting(self.conn, "item_category_filter", "All categories"))
+        self.item_search = StringVar()
         self._item_sort_column = get_setting(self.conn, "item_sort_column", "item")
         self._item_sort_reverse = get_setting(self.conn, "item_sort_reverse", "0") == "1"
         self.item_wiki_var = StringVar()
@@ -234,15 +263,23 @@ class GrabberApp:
         self.pokemon_stats_var = StringVar()
         self.pokemon_seen_var = StringVar(value="0 Pokémon seen")
         self.pokemon_route_filter = StringVar(value=get_setting(self.conn, "pokemon_route_filter", "All routes"))
+        self.pokemon_search = StringVar()
+        self.pokemon_wiki_diff_only = StringVar(value="0")
+        self.pokemon_review_only = StringVar(value="0")
         self._pokemon_sort_column = get_setting(self.conn, "pokemon_sort_column", "species")
         self._pokemon_sort_reverse = get_setting(self.conn, "pokemon_sort_reverse", "0") == "1"
         self._thumb_photo = None
         self._item_catalog: list[dict] = []
         self._pokemon_catalog: list[dict] = []
+        self._error_checks: dict[tuple[str, str], list[str]] = {}
+        self._build()
+        self.status_var.set("Loading saved notes...")
+        self.root.update_idletasks()
         backfill_harvest_locations(self.conn)
         backfill_tracker_locations(self.conn)
         drop_johto_tracker_rows(self.conn)
         refresh_battles(self.conn)
+        reject_settlement_pokemon_rows(self.conn)
         drop_unreferenced_pictures(self.conn, self.db_path.parent / "screenshots")
         keep_item_thumbnails(self.conn, self.db_path)
         backfill_loot_thumbnails(self.conn, self.db_path)
@@ -250,13 +287,9 @@ class GrabberApp:
         backfill_editor_picture_marks(self.conn)
         confirm_session_rows(self.conn)
         clean_shop_stores(self.conn)
-        self._build()
         self._start_hotkey()
         self._load_cached_pages()
-        self._refresh_items_tab()
-        self._refresh_skills_tab()
-        self._refresh_pokemon_tab()
-        self._refresh_drafts_tab()
+        root.after(1, self._finish_startup)
         if not self.pages:
             root.after(300, self.download_pages)
         elif self.conn.execute("SELECT 1 FROM wiki_item_cache LIMIT 1").fetchone() is None:
@@ -264,8 +297,17 @@ class GrabberApp:
         root.after(250, self._startup_notices)
         root.after(60000, self._refresh_new_items)
         root.protocol("WM_DELETE_WINDOW", self.close)
-        self._refresh_sheet()
         self._arm_watch()
+
+    def _finish_startup(self) -> None:
+        if self._closing:
+            return
+        self._refresh_items_tab()
+        self._refresh_skills_tab()
+        self._refresh_pokemon_tab()
+        self.root.after(1, self._refresh_drafts_tab)
+        self.root.after(1, self._refresh_sheet)
+        self.status_var.set("Ready.")
 
     def _build(self) -> None:
         self._apply_theme()
@@ -540,6 +582,10 @@ class GrabberApp:
         )
         self.item_category_box.pack(side=LEFT, padx=(6, 12))
         self.item_category_box.bind("<<ComboboxSelected>>", lambda _event: self._on_item_category_filter())
+        ttk.Label(top, text="Search").pack(side=LEFT)
+        item_search = ttk.Entry(top, textvariable=self.item_search, width=22)
+        item_search.pack(side=LEFT, padx=(6, 12))
+        item_search.bind("<KeyRelease>", lambda _event: self._refresh_items_tab())
         ttk.Checkbutton(
             top,
             text="Show only items missing a thumbnail or description",
@@ -678,6 +724,9 @@ class GrabberApp:
         ttk.Button(detail, text="Save description", command=self._save_item_notes).pack(anchor="w", pady=(6, 0))
         self.item_review_label = ttk.Label(detail, textvariable=self.item_review_var, wraplength=420, justify=LEFT)
         self.item_review_label.pack(anchor="w", pady=(6, 0))
+        self.item_show_fixes_button = ttk.Button(detail, text="Check for Errors", command=self._show_item_move_fixes)
+        self.item_show_fixes_button.pack(anchor="w", pady=(6, 0))
+        self.item_show_fixes_button.state(["disabled"])
 
         wiki_row = ttk.Frame(detail)
         wiki_row.pack(fill=X, pady=(10, 0))
@@ -803,6 +852,20 @@ class GrabberApp:
             return not parts
         return any(part.casefold() == chosen.casefold() for part in parts)
 
+    def _item_matches_search(self, row: dict, needle: str) -> bool:
+        if not needle:
+            return True
+        haystack = " ".join(
+            (
+                row.get("item") or "",
+                row.get("category") or "",
+                row.get("wiki_page") or "",
+                row.get("wiki_status") or "",
+                row.get("description") or "",
+            )
+        ).casefold()
+        return needle in haystack
+
     def _item_sort_key(self, row: dict):
         column = self._item_sort_column
         if column == "item":
@@ -879,6 +942,8 @@ class GrabberApp:
     def _pack_resizable_field(self, parent: ttk.Frame, widget, group: str, key: str, default: int) -> None:
         holders = self._field_holders(group)
         height = self._saved_field_heights(group).get(key, default)
+        if group == "pokemon" and key == "pokedex" and height < 260:
+            height = default
         bg = self._theme_bg()
         holder = Frame(parent, height=height, highlightthickness=0, borderwidth=0, bg=bg)
         holder.pack(fill=X, pady=(4, 0))
@@ -935,12 +1000,63 @@ class GrabberApp:
         self._save_field_heights("item")
         self._save_field_heights("pokemon")
 
+    def _sync_canvas_scroll(self, canvas, window_id, frame=None) -> None:
+        """Keep an embedded canvas window pinned to the top-left of its scroll area."""
+        if canvas is None or not canvas.winfo_exists():
+            return
+        flag = f"_syncing_canvas_{id(canvas)}"
+        if getattr(self, flag, False):
+            return
+        setattr(self, flag, True)
+        try:
+            width = max(1, canvas.winfo_width())
+            canvas.itemconfigure(window_id, width=width)
+            canvas.coords(window_id, 0, 0)
+            canvas.update_idletasks()
+            height = 1
+            if frame is not None and frame.winfo_exists():
+                height = max(frame.winfo_reqheight(), frame.winfo_height(), 1)
+            bbox = canvas.bbox(window_id)
+            if bbox:
+                height = max(height, bbox[3] - min(bbox[1], 0), 1)
+            canvas.configure(scrollregion=(0, 0, width, height))
+            self._clamp_canvas_view(canvas)
+        finally:
+            setattr(self, flag, False)
+
+    def _clamp_canvas_view(self, canvas) -> None:
+        if canvas is None or not canvas.winfo_exists():
+            return
+        canvas.update_idletasks()
+        view_height = max(1, canvas.winfo_height())
+        region = str(canvas.cget("scrollregion") or "")
+        parts = region.split()
+        content_height = float(parts[3]) if len(parts) == 4 else float(view_height)
+        if content_height <= view_height + 1:
+            canvas.yview_moveto(0.0)
+            return
+        top, bottom = canvas.yview()
+        if top <= 0.0:
+            canvas.yview_moveto(0.0)
+        elif bottom >= 1.0:
+            canvas.yview_moveto(max(0.0, 1.0 - (bottom - top)))
+
+    def _scroll_canvas(self, canvas, event) -> None:
+        if canvas is None or not canvas.winfo_exists():
+            return
+        steps = int(-event.delta / 120)
+        if steps == 0:
+            steps = -1 if event.delta > 0 else 1
+        canvas.yview_scroll(steps, "units")
+        self._clamp_canvas_view(canvas)
+
     def _sync_item_detail_scroll(self, _event=None) -> None:
         if not hasattr(self, "item_detail_canvas"):
             return
-        self.item_detail_canvas.configure(scrollregion=self.item_detail_canvas.bbox("all"))
+        children = self.item_detail_canvas.winfo_children()
+        detail = children[0] if children else None
+        self._sync_canvas_scroll(self.item_detail_canvas, self._item_detail_window, detail)
         width = max(1, self.item_detail_canvas.winfo_width())
-        self.item_detail_canvas.itemconfigure(self._item_detail_window, width=width)
         if hasattr(self, "item_stats_label"):
             self.item_stats_label.configure(wraplength=max(180, width - 28))
         if hasattr(self, "item_log_hint_label"):
@@ -949,23 +1065,60 @@ class GrabberApp:
     def _scroll_item_detail(self, event) -> None:
         if not hasattr(self, "item_detail_canvas"):
             return
-        self.item_detail_canvas.yview_scroll(int(-event.delta / 120), "units")
+        self._scroll_canvas(self.item_detail_canvas, event)
 
     def _sync_pokemon_detail_scroll(self, _event=None) -> None:
         if not hasattr(self, "pokemon_detail_canvas"):
             return
-        self.pokemon_detail_canvas.configure(scrollregion=self.pokemon_detail_canvas.bbox("all"))
+        children = self.pokemon_detail_canvas.winfo_children()
+        detail = children[0] if children else None
+        self._sync_canvas_scroll(self.pokemon_detail_canvas, self._pokemon_detail_window, detail)
         width = max(1, self.pokemon_detail_canvas.winfo_width())
-        self.pokemon_detail_canvas.itemconfigure(self._pokemon_detail_window, width=width)
         if hasattr(self, "pokemon_stats_label"):
             self.pokemon_stats_label.configure(wraplength=max(180, width - 28))
-        if hasattr(self, "pokemon_log_hint_label"):
-            self.pokemon_log_hint_label.configure(wraplength=max(180, width - 28))
+        hint = getattr(self, "pokemon_log_hint_label", None)
+        if hint is not None and bool(hint.winfo_exists()) and self._pokemon_window_open(getattr(self, "pokemon_log_dialog", None)):
+            hint.configure(wraplength=max(180, self.pokemon_log_dialog.winfo_width() - 28))
 
     def _scroll_pokemon_detail(self, event) -> None:
         if not hasattr(self, "pokemon_detail_canvas"):
             return
-        self.pokemon_detail_canvas.yview_scroll(int(-event.delta / 120), "units")
+        if hasattr(self, "pokemon_pokedex_canvas") and self._pointer_over(self.pokemon_pokedex_canvas, event):
+            self._scroll_canvas(self.pokemon_pokedex_canvas, event)
+            return
+        self._scroll_canvas(self.pokemon_detail_canvas, event)
+
+    def _pointer_over(self, widget, event) -> bool:
+        if widget is None or not widget.winfo_exists():
+            return False
+        left = widget.winfo_rootx()
+        top = widget.winfo_rooty()
+        right = left + max(1, widget.winfo_width())
+        bottom = top + max(1, widget.winfo_height())
+        return left <= event.x_root < right and top <= event.y_root < bottom
+
+    def _sync_pokedex_scroll(self, _event=None) -> None:
+        if not hasattr(self, "pokemon_pokedex_canvas"):
+            return
+        self._sync_canvas_scroll(
+            self.pokemon_pokedex_canvas,
+            self._pokemon_pokedex_window,
+            getattr(self, "pokemon_pokedex_form", None),
+        )
+        width = max(1, self.pokemon_pokedex_canvas.winfo_width())
+        wrap = max(140, width - 160)
+        if hasattr(self, "pokemon_pokedex_form"):
+            for child in self.pokemon_pokedex_form.winfo_children():
+                if child.winfo_class() != "TLabel":
+                    continue
+                info = child.grid_info()
+                if str(info.get("column")) != "1":
+                    continue
+                try:
+                    child.configure(wraplength=wrap)
+                except Exception:
+                    pass
+        self.root.after_idle(self._sync_pokemon_detail_scroll)
 
     def _restore_item_split(self) -> None:
         if not hasattr(self, "item_split"):
@@ -1571,8 +1724,34 @@ class GrabberApp:
         )
         self.pokemon_route_box.pack(side=LEFT, padx=(6, 12))
         self.pokemon_route_box.bind("<<ComboboxSelected>>", lambda _event: self._on_pokemon_route_filter())
+        ttk.Label(top, text="Search").pack(side=LEFT)
+        pokemon_search = ttk.Entry(top, textvariable=self.pokemon_search, width=22)
+        pokemon_search.pack(side=LEFT, padx=(6, 12))
+        pokemon_search.bind("<KeyRelease>", lambda _event: self._refresh_pokemon_tab())
+        ttk.Checkbutton(
+            top,
+            text="Wiki differs",
+            variable=self.pokemon_wiki_diff_only,
+            onvalue="1",
+            offvalue="0",
+            command=self._refresh_pokemon_tab,
+        ).pack(side=LEFT, padx=(8, 0))
+        ttk.Checkbutton(
+            top,
+            text="Needs review",
+            variable=self.pokemon_review_only,
+            onvalue="1",
+            offvalue="0",
+            command=self._refresh_pokemon_tab,
+        ).pack(side=LEFT, padx=(8, 0))
+        self.pokemon_check_all_button = ttk.Button(
+            top,
+            text="Check all entries for errors",
+            command=self._check_all_pokemon_errors,
+        )
+        self.pokemon_check_all_button.pack(side=LEFT, padx=(8, 0))
         self.pokedex_scan_button = ttk.Button(top, text="Pokédex scan", command=self._toggle_pokedex_scan)
-        self.pokedex_scan_button.pack(side=LEFT)
+        self.pokedex_scan_button.pack(side=LEFT, padx=(6, 0))
         ttk.Label(top, textvariable=self.pokemon_seen_var).pack(side=RIGHT)
 
         body = ttk.Frame(parent, padding=(8, 0, 8, 8))
@@ -1581,22 +1760,28 @@ class GrabberApp:
         self.pokemon_split.pack(fill=BOTH, expand=True)
 
         list_pane = ttk.Frame(self.pokemon_split)
-        columns = ("species", "encounters", "routes")
+        columns = ("dex", "species", "encounters", "routes", "review", "wiki", "wiki_status")
         self.pokemon_tree = ttk.Treeview(list_pane, columns=columns, show="headings", selectmode="browse")
         self._pokemon_headings = {
+            "dex": ("No.", 64),
             "species": ("Pokémon", 160),
             "encounters": ("Encounters", 90),
-            "routes": ("Routes found", 280),
+            "routes": ("Routes found", 220),
+            "review": ("Review", 70),
+            "wiki": ("Wiki page", 140),
+            "wiki_status": ("Wiki status", 90),
         }
         for key, (label, width) in self._pokemon_headings.items():
             self.pokemon_tree.heading(key, text=label, command=lambda column=key: self._sort_pokemon_by(column))
-            self.pokemon_tree.column(key, width=width, stretch=key == "routes")
+            self.pokemon_tree.column(key, width=width, minwidth=36, stretch=False)
         pokemon_scroll = ttk.Scrollbar(list_pane, orient=VERTICAL, command=self.pokemon_tree.yview)
-        self.pokemon_tree.configure(yscrollcommand=pokemon_scroll.set)
+        pokemon_xscroll = ttk.Scrollbar(list_pane, orient=HORIZONTAL, command=self.pokemon_tree.xview)
+        self.pokemon_tree.configure(yscrollcommand=pokemon_scroll.set, xscrollcommand=pokemon_xscroll.set)
         list_pane.rowconfigure(0, weight=1)
         list_pane.columnconfigure(0, weight=1)
         self.pokemon_tree.grid(row=0, column=0, sticky="nsew")
         pokemon_scroll.grid(row=0, column=1, sticky="ns")
+        pokemon_xscroll.grid(row=1, column=0, sticky="ew")
         self.pokemon_tree.bind("<<TreeviewSelect>>", self._pick_pokemon_from_list)
         self.pokemon_split.add(list_pane, stretch="always", minsize=240)
 
@@ -1617,33 +1802,46 @@ class GrabberApp:
         self.pokemon_stats_label = ttk.Label(detail, textvariable=self.pokemon_stats_var, wraplength=420, justify=LEFT)
         self.pokemon_stats_label.pack(anchor="w")
         ttk.Label(detail, text="Pokédex").pack(anchor="w", pady=(10, 0))
-        self.pokemon_pokedex = Text(detail, height=12, wrap=WORD)
-        self._pack_resizable_field(detail, self.pokemon_pokedex, "pokemon", "pokedex", 180)
-        self.pokemon_pokedex.configure(state="disabled")
-        pokemon_buttons = ttk.Frame(detail)
-        pokemon_buttons.pack(anchor="w", pady=(6, 8))
-        ttk.Button(pokemon_buttons, text="Show in log", command=self._show_pokemon_in_log).pack(side=LEFT)
-        ttk.Button(pokemon_buttons, text="Edit entry", command=self._edit_pokemon_log_entry).pack(side=LEFT, padx=(6, 0))
-        ttk.Button(pokemon_buttons, text="Preview wiki draft", command=self._preview_selected_pokemon).pack(side=LEFT, padx=(12, 0))
+        self.pokemon_pokedex_panel = ttk.Frame(detail)
+        self._pack_resizable_field(detail, self.pokemon_pokedex_panel, "pokemon", "pokedex", 280)
+        self.pokemon_pokedex_canvas = Canvas(self.pokemon_pokedex_panel, highlightthickness=0, borderwidth=0)
+        pokedex_scroll = ttk.Scrollbar(self.pokemon_pokedex_panel, orient=VERTICAL, command=self.pokemon_pokedex_canvas.yview)
+        self.pokemon_pokedex_canvas.configure(yscrollcommand=pokedex_scroll.set)
+        self.pokemon_pokedex_canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        pokedex_scroll.pack(side=RIGHT, fill=Y)
+        self.pokemon_pokedex_form = ttk.Frame(self.pokemon_pokedex_canvas, padding=(4, 2, 8, 4))
+        self._pokemon_pokedex_window = self.pokemon_pokedex_canvas.create_window(
+            (0, 0), window=self.pokemon_pokedex_form, anchor="nw"
+        )
+        self.pokemon_pokedex_form.bind("<Configure>", self._sync_pokedex_scroll)
+        self.pokemon_pokedex_canvas.bind("<Configure>", self._sync_pokedex_scroll)
+        self.pokemon_pokedex_panel.bind("<Double-1>", self._edit_pokedex_entry)
+        pokedex_buttons = ttk.Frame(detail)
+        pokedex_buttons.pack(anchor="w", pady=(6, 0))
+        self.edit_pokedex_button = ttk.Button(pokedex_buttons, text="Edit Pokédex", command=self._edit_pokedex_entry)
+        self.edit_pokedex_button.pack(side=LEFT)
+        self.pokemon_show_fixes_button = ttk.Button(pokedex_buttons, text="Check for Errors", command=self._show_pokemon_move_fixes)
+        self.pokemon_show_fixes_button.pack(side=LEFT, padx=(6, 0))
+        self.pokemon_show_fixes_button.state(["disabled"])
+        self.pokemon_show_declined_button = ttk.Button(
+            pokedex_buttons, text="Show Declined", command=self._show_declined_pokemon_moves
+        )
+        self.pokemon_show_declined_button.pack(side=LEFT, padx=(6, 0))
+        self.pokemon_show_declined_button.state(["disabled"])
+        ttk.Button(pokedex_buttons, text="Preview wiki draft", command=self._preview_selected_pokemon).pack(side=LEFT, padx=(6, 0))
         ttk.Label(detail, text="Routes found").pack(anchor="w", pady=(10, 0))
         self.pokemon_routes = Text(detail, height=8, wrap=WORD)
         self._pack_resizable_field(detail, self.pokemon_routes, "pokemon", "routes", 140)
         self.pokemon_routes.configure(state="disabled")
-
-        ttk.Label(detail, text="Tracker updates").pack(anchor="w", pady=(10, 0))
-        sighting_columns = ("location", "lifetime", "chain", "shinies", "when")
-        self.pokemon_sightings = ttk.Treeview(detail, columns=sighting_columns, show="headings", height=12)
-        for key, label, width in (
-            ("location", "Route", 140),
-            ("lifetime", "Lifetime", 70),
-            ("chain", "Chain", 60),
-            ("shinies", "Shinies", 70),
-            ("when", "Logged at", 160),
-        ):
-            self.pokemon_sightings.heading(key, text=label)
-            self.pokemon_sightings.column(key, width=width, stretch=key == "location")
-        self._pack_resizable_field(detail, self.pokemon_sightings, "pokemon", "sightings", 250)
-        self.pokemon_sightings.bind("<Double-1>", self._edit_pokemon_sighting)
+        history_buttons = ttk.Frame(detail)
+        history_buttons.pack(anchor="w", pady=(10, 0))
+        self.pokemon_tracker_button = ttk.Button(history_buttons, text="Tracker updates", command=self._open_pokemon_tracker_updates)
+        self.pokemon_tracker_button.pack(side=LEFT)
+        self.pokemon_log_button = ttk.Button(history_buttons, text="Log entries", command=self._open_pokemon_log_entries)
+        self.pokemon_log_button.pack(side=LEFT, padx=(6, 0))
+        ttk.Button(history_buttons, text="Edit entry", command=self._edit_pokemon_log_entry).pack(side=LEFT, padx=(6, 0))
+        self.pokemon_tracker_dialog = None
+        self.pokemon_log_dialog = None
 
         ttk.Label(detail, text="Wild battles").pack(anchor="w", pady=(10, 0))
         battle_columns = ("ally", "xp", "opponents", "location", "when")
@@ -1673,22 +1871,7 @@ class GrabberApp:
             self.pokemon_items.column(key, width=width, stretch=key == "item")
         self._pack_resizable_field(detail, self.pokemon_items, "pokemon", "items", 100)
         self.pokemon_items.bind("<Double-1>", self._edit_pokemon_item)
-
-        ttk.Label(detail, text="Log entries").pack(anchor="w", pady=(10, 0))
-        log_columns = ("status", "kind", "summary")
-        self.pokemon_log_tree = ttk.Treeview(detail, columns=log_columns, show="headings", height=6, selectmode="browse")
-        for key, label, width in (
-            ("status", "Status", 80),
-            ("kind", "Kind", 70),
-            ("summary", "Summary", 280),
-        ):
-            self.pokemon_log_tree.heading(key, text=label)
-            self.pokemon_log_tree.column(key, width=width, stretch=key == "summary")
-        self._pack_resizable_field(detail, self.pokemon_log_tree, "pokemon", "logs", 132)
-        self.pokemon_log_tree.bind("<Double-1>", self._edit_pokemon_log_entry)
         self.pokemon_log_hint_var = StringVar()
-        self.pokemon_log_hint_label = ttk.Label(detail, textvariable=self.pokemon_log_hint_var, wraplength=420, justify=LEFT)
-        self.pokemon_log_hint_label.pack(anchor="w", pady=(4, 0))
         self.pokemon_split.add(detail_pane, stretch="always", minsize=260)
         self.pokemon_split.bind("<ButtonRelease-1>", self._save_pokemon_split)
         self.root.after(200, self._restore_pokemon_split)
@@ -1757,12 +1940,37 @@ class GrabberApp:
             return True
         return any(route.casefold() == chosen.casefold() for route in row.get("routes") or [])
 
+    def _pokemon_matches_search(self, row: dict, needle: str) -> bool:
+        if not needle:
+            return True
+        haystack = " ".join(
+            (
+                str(row.get("dex_number") or ""),
+                f"#{row['dex_number']}" if row.get("dex_number") else "",
+                row.get("species") or "",
+                " ".join(row.get("routes") or []),
+                row.get("wiki_page") or "",
+                row.get("wiki_status") or "",
+                " ".join(row.get("review_flags") or []),
+            )
+        ).casefold()
+        return needle in haystack
+
     def _pokemon_sort_key(self, row: dict):
         column = self._pokemon_sort_column
-        if column == "encounters":
+        if column == "dex":
+            digits = "".join(ch for ch in str(row.get("dex_number") or "") if ch.isdigit())
+            value = int(digits) if digits else 10**9
+        elif column == "encounters":
             value = row.get("encounters") if isinstance(row.get("encounters"), int) else -1
         elif column == "routes":
             value = ", ".join(row.get("routes") or []).casefold()
+        elif column == "review":
+            value = 1 if row.get("needs_review") else 0
+        elif column == "wiki":
+            value = (row.get("wiki_page") or "").casefold()
+        elif column == "wiki_status":
+            value = (row.get("wiki_status") or "").casefold()
         else:
             value = row["species"].casefold()
         return (value, row["species"].casefold())
@@ -1774,16 +1982,55 @@ class GrabberApp:
                 mark = " ▼" if self._pokemon_sort_reverse else " ▲"
             self.pokemon_tree.heading(key, text=f"{label}{mark}", command=lambda column=key: self._sort_pokemon_by(column))
 
+    def _attach_pokemon_wiki(self, catalog: list[dict]) -> None:
+        observations = find_observations(
+            self.conn,
+            self.index,
+            items=self._item_catalog or None,
+            pokemon_rows=self._pokemon_catalog or None,
+        )["pokemon"]
+        for row in catalog:
+            species = row["species"]
+            title = canonical_title(species, self.index) if self.index else species
+            entry = observations.get(species) or {
+                "routes": row.get("routes") or [],
+                "battle": [],
+                "pokedex": {},
+            }
+            proposed = pokemon_update_text(
+                "",
+                species,
+                entry.get("routes") or [],
+                entry.get("battle") or [],
+                entry.get("pokedex"),
+                self.conn,
+            )
+            row["wiki_page"] = title
+            row["wiki_status"] = wiki_pokemon_status(self.conn, title, proposed)
+            row["wiki_diff"] = wiki_pokemon_diff_reasons(self.conn, title, proposed)
+
     def _refresh_pokemon_tab(self) -> None:
         if not hasattr(self, "pokemon_tree") or not hasattr(self, "pokemon_route_box"):
             return
         self._pokemon_catalog = pokemon_catalog(self.conn)
+        self._apply_error_checks("pokemon", self._pokemon_catalog, "species")
+        self._attach_pokemon_wiki(self._pokemon_catalog)
         route_names = self._pokemon_route_names(self._pokemon_catalog)
         self.pokemon_route_box.configure(values=route_names)
         if self.pokemon_route_filter.get() not in route_names:
             self.pokemon_route_filter.set("All routes")
         chosen_route = self.pokemon_route_filter.get()
-        visible = [row for row in self._pokemon_catalog if self._pokemon_matches_route(row, chosen_route)]
+        wiki_diff_only = self.pokemon_wiki_diff_only.get() == "1"
+        review_only = self.pokemon_review_only.get() == "1"
+        needle = self.pokemon_search.get().strip().casefold()
+        visible = [
+            row
+            for row in self._pokemon_catalog
+            if self._pokemon_matches_route(row, chosen_route)
+            and (not wiki_diff_only or row.get("wiki_status") in {"differs", "missing"})
+            and (not review_only or row.get("needs_review"))
+            and self._pokemon_matches_search(row, needle)
+        ]
         visible.sort(key=self._pokemon_sort_key, reverse=self._pokemon_sort_reverse)
         total = len(self._pokemon_catalog)
         shown = len(visible)
@@ -1801,9 +2048,13 @@ class GrabberApp:
                 END,
                 iid=row["species"],
                 values=(
+                    f"#{row['dex_number']}" if row.get("dex_number") else "",
                     row["species"],
                     row["encounters"],
                     ", ".join(row["routes"]) or "No route logged",
+                    "yes" if row.get("needs_review") else "no",
+                    row.get("wiki_page") or row["species"],
+                    row.get("wiki_status") or "unchecked",
                 ),
             )
         chosen = self.pokemon_choice.get()
@@ -1842,32 +2093,37 @@ class GrabberApp:
             self.pokemon_tree.see(row["species"])
             self._pokemon_syncing = False
         routes = row["routes"] or ["No area entry was logged before these tracker updates."]
+        wiki_status = row.get("wiki_status") or "unchecked"
+        wiki_note = ""
+        if wiki_status == "unchecked":
+            wiki_note = " Wiki text has not been checked yet."
+        elif wiki_status == "matches":
+            wiki_note = " Wiki page matches the grabber."
+        elif row.get("wiki_diff"):
+            wiki_note = " Wiki: " + "; ".join(row["wiki_diff"]) + "."
+        else:
+            wiki_note = f" Wiki status: {wiki_status}."
+        review_flags = row.get("review_flags") or []
+        review_note = ""
+        if review_flags:
+            review_note = " Needs review: " + "; ".join(review_flags) + "."
         self.pokemon_stats_var.set(
             f"{row['species']}: {row['encounters']} lifetime encounter"
             + ("s" if row["encounters"] != 1 else "")
             + f", found at {len(row['routes'])} route"
             + ("s" if len(row["routes"]) != 1 else "")
             + "."
+            + wiki_note
+            + review_note
         )
+        self._update_pokemon_show_fixes(row["species"])
         self._show_pokemon_pokedex(row["species"])
         self.pokemon_routes.configure(state="normal")
         self.pokemon_routes.delete("1.0", END)
         self.pokemon_routes.insert("1.0", "\n".join(routes))
         self.pokemon_routes.configure(state="disabled")
-        self.pokemon_sightings.delete(*self.pokemon_sightings.get_children())
-        for sighting in row["sightings"]:
-            self.pokemon_sightings.insert(
-                "",
-                END,
-                iid=str(sighting["id"]),
-                values=(
-                    sighting["location"],
-                    sighting["lifetime"],
-                    sighting["chain"],
-                    sighting["shinies"],
-                    sighting["logged_at"],
-                ),
-            )
+        self._update_pokemon_history_buttons(row)
+        self._fill_pokemon_sightings(row)
         self.pokemon_battles.delete(*self.pokemon_battles.get_children())
         for battle in row.get("battles") or []:
             event_id = battle.get("id")
@@ -1896,13 +2152,292 @@ class GrabberApp:
         self._fill_pokemon_log_entries(row["species"])
 
     def _show_pokemon_pokedex(self, species: str) -> None:
-        if not hasattr(self, "pokemon_pokedex"):
+        if not hasattr(self, "pokemon_pokedex_form"):
             return
+        for child in self.pokemon_pokedex_form.winfo_children():
+            child.destroy()
         record = pokedex_record(self.conn, species) if species else {}
-        self.pokemon_pokedex.configure(state="normal")
-        self.pokemon_pokedex.delete("1.0", END)
-        self.pokemon_pokedex.insert("1.0", "\n".join(pokedex_summary_lines(record) if species else ["No Pokédex scan saved yet."]))
-        self.pokemon_pokedex.configure(state="disabled")
+        if not species or not pokedex_has_data(record):
+            empty = ttk.Label(self.pokemon_pokedex_form, text="No Pokédex scan saved yet.")
+            empty.grid(row=0, column=0, sticky="w")
+            empty.bind("<Double-1>", self._edit_pokedex_entry)
+            self._sync_pokedex_scroll()
+            return
+        row = 0
+
+        def add_value(label: str, value: str) -> None:
+            nonlocal row
+            name = ttk.Label(self.pokemon_pokedex_form, text=label)
+            shown = ttk.Label(self.pokemon_pokedex_form, text=value or "—", wraplength=220, justify=LEFT)
+            name.grid(row=row, column=0, sticky="nw", pady=2, padx=(0, 10))
+            shown.grid(row=row, column=1, sticky="we", pady=2)
+            name.bind("<Double-1>", self._edit_pokedex_entry)
+            shown.bind("<Double-1>", self._edit_pokedex_entry)
+            row += 1
+
+        add_value("Pokémon", species)
+        add_value("Pokédex number", str(record.get("dex_number") or ""))
+        add_value("Type", str(record.get("types") or ""))
+        add_value("Category", str(record.get("category") or ""))
+        add_value("Height", height_label(str(record.get("height") or "")))
+        add_value("Weight", weight_label(str(record.get("weight") or "")))
+        add_value("Male %", str(record.get("gender_male") or ""))
+        add_value("Female %", str(record.get("gender_female") or ""))
+        add_value("HP", str(record.get("hp") or ""))
+        add_value("Attack", str(record.get("attack") or ""))
+        add_value("Defense", str(record.get("defense") or ""))
+        add_value("Sp. Atk", str(record.get("spatk") or ""))
+        add_value("Sp. Def", str(record.get("spdef") or ""))
+        add_value("Speed", str(record.get("speed") or ""))
+        add_value("Total", str(record.get("stat_total") or ""))
+        add_value("Ability", str(record.get("ability") or ""))
+        add_value("Ability 2", str(record.get("ability2") or ""))
+        add_value("Hidden ability", str(record.get("hidden_ability") or ""))
+        add_value("EV yield", str(record.get("ev_yield") or ""))
+        add_value("Catch rate", str(record.get("catch_rate") or ""))
+        add_value("Description", str(record.get("description") or ""))
+        moves = record.get("moves") or {}
+        row = self._add_pokedex_move_table(
+            row,
+            "Level-up moves",
+            ("Level", "Move", "Power", "Accuracy", "PP"),
+            [
+                (
+                    str(item.get("level") or "—"),
+                    str(item.get("move") or "—"),
+                    str(item.get("power") or "—"),
+                    str(item.get("accuracy") or "—"),
+                    str(item.get("pp") or "—"),
+                )
+                for item in (moves.get("level_up") or [])
+                if isinstance(item, dict) and str(item.get("move") or "").strip()
+            ],
+        )
+        row = self._add_pokedex_move_table(
+            row,
+            "TM / HM moves",
+            ("TM", "Move", "Power", "Accuracy", "PP"),
+            [
+                (
+                    str(item.get("tm") or "—"),
+                    str(item.get("move") or "—"),
+                    str(item.get("power") or "—"),
+                    str(item.get("accuracy") or "—"),
+                    str(item.get("pp") or "—"),
+                )
+                for item in (moves.get("tm") or [])
+                if isinstance(item, dict) and str(item.get("move") or "").strip()
+            ],
+        )
+        self._add_pokedex_move_table(
+            row,
+            "Evolution",
+            ("From", "Condition", "To"),
+            [
+                (
+                    str(item.get("from") or "—"),
+                    str(item.get("condition") or "—"),
+                    str(item.get("to") or "—"),
+                )
+                for item in (record.get("evolution") or [])
+                if isinstance(item, dict) and (str(item.get("to") or "").strip() or str(item.get("from") or "").strip())
+            ],
+        )
+        self.pokemon_pokedex_form.columnconfigure(1, weight=1)
+        self.pokemon_pokedex_form.bind("<Double-1>", self._edit_pokedex_entry)
+        self._theme_widget_tree(self.pokemon_pokedex_form)
+        self._sync_pokedex_scroll()
+        self._sync_pokemon_detail_scroll()
+
+    def _add_pokedex_move_table(self, row: int, title: str, headings: tuple[str, ...], rows: list[tuple[str, ...]]) -> int:
+        heading = ttk.Label(self.pokemon_pokedex_form, text=title)
+        heading.grid(row=row, column=0, columnspan=2, sticky="w", pady=(8, 2))
+        heading.bind("<Double-1>", self._edit_pokedex_entry)
+        row += 1
+        if not rows:
+            empty = ttk.Label(self.pokemon_pokedex_form, text="—")
+            empty.grid(row=row, column=1, sticky="w", pady=2)
+            empty.bind("<Double-1>", self._edit_pokedex_entry)
+            return row + 1
+        table = ttk.Frame(self.pokemon_pokedex_form)
+        table.grid(row=row, column=0, columnspan=2, sticky="we", pady=(0, 2))
+        table.bind("<Double-1>", self._edit_pokedex_entry)
+        for column, text in enumerate(headings):
+            cell = ttk.Label(table, text=text)
+            cell.grid(row=0, column=column, sticky="w", padx=(0, 10), pady=1)
+            cell.bind("<Double-1>", self._edit_pokedex_entry)
+        for index, values in enumerate(rows, start=1):
+            for column, text in enumerate(values):
+                cell = ttk.Label(table, text=text or "—")
+                cell.grid(row=index, column=column, sticky="w", padx=(0, 10), pady=1)
+                cell.bind("<Double-1>", self._edit_pokedex_entry)
+        return row + 1
+
+    def _edit_pokedex_entry(self, _event=None) -> None:
+        species = self.pokemon_choice.get()
+        if not species:
+            self.status_var.set("Choose a Pokémon first.")
+            return
+        record = pokedex_record(self.conn, species)
+        dialog = Toplevel(self.root)
+        self._theme_window(dialog)
+        dialog.title(f"Edit Pokédex: {species}")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("640x720")
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill=BOTH, expand=True)
+        canvas = Canvas(body, highlightthickness=0, borderwidth=0)
+        scroll = ttk.Scrollbar(body, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        scroll.pack(side=RIGHT, fill=Y)
+        form = ttk.Frame(canvas, padding=(0, 0, 8, 0))
+        form_window = canvas.create_window((0, 0), window=form, anchor="nw")
+
+        def sync_scroll(_event=None) -> None:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+            canvas.itemconfigure(form_window, width=max(1, canvas.winfo_width()))
+
+        def scroll_form(event) -> None:
+            canvas.yview_scroll(int(-event.delta / 120), "units")
+
+        def bind_wheel_tree(widget) -> None:
+            if widget.winfo_class() != "Text":
+                widget.bind("<MouseWheel>", scroll_form)
+            for child in widget.winfo_children():
+                bind_wheel_tree(child)
+
+        form.bind("<Configure>", sync_scroll)
+        canvas.bind("<Configure>", sync_scroll)
+
+        fields = {}
+        row = 0
+
+        def add_entry(label: str, key: str, width: int = 28) -> StringVar:
+            nonlocal row
+            var = StringVar(value=str(record.get(key) or ""))
+            ttk.Label(form, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Entry(form, textvariable=var, width=width).grid(row=row, column=1, sticky="we", pady=2)
+            fields[key] = var
+            row += 1
+            return var
+
+        ttk.Label(form, text="Pokémon").grid(row=row, column=0, sticky="w", pady=2)
+        ttk.Label(form, text=species).grid(row=row, column=1, sticky="w", pady=2)
+        row += 1
+        add_entry("Pokédex number", "dex_number", 12)
+        add_entry("Type", "types")
+        add_entry("Category", "category")
+        height_var = add_entry("Height", "height", 16)
+        height_hint = StringVar()
+        ttk.Label(form, textvariable=height_hint).grid(row=row, column=1, sticky="w")
+        row += 1
+        weight_var = add_entry("Weight", "weight", 16)
+        weight_hint = StringVar()
+        ttk.Label(form, textvariable=weight_hint).grid(row=row, column=1, sticky="w")
+        row += 1
+        add_entry("Male %", "gender_male", 12)
+        add_entry("Female %", "gender_female", 12)
+        add_entry("HP", "hp", 12)
+        add_entry("Attack", "attack", 12)
+        add_entry("Defense", "defense", 12)
+        add_entry("Sp. Atk", "spatk", 12)
+        add_entry("Sp. Def", "spdef", 12)
+        add_entry("Speed", "speed", 12)
+        total_var = StringVar()
+        ttk.Label(form, text="Total").grid(row=row, column=0, sticky="w", pady=2)
+        ttk.Label(form, textvariable=total_var).grid(row=row, column=1, sticky="w", pady=2)
+        row += 1
+        add_entry("Ability", "ability")
+        add_entry("Ability 2", "ability2")
+        add_entry("Hidden ability", "hidden_ability")
+        add_entry("EV yield", "ev_yield")
+        add_entry("Catch rate", "catch_rate", 12)
+        ttk.Label(form, text="Description").grid(row=row, column=0, sticky="nw", pady=(6, 0))
+        description_box = Text(form, height=3, wrap=WORD)
+        description_box.grid(row=row, column=1, sticky="we", pady=(6, 0))
+        description_box.insert("1.0", record.get("description") or "")
+        row += 1
+        ttk.Label(form, text="Level-up moves").grid(row=row, column=0, sticky="nw", pady=(8, 0))
+        ttk.Label(form, text="One move per line: level | move | power | accuracy | PP").grid(
+            row=row, column=1, sticky="w", pady=(8, 0)
+        )
+        row += 1
+        level_box = Text(form, height=7, wrap=WORD)
+        level_box.grid(row=row, column=1, sticky="we", pady=(2, 0))
+        level_box.insert("1.0", moves_text((record.get("moves") or {}).get("level_up") or [], "level_up"))
+        row += 1
+        ttk.Label(form, text="TM / HM moves").grid(row=row, column=0, sticky="nw", pady=(8, 0))
+        ttk.Label(form, text="One move per line: TM | move | power | accuracy | PP").grid(
+            row=row, column=1, sticky="w", pady=(8, 0)
+        )
+        row += 1
+        tm_box = Text(form, height=6, wrap=WORD)
+        tm_box.grid(row=row, column=1, sticky="we", pady=(2, 0))
+        tm_box.insert("1.0", moves_text((record.get("moves") or {}).get("tm") or [], "tm"))
+        row += 1
+        ttk.Label(form, text="Evolution").grid(row=row, column=0, sticky="nw", pady=(8, 0))
+        ttk.Label(form, text="One step per line: from | condition | to").grid(
+            row=row, column=1, sticky="w", pady=(8, 0)
+        )
+        row += 1
+        evolution_box = Text(form, height=4, wrap=WORD)
+        evolution_box.grid(row=row, column=1, sticky="we", pady=(2, 0))
+        evolution_box.insert("1.0", evolution_text(record.get("evolution") or []))
+        row += 1
+
+        def refresh_units(*_args) -> None:
+            height_text = height_label(height_var.get())
+            weight_text = weight_label(weight_var.get())
+            height_hint.set(height_text if height_text and height_text != height_var.get().strip() else "")
+            weight_hint.set(weight_text if weight_text and weight_text != weight_var.get().strip() else "")
+
+        def refresh_total(*_args) -> None:
+            total_var.set(
+                computed_stat_total({key: fields[key].get() for key in STAT_KEYS}) or "—"
+            )
+
+        height_var.trace_add("write", refresh_units)
+        weight_var.trace_add("write", refresh_units)
+        refresh_units()
+        for key in STAT_KEYS:
+            fields[key].trace_add("write", refresh_total)
+        refresh_total()
+
+        def save() -> None:
+            try:
+                saved = save_pokedex_record(
+                    self.conn,
+                    species,
+                    {
+                        **{key: var.get() for key, var in fields.items()},
+                        "description": description_box.get("1.0", END),
+                        "moves": {
+                            "level_up": parse_moves_text(level_box.get("1.0", END), "level_up"),
+                            "tm": parse_moves_text(tm_box.get("1.0", END), "tm"),
+                        },
+                        "evolution": parse_evolution_text(evolution_box.get("1.0", END)),
+                    },
+                )
+            except ValueError as exc:
+                messagebox.showwarning("Could not save Pokédex", str(exc), parent=dialog)
+                return
+            dialog.destroy()
+            self._refresh_pokemon_tab()
+            self.pokemon_choice.set(saved)
+            self._show_selected_pokemon()
+            self._refresh_drafts_tab()
+            self.status_var.set(f"Saved Pokédex details for {saved}.")
+
+        form.columnconfigure(1, weight=1)
+        buttons = ttk.Frame(dialog, padding=(10, 0, 10, 10))
+        buttons.pack(fill=X)
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side=RIGHT)
+        ttk.Button(buttons, text="Save", command=save).pack(side=RIGHT, padx=(0, 8))
+        dialog.bind("<Escape>", lambda _event: dialog.destroy())
+        self._theme_window(dialog)
+        bind_wheel_tree(dialog)
 
     def _toggle_pokedex_scan(self) -> None:
         self.pokedex_scan_on = not self.pokedex_scan_on
@@ -1948,6 +2483,8 @@ class GrabberApp:
             return
         species = str(found.get("species") or "")
         tab = str(found.get("tab") or "")
+        if not species and not str(found.get("dex_number") or ""):
+            return
         scan_key = "|".join(
             [
                 species.casefold(),
@@ -1955,6 +2492,9 @@ class GrabberApp:
                 str(found.get("dex_number") or ""),
                 str(found.get("types") or ""),
                 str(found.get("hp") or ""),
+                str(found.get("ability") or ""),
+                str(found.get("ability2") or ""),
+                str(found.get("hidden_ability") or ""),
                 str(found.get("catch_rate") or ""),
                 str(found.get("ev_yield") or ""),
                 str((found.get("moves") or {}).get("level_up") or ""),
@@ -1962,7 +2502,7 @@ class GrabberApp:
                 str(found.get("evolution") or ""),
             ]
         )
-        if not species or scan_key == self._pokedex_scan_last:
+        if scan_key == self._pokedex_scan_last:
             return
         try:
             saved = save_pokedex_scan(self.conn, found)
@@ -1978,23 +2518,66 @@ class GrabberApp:
 
     def _clear_pokemon_detail(self) -> None:
         self.pokemon_stats_var.set("No Pokémon tracker rows yet.")
+        self._update_pokemon_show_fixes("")
         self._show_pokemon_pokedex("")
         self.pokemon_routes.configure(state="normal")
         self.pokemon_routes.delete("1.0", END)
         self.pokemon_routes.configure(state="disabled")
-        self.pokemon_sightings.delete(*self.pokemon_sightings.get_children())
+        self._update_pokemon_history_buttons(None)
+        self._fill_pokemon_sightings(None)
         if hasattr(self, "pokemon_battles"):
             self.pokemon_battles.delete(*self.pokemon_battles.get_children())
         if hasattr(self, "pokemon_items"):
             self.pokemon_items.delete(*self.pokemon_items.get_children())
-        if hasattr(self, "pokemon_log_tree"):
-            self.pokemon_log_tree.delete(*self.pokemon_log_tree.get_children())
-        if hasattr(self, "pokemon_log_hint_var"):
-            self.pokemon_log_hint_var.set("")
+        self._fill_pokemon_log_entries("")
+
+    def _pokemon_window_open(self, window) -> bool:
+        return window is not None and bool(window.winfo_exists())
+
+    def _pokemon_tree_alive(self, tree) -> bool:
+        return tree is not None and bool(tree.winfo_exists())
+
+    def _update_pokemon_history_buttons(self, row: dict | None) -> None:
+        tracker_count = 0 if row is None else len(row.get("sightings") or [])
+        log_count = 0 if row is None else len(pokemon_log_entries(self.conn, row["species"]))
+        if hasattr(self, "pokemon_tracker_button"):
+            self.pokemon_tracker_button.configure(text=f"Tracker updates ({tracker_count})")
+        if hasattr(self, "pokemon_log_button"):
+            self.pokemon_log_button.configure(text=f"Log entries ({log_count})")
+        if self._pokemon_window_open(getattr(self, "pokemon_tracker_dialog", None)):
+            species = "" if row is None else row["species"]
+            self.pokemon_tracker_dialog.title(f"Tracker updates: {species}" if species else "Tracker updates")
+        if self._pokemon_window_open(getattr(self, "pokemon_log_dialog", None)):
+            species = "" if row is None else row["species"]
+            self.pokemon_log_dialog.title(f"Log entries: {species}" if species else "Log entries")
+
+    def _fill_pokemon_sightings(self, row: dict | None) -> None:
+        if not self._pokemon_tree_alive(getattr(self, "pokemon_sightings", None)) or not self._pokemon_window_open(getattr(self, "pokemon_tracker_dialog", None)):
+            return
+        self.pokemon_sightings.delete(*self.pokemon_sightings.get_children())
+        if row is None:
+            return
+        for sighting in row["sightings"]:
+            self.pokemon_sightings.insert(
+                "",
+                END,
+                iid=str(sighting["id"]),
+                values=(
+                    sighting["location"],
+                    sighting["lifetime"],
+                    sighting["chain"],
+                    sighting["shinies"],
+                    sighting["logged_at"],
+                ),
+            )
 
     def _fill_pokemon_log_entries(self, species: str) -> None:
+        if hasattr(self, "pokemon_log_hint_var"):
+            self.pokemon_log_hint_var.set("")
+        if not self._pokemon_tree_alive(getattr(self, "pokemon_log_tree", None)) or not self._pokemon_window_open(getattr(self, "pokemon_log_dialog", None)):
+            return
         self.pokemon_log_tree.delete(*self.pokemon_log_tree.get_children())
-        entries = pokemon_log_entries(self.conn, species)
+        entries = pokemon_log_entries(self.conn, species) if species else []
         for entry in entries:
             status = "User" if entry["status"] == "user" else entry["status"]
             self.pokemon_log_tree.insert(
@@ -2003,27 +2586,136 @@ class GrabberApp:
                 iid=str(entry["event_id"]),
                 values=(status, entry["kind"], entry["summary"]),
             )
-        if entries:
+        if not species:
+            self.pokemon_log_hint_var.set("Choose a Pokémon first.")
+        elif entries:
             self.pokemon_log_hint_var.set("Select a log entry, then edit it or show it on the Log tab.")
         else:
             self.pokemon_log_hint_var.set("No log row recorded this Pokémon. It was saved from the starter pack.")
 
+    def _open_pokemon_tracker_updates(self) -> None:
+        row = self._selected_pokemon_row()
+        if row is None:
+            self.status_var.set("Choose a Pokémon first.")
+            return
+        if self._pokemon_window_open(self.pokemon_tracker_dialog):
+            self.pokemon_tracker_dialog.lift()
+            self.pokemon_tracker_dialog.focus_set()
+            self._fill_pokemon_sightings(row)
+            return
+        dialog = Toplevel(self.root)
+        self.pokemon_tracker_dialog = dialog
+        self._theme_window(dialog)
+        dialog.title(f"Tracker updates: {row['species']}")
+        dialog.transient(self.root)
+        dialog.geometry("720x420")
+        dialog.protocol("WM_DELETE_WINDOW", self._close_pokemon_tracker_updates)
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill=BOTH, expand=True)
+        ttk.Label(body, text="Double-click a tracker update to edit it.").pack(anchor="w")
+        table = ttk.Frame(body)
+        table.pack(fill=BOTH, expand=True, pady=(8, 0))
+        sighting_columns = ("location", "lifetime", "chain", "shinies", "when")
+        self.pokemon_sightings = ttk.Treeview(table, columns=sighting_columns, show="headings", height=14)
+        for key, label, width in (
+            ("location", "Route", 140),
+            ("lifetime", "Lifetime", 70),
+            ("chain", "Chain", 60),
+            ("shinies", "Shinies", 70),
+            ("when", "Logged at", 160),
+        ):
+            self.pokemon_sightings.heading(key, text=label)
+            self.pokemon_sightings.column(key, width=width, stretch=key == "location")
+        scroll = ttk.Scrollbar(table, orient=VERTICAL, command=self.pokemon_sightings.yview)
+        self.pokemon_sightings.configure(yscrollcommand=scroll.set)
+        self.pokemon_sightings.pack(side=LEFT, fill=BOTH, expand=True)
+        scroll.pack(side=RIGHT, fill=Y)
+        self.pokemon_sightings.bind("<Double-1>", self._edit_pokemon_sighting)
+        buttons = ttk.Frame(body)
+        buttons.pack(anchor="w", pady=(8, 0))
+        ttk.Button(buttons, text="Edit entry", command=self._edit_pokemon_sighting).pack(side=LEFT)
+        ttk.Button(buttons, text="Close", command=self._close_pokemon_tracker_updates).pack(side=LEFT, padx=(6, 0))
+        self._theme_window(dialog)
+        self._fill_pokemon_sightings(row)
+
+    def _close_pokemon_tracker_updates(self) -> None:
+        if self._pokemon_window_open(self.pokemon_tracker_dialog):
+            self.pokemon_tracker_dialog.destroy()
+        self.pokemon_tracker_dialog = None
+        self.pokemon_sightings = None
+
+    def _open_pokemon_log_entries(self) -> None:
+        row = self._selected_pokemon_row()
+        if row is None:
+            self.status_var.set("Choose a Pokémon first.")
+            return
+        if self._pokemon_window_open(self.pokemon_log_dialog):
+            self.pokemon_log_dialog.lift()
+            self.pokemon_log_dialog.focus_set()
+            self._fill_pokemon_log_entries(row["species"])
+            return
+        dialog = Toplevel(self.root)
+        self.pokemon_log_dialog = dialog
+        self._theme_window(dialog)
+        dialog.title(f"Log entries: {row['species']}")
+        dialog.transient(self.root)
+        dialog.geometry("680x420")
+        dialog.protocol("WM_DELETE_WINDOW", self._close_pokemon_log_entries)
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill=BOTH, expand=True)
+        table = ttk.Frame(body)
+        table.pack(fill=BOTH, expand=True)
+        log_columns = ("status", "kind", "summary")
+        self.pokemon_log_tree = ttk.Treeview(table, columns=log_columns, show="headings", height=12, selectmode="browse")
+        for key, label, width in (
+            ("status", "Status", 80),
+            ("kind", "Kind", 70),
+            ("summary", "Summary", 280),
+        ):
+            self.pokemon_log_tree.heading(key, text=label)
+            self.pokemon_log_tree.column(key, width=width, stretch=key == "summary")
+        scroll = ttk.Scrollbar(table, orient=VERTICAL, command=self.pokemon_log_tree.yview)
+        self.pokemon_log_tree.configure(yscrollcommand=scroll.set)
+        self.pokemon_log_tree.pack(side=LEFT, fill=BOTH, expand=True)
+        scroll.pack(side=RIGHT, fill=Y)
+        self.pokemon_log_tree.bind("<Double-1>", self._edit_pokemon_log_entry)
+        self.pokemon_log_hint_label = ttk.Label(body, textvariable=self.pokemon_log_hint_var, wraplength=640, justify=LEFT)
+        self.pokemon_log_hint_label.pack(anchor="w", pady=(8, 0))
+        buttons = ttk.Frame(body)
+        buttons.pack(anchor="w", pady=(8, 0))
+        ttk.Button(buttons, text="Show in log", command=self._show_pokemon_in_log).pack(side=LEFT)
+        ttk.Button(buttons, text="Edit entry", command=self._edit_pokemon_log_entry).pack(side=LEFT, padx=(6, 0))
+        ttk.Button(buttons, text="Close", command=self._close_pokemon_log_entries).pack(side=LEFT, padx=(6, 0))
+        self._theme_window(dialog)
+        self._fill_pokemon_log_entries(row["species"])
+
+    def _close_pokemon_log_entries(self) -> None:
+        if self._pokemon_window_open(self.pokemon_log_dialog):
+            self.pokemon_log_dialog.destroy()
+        self.pokemon_log_dialog = None
+        self.pokemon_log_tree = None
+        self.pokemon_log_hint_label = None
+
     def _selected_pokemon_log_id(self) -> int | None:
-        if hasattr(self, "pokemon_log_tree"):
+        if self._pokemon_tree_alive(getattr(self, "pokemon_log_tree", None)) and self._pokemon_window_open(getattr(self, "pokemon_log_dialog", None)):
             selected = self.pokemon_log_tree.selection()
             if selected and str(selected[0]).isdigit():
                 return int(selected[0])
-        for tree in (
-            getattr(self, "pokemon_sightings", None),
-            getattr(self, "pokemon_battles", None),
-            getattr(self, "pokemon_items", None),
+        for tree, dialog in (
+            (getattr(self, "pokemon_sightings", None), getattr(self, "pokemon_tracker_dialog", None)),
+            (getattr(self, "pokemon_battles", None), None),
+            (getattr(self, "pokemon_items", None), None),
         ):
-            if tree is None:
+            if not self._pokemon_tree_alive(tree):
+                continue
+            if dialog is not None and not self._pokemon_window_open(dialog):
+                continue
+            if tree is getattr(self, "pokemon_sightings", None) and not self._pokemon_window_open(getattr(self, "pokemon_tracker_dialog", None)):
                 continue
             selected = tree.selection()
             if selected and str(selected[0]).isdigit():
                 return int(selected[0])
-        if hasattr(self, "pokemon_log_tree"):
+        if self._pokemon_tree_alive(getattr(self, "pokemon_log_tree", None)) and self._pokemon_window_open(getattr(self, "pokemon_log_dialog", None)):
             children = self.pokemon_log_tree.get_children()
             if len(children) == 1 and str(children[0]).isdigit():
                 return int(children[0])
@@ -2037,6 +2729,9 @@ class GrabberApp:
         self._edit_event(int(selected[0]))
 
     def _edit_pokemon_sighting(self, _event=None) -> None:
+        if not self._pokemon_tree_alive(getattr(self, "pokemon_sightings", None)):
+            self.status_var.set("Choose a log entry first.")
+            return
         self._edit_pokemon_tree_row(self.pokemon_sightings)
 
     def _edit_pokemon_battle(self, _event=None) -> None:
@@ -2129,6 +2824,7 @@ class GrabberApp:
         if not hasattr(self, "item_tree") or not hasattr(self, "item_category_box"):
             return
         self._item_catalog = confirmed_item_catalog(self.conn, self.index)
+        self._apply_error_checks("item", self._item_catalog, "item")
         category_names = self._item_category_names(self._item_catalog)
         self.item_category_box.configure(values=category_names)
         if self.item_category_filter.get() not in category_names:
@@ -2137,6 +2833,7 @@ class GrabberApp:
         missing_only = self.item_missing_only.get() == "1"
         review_only = self.item_review_only.get() == "1"
         wiki_diff_only = self.item_wiki_diff_only.get() == "1"
+        needle = self.item_search.get().strip().casefold()
         visible = [
             row
             for row in self._item_catalog
@@ -2144,6 +2841,7 @@ class GrabberApp:
             and (not review_only or row.get("needs_review"))
             and (not wiki_diff_only or row.get("wiki_status") in {"differs", "missing"})
             and self._item_matches_category(row, chosen_category)
+            and self._item_matches_search(row, needle)
         ]
         visible.sort(key=self._item_sort_key, reverse=self._item_sort_reverse)
         total = len(self._item_catalog)
@@ -2282,6 +2980,7 @@ class GrabberApp:
         self.item_value_var.set("")
         self.item_description.delete("1.0", END)
         self.item_review_var.set("")
+        self._update_item_show_fixes("")
         self._show_item_thumbnail("")
         if hasattr(self, "item_media_license_var"):
             self.item_media_license_var.set("")
@@ -2832,6 +3531,7 @@ class GrabberApp:
         backfill_tracker_locations(self.conn)
         drop_johto_tracker_rows(self.conn)
         refresh_battles(self.conn)
+        reject_settlement_pokemon_rows(self.conn)
         self.refresh()
         self._refresh_items_tab()
         self._refresh_pokemon_tab()
@@ -3246,15 +3946,17 @@ class GrabberApp:
             self.conn.commit()
             fill_empty_item_wiki_pages(self.conn, title_index(self.conn))
             titles = [row["item"] for row in confirmed_item_catalog(self.conn, title_index(self.conn))]
+            titles.extend(row["species"] for row in pokemon_catalog(self.conn))
             checked = refresh_item_snapshots(self.conn, titles)
         except Exception as exc:  # noqa: BLE001 - show the failure in the window
             messagebox.showerror("Wiki page list", str(exc))
             return
         self._load_cached_pages()
         self._refresh_items_tab()
+        self._refresh_pokemon_tab()
         self._refresh_drafts_tab()
         self.status_var.set(
-            f"Cached {count} wiki pages and checked {checked} item pages. Updated {aligned} notes to those titles."
+            f"Cached {count} wiki pages and checked {checked} item and Pokémon pages. Updated {aligned} notes to those titles."
         )
 
     def _on_category(self, _event=None) -> None:
@@ -3392,6 +4094,7 @@ class GrabberApp:
                     events, shot = payload
                     if store_battles(self.conn, events, shot, folder, self.index):
                         refresh_battles(self.conn)
+                        reject_settlement_pokemon_rows(self.conn)
                         xp_notes.extend(event["summary"] for event in events)
                         self._refresh_items_tab_if_idle()
                         if self.notebook.tab(self.notebook.select(), "text") == "Pokémon":
@@ -3417,6 +4120,7 @@ class GrabberApp:
         if new_ids:
             stamp_new_tracker_locations(self.conn, new_ids)
             drop_johto_tracker_rows(self.conn)
+            reject_settlement_pokemon_rows(self.conn)
             if self.notebook.tab(self.notebook.select(), "text") == "Pokémon":
                 self._refresh_pokemon_tab()
         if new_ids or taken or error or xp_notes:
@@ -3686,6 +4390,462 @@ class GrabberApp:
         else:
             parts.append(f"Wiki status: {wiki_status}.")
         self.item_review_var.set(" ".join(parts))
+        self._update_item_show_fixes(row.get("item") or "")
+
+    def _update_item_show_fixes(self, item: str) -> None:
+        if not hasattr(self, "item_show_fixes_button"):
+            return
+        self.item_show_fixes_button.state(["!disabled"] if item else ["disabled"])
+
+    def _update_pokemon_show_fixes(self, species: str) -> None:
+        if not hasattr(self, "pokemon_show_fixes_button"):
+            return
+        enabled = ["!disabled"] if species else ["disabled"]
+        self.pokemon_show_fixes_button.state(enabled)
+        if hasattr(self, "pokemon_show_declined_button"):
+            self.pokemon_show_declined_button.state(enabled)
+
+    def _apply_error_checks(self, scope: str, rows: list[dict], key: str) -> None:
+        for row in rows:
+            name = " ".join(str(row.get(key) or "").split())
+            saved = self._error_checks.get((scope, name.casefold()))
+            if saved is None:
+                continue
+            row["review_flags"] = list(saved)
+            row["needs_review"] = bool(saved)
+
+    def _pending_move_fixes(self, scope: str, owner: str) -> list[dict]:
+        name = " ".join(str(owner or "").split())
+        if not name:
+            return []
+        declined = declined_move_words(self.conn, scope, name)
+        if scope == "pokemon":
+            return misspelled_pokemon_moves(pokedex_record(self.conn, name), declined)
+        record = item_record(self.conn, name)
+        return misspelled_item_moves(name, record.get("description") or "", declined)
+
+    def _show_item_move_fixes(self) -> None:
+        row = self._selected_item_row()
+        if row is None:
+            self.status_var.set("Choose an item first.")
+            return
+        self._check_selected_errors("item", row["item"])
+
+    def _show_pokemon_move_fixes(self) -> None:
+        row = self._selected_pokemon_row()
+        if row is None:
+            self.status_var.set("Choose a Pokémon first.")
+            return
+        self._check_selected_errors("pokemon", row["species"])
+
+    def _show_declined_pokemon_moves(self) -> None:
+        row = self._selected_pokemon_row()
+        if row is None:
+            self.status_var.set("Choose a Pokémon first.")
+            return
+        species = row["species"]
+        words = declined_move_list(self.conn, "pokemon", species)
+        if not words:
+            self.status_var.set(f"No declined moves for {species}.")
+            return
+        self._open_declined_moves_dialog(species)
+
+    def _open_declined_moves_dialog(self, species: str) -> None:
+        existing = getattr(self, "declined_moves_dialog", None)
+        if existing is not None and existing.winfo_exists():
+            existing.destroy()
+        dialog = Toplevel(self.root)
+        self.declined_moves_dialog = dialog
+        dialog.title("Show Declined")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("460x320")
+        dialog.declined_species = species
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill=BOTH, expand=True)
+        form = ttk.Frame(body)
+        form.pack(fill=BOTH, expand=True)
+        dialog.declined_form = form
+        buttons = ttk.Frame(dialog, padding=(10, 0, 10, 10))
+        buttons.pack(fill=X)
+        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side=RIGHT)
+        dialog.bind("<Escape>", lambda _event: dialog.destroy())
+        self._theme_window(dialog)
+        self._fill_declined_moves_dialog(dialog)
+
+    def _fill_declined_moves_dialog(self, dialog) -> None:
+        form = dialog.declined_form
+        for child in form.winfo_children():
+            child.destroy()
+        species = dialog.declined_species
+        words = declined_move_list(self.conn, "pokemon", species)
+        if not words:
+            dialog.destroy()
+            self.status_var.set(f"No declined moves left for {species}.")
+            return
+        ttk.Label(
+            form,
+            text=f"Declined move spellings for {species}. Undo puts that word back into Check for Errors.",
+            wraplength=420,
+            justify=LEFT,
+        ).pack(anchor="w")
+        for word in words:
+            row = ttk.Frame(form, padding=(0, 8, 0, 0))
+            row.pack(fill=X)
+            ttk.Label(row, text=word).pack(side=LEFT)
+            ttk.Button(
+                row,
+                text="Undo",
+                command=lambda current=word: self._undo_declined_pokemon_move(dialog, current),
+            ).pack(side=RIGHT)
+
+    def _undo_declined_pokemon_move(self, dialog, word: str) -> None:
+        species = dialog.declined_species
+        forget_declined_move_fix(self.conn, "pokemon", species, word)
+        self._store_error_check("pokemon", species)
+        self._refresh_pokemon_tab()
+        self.pokemon_choice.set(species)
+        self._show_selected_pokemon()
+        self.status_var.set(f"Restored {word} for {species}.")
+        if dialog.winfo_exists():
+            self._fill_declined_moves_dialog(dialog)
+
+    def _store_error_check(self, scope: str, owner: str) -> list[str]:
+        name = " ".join(str(owner or "").split())
+        declined = declined_move_words(self.conn, scope, name)
+        if scope == "pokemon":
+            record = pokedex_record(self.conn, name)
+            flags = pokemon_review_flags(
+                name,
+                pokemon_dex_number(self.conn, name, record),
+                record,
+                declined_moves=declined,
+                check_moves=True,
+                check_spelling=True,
+            )
+        else:
+            record = item_record(self.conn, name)
+            flags = item_review_flags(
+                name,
+                record.get("description") or "",
+                has_thumbnail=bool(record.get("thumbnail")),
+                declined_moves=declined,
+                check_moves=True,
+            )
+        self._error_checks[(scope, name.casefold())] = list(flags)
+        return flags
+
+    def _check_all_pokemon_errors(self) -> None:
+        self.status_var.set("Checking all Pokémon for errors...")
+        self.root.update_idletasks()
+        catalog = pokemon_catalog(self.conn)
+        results = []
+        for row in catalog:
+            species = row["species"]
+            flags = self._store_error_check("pokemon", species)
+            issues = self._pending_move_fixes("pokemon", species)
+            if flags or issues:
+                results.append({"species": species, "flags": flags, "issues": issues})
+        selected = self.pokemon_choice.get().strip()
+        self._refresh_pokemon_tab()
+        if selected:
+            self.pokemon_choice.set(selected)
+            self._show_selected_pokemon()
+        checked = len(catalog)
+        flagged = len(results)
+        if flagged:
+            self.status_var.set(
+                f"Checked {checked} Pokémon. {flagged} need"
+                + ("s" if flagged == 1 else "")
+                + " review."
+            )
+            self._open_all_pokemon_error_dialog()
+            return
+        self.status_var.set(f"Checked {checked} Pokémon. No errors found.")
+
+    def _check_selected_errors(self, scope: str, owner: str) -> None:
+        name = " ".join(str(owner or "").split())
+        if not name:
+            return
+        self.status_var.set("Checking for errors...")
+        self.root.update_idletasks()
+        flags = self._store_error_check(scope, name)
+        if scope == "pokemon":
+            self._refresh_pokemon_tab()
+            self.pokemon_choice.set(name)
+            self._show_selected_pokemon()
+        else:
+            self._refresh_items_tab()
+            self.item_choice.set(name)
+            self._show_selected_item()
+        issues = self._pending_move_fixes(scope, name)
+        if issues:
+            self.status_var.set(
+                f"Found {len(issues)} misspelled move" + ("" if len(issues) == 1 else "s") + "."
+            )
+            self._open_move_fix_dialog(scope, name)
+            return
+        if flags:
+            self.status_var.set("Needs review: " + "; ".join(flags))
+            return
+        self.status_var.set("No errors found.")
+
+    def _open_all_pokemon_error_dialog(self) -> None:
+        existing = getattr(self, "move_fix_dialog", None)
+        if existing is not None and existing.winfo_exists():
+            existing.destroy()
+        dialog = Toplevel(self.root)
+        self.move_fix_dialog = dialog
+        dialog.title("Check all entries for errors")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("560x480")
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill=BOTH, expand=True)
+        canvas = Canvas(body, highlightthickness=0, borderwidth=0)
+        scroll = ttk.Scrollbar(body, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        scroll.pack(side=RIGHT, fill=Y)
+        form = ttk.Frame(canvas, padding=(0, 0, 8, 0))
+        form_window = canvas.create_window((0, 0), window=form, anchor="nw")
+
+        def sync_scroll(_event=None) -> None:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+            canvas.itemconfigure(form_window, width=max(1, canvas.winfo_width()))
+
+        form.bind("<Configure>", sync_scroll)
+        canvas.bind("<Configure>", sync_scroll)
+        dialog.move_fix_form = form
+        dialog.move_fix_scope = "pokemon"
+        dialog.move_fix_owner = ""
+        dialog.move_fix_all = True
+        buttons = ttk.Frame(dialog, padding=(10, 0, 10, 10))
+        buttons.pack(fill=X)
+        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side=RIGHT)
+        dialog.bind("<Escape>", lambda _event: dialog.destroy())
+        self._theme_window(dialog)
+        self._fill_all_pokemon_error_dialog(dialog)
+
+    def _fill_all_pokemon_error_dialog(self, dialog) -> None:
+        form = dialog.move_fix_form
+        for child in form.winfo_children():
+            child.destroy()
+        results = []
+        for row in self._pokemon_catalog:
+            species = row["species"]
+            flags = list(row.get("review_flags") or [])
+            issues = self._pending_move_fixes("pokemon", species)
+            if flags or issues:
+                results.append({"species": species, "flags": flags, "issues": issues})
+        if not results:
+            dialog.destroy()
+            self.status_var.set("No Pokémon errors left to fix.")
+            return
+        ttk.Label(
+            form,
+            text="These Pokémon need review. Accept a suggestion, decline it, or type the correct move.",
+            wraplength=500,
+            justify=LEFT,
+        ).pack(anchor="w")
+        for result in results:
+            block = ttk.Frame(form, padding=(0, 12, 0, 0))
+            block.pack(fill=X)
+            ttk.Label(block, text=result["species"]).pack(anchor="w")
+            if result["flags"]:
+                ttk.Label(block, text="; ".join(result["flags"]), wraplength=500, justify=LEFT).pack(anchor="w")
+            for issue in result["issues"]:
+                move_block = ttk.Frame(block, padding=(12, 6, 0, 0))
+                move_block.pack(fill=X)
+                ttk.Label(move_block, text=f"Scanned move: {issue['word']}").pack(anchor="w")
+                suggestions = issue.get("suggestions") or []
+                if suggestions:
+                    ttk.Label(move_block, text="Suggestions: " + ", ".join(suggestions)).pack(anchor="w")
+                else:
+                    ttk.Label(move_block, text="No close match. Type the correct move.").pack(anchor="w")
+                choice = StringVar(value=issue.get("suggestion") or issue["word"])
+                box = ttk.Combobox(move_block, textvariable=choice, values=suggestions, width=28)
+                box.pack(anchor="w", pady=(4, 0), fill=X)
+                actions = ttk.Frame(move_block)
+                actions.pack(anchor="w", pady=(6, 0))
+                ttk.Button(
+                    actions,
+                    text="Accept",
+                    command=lambda owner=result["species"], current=issue["word"], picked=choice: self._accept_move_fix(
+                        dialog, current, picked.get(), owner
+                    ),
+                ).pack(side=LEFT)
+                ttk.Button(
+                    actions,
+                    text="Decline",
+                    command=lambda owner=result["species"], current=issue["word"]: self._decline_move_fix(
+                        dialog, current, owner
+                    ),
+                ).pack(side=LEFT, padx=(6, 0))
+        self._theme_window(dialog)
+
+    def _open_move_fix_dialog(self, scope: str, owner: str) -> None:
+        issues = self._pending_move_fixes(scope, owner)
+        if not issues:
+            self.status_var.set("No misspelled moves to fix.")
+            return
+        existing = getattr(self, "move_fix_dialog", None)
+        if existing is not None and existing.winfo_exists():
+            existing.destroy()
+        dialog = Toplevel(self.root)
+        self.move_fix_dialog = dialog
+        dialog.title("Check for Errors")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("520x420")
+        body = ttk.Frame(dialog, padding=10)
+        body.pack(fill=BOTH, expand=True)
+        canvas = Canvas(body, highlightthickness=0, borderwidth=0)
+        scroll = ttk.Scrollbar(body, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        scroll.pack(side=RIGHT, fill=Y)
+        form = ttk.Frame(canvas, padding=(0, 0, 8, 0))
+        form_window = canvas.create_window((0, 0), window=form, anchor="nw")
+
+        def sync_scroll(_event=None) -> None:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+            canvas.itemconfigure(form_window, width=max(1, canvas.winfo_width()))
+
+        form.bind("<Configure>", sync_scroll)
+        canvas.bind("<Configure>", sync_scroll)
+        dialog.move_fix_form = form
+        dialog.move_fix_scope = scope
+        dialog.move_fix_owner = owner
+        dialog.move_fix_all = False
+        buttons = ttk.Frame(dialog, padding=(10, 0, 10, 10))
+        buttons.pack(fill=X)
+        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side=RIGHT)
+        dialog.bind("<Escape>", lambda _event: dialog.destroy())
+        self._theme_window(dialog)
+        self._fill_move_fix_dialog(dialog)
+
+    def _fill_move_fix_dialog(self, dialog) -> None:
+        form = dialog.move_fix_form
+        for child in form.winfo_children():
+            child.destroy()
+        scope = dialog.move_fix_scope
+        owner = dialog.move_fix_owner
+        issues = self._pending_move_fixes(scope, owner)
+        if not issues:
+            dialog.destroy()
+            self.status_var.set("No misspelled moves left to fix.")
+            return
+        ttk.Label(
+            form,
+            text="Accept a suggestion, decline it, or type the correct move.",
+            wraplength=460,
+            justify=LEFT,
+        ).pack(anchor="w")
+        for issue in issues:
+            block = ttk.Frame(form, padding=(0, 10, 0, 0))
+            block.pack(fill=X)
+            ttk.Label(block, text=f"Scanned move: {issue['word']}").pack(anchor="w")
+            suggestions = issue.get("suggestions") or []
+            if suggestions:
+                ttk.Label(block, text="Suggestions: " + ", ".join(suggestions)).pack(anchor="w")
+            else:
+                ttk.Label(block, text="No close match. Type the correct move.").pack(anchor="w")
+            choice = StringVar(value=issue.get("suggestion") or issue["word"])
+            box = ttk.Combobox(block, textvariable=choice, values=suggestions, width=28)
+            box.pack(anchor="w", pady=(4, 0), fill=X)
+            actions = ttk.Frame(block)
+            actions.pack(anchor="w", pady=(6, 0))
+            ttk.Button(
+                actions,
+                text="Accept",
+                command=lambda current=issue["word"], picked=choice: self._accept_move_fix(dialog, current, picked.get()),
+            ).pack(side=LEFT)
+            ttk.Button(
+                actions,
+                text="Decline",
+                command=lambda current=issue["word"]: self._decline_move_fix(dialog, current),
+            ).pack(side=LEFT, padx=(6, 0))
+        self._theme_window(dialog)
+
+    def _accept_move_fix(self, dialog, old: str, new: str, owner: str | None = None) -> None:
+        scope = dialog.move_fix_scope
+        owner = owner or dialog.move_fix_owner
+        replacement = " ".join(str(new or "").split())
+        original = " ".join(str(old or "").split())
+        if not replacement:
+            messagebox.showwarning("Check for Errors", "Enter the correct move.", parent=dialog)
+            return
+        if replacement == original:
+            self._decline_move_fix(dialog, original, owner)
+            return
+        try:
+            owner = self._save_move_fix(scope, owner, original, replacement)
+        except ValueError as exc:
+            messagebox.showwarning("Check for Errors", str(exc), parent=dialog)
+            return
+        forget_declined_move_fix(self.conn, scope, owner, original)
+        dialog.move_fix_owner = owner
+        self._store_error_check(scope, owner)
+        self._refresh_after_move_fix(scope, owner)
+        self.status_var.set(f"Changed {original} to {replacement}.")
+        if dialog.winfo_exists():
+            if getattr(dialog, "move_fix_all", False):
+                self._fill_all_pokemon_error_dialog(dialog)
+            else:
+                self._fill_move_fix_dialog(dialog)
+
+    def _decline_move_fix(self, dialog, word: str, owner: str | None = None) -> None:
+        scope = dialog.move_fix_scope
+        owner = owner or dialog.move_fix_owner
+        decline_move_fix(self.conn, scope, owner, word)
+        self._store_error_check(scope, owner)
+        self._refresh_after_move_fix(scope, owner)
+        self.status_var.set(f"Kept {word}.")
+        if dialog.winfo_exists():
+            if getattr(dialog, "move_fix_all", False):
+                self._fill_all_pokemon_error_dialog(dialog)
+            else:
+                self._fill_move_fix_dialog(dialog)
+
+    def _save_move_fix(self, scope: str, owner: str, old: str, new: str) -> str:
+        if scope == "pokemon":
+            record = pokedex_record(self.conn, owner)
+            if not pokedex_has_data(record):
+                raise ValueError("No Pokédex scan is saved for this Pokémon.")
+            save_pokedex_record(self.conn, owner, apply_pokemon_move_fix(record, old, new))
+            return owner
+        record = item_record(self.conn, owner)
+        new_name, new_description = apply_item_move_fix(owner, record.get("description") or "", old, new)
+        saved = owner
+        if new_name != owner:
+            saved = rename_item(self.conn, self.db_path, owner, new_name)
+            record = item_record(self.conn, saved)
+            _, new_description = apply_item_move_fix(saved, record.get("description") or "", old, new)
+        save_item_record(
+            self.conn,
+            saved,
+            description=new_description,
+            thumbnail=record["thumbnail"],
+            wiki_page=record["wiki_page"],
+            category=record["category"],
+            sell_value=record["sell_value"],
+            shops=record["shops"],
+            media_license=record.get("media_license") or "",
+        )
+        return saved
+
+    def _refresh_after_move_fix(self, scope: str, owner: str) -> None:
+        if scope == "pokemon":
+            self._refresh_pokemon_tab()
+            self.pokemon_choice.set(owner)
+            self._show_selected_pokemon()
+            self._refresh_drafts_tab()
+            return
+        self.item_choice.set(owner)
+        self._refresh_items_tab()
+        self._refresh_drafts_tab()
+        self._show_selected_item()
 
     def _preview_selected_item(self) -> None:
         row = self._selected_item_row()
@@ -3743,6 +4903,7 @@ class GrabberApp:
             entry["routes"],
             entry["battle"],
             entry.get("pokedex"),
+            self.conn,
         )
         self._show_preview_window(f"Wiki preview: {name}", proposed, current, name)
 
@@ -4145,6 +5306,7 @@ class GrabberApp:
         skill_updated = (result or {}).get("skill_updated") or []
         skills_updated = (result or {}).get("skills_updated") or []
         self._refresh_items_tab()
+        self._refresh_pokemon_tab()
         self._refresh_drafts_tab()
         self.status_var.set(
             f"Published {len(created)} new item page" + ("s" if len(created) != 1 else "")

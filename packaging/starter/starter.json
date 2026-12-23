@@ -18,6 +18,7 @@
     {
       "species": "Arbok",
       "routes": [
+        "South Union Forest",
         "Union Forest"
       ],
       "items": []
@@ -33,13 +34,22 @@
     {
       "species": "Beedrill",
       "routes": [
+        "South Union Forest",
         "Union Forest"
+      ],
+      "items": []
+    },
+    {
+      "species": "Bellsprout",
+      "routes": [
+        "Route 32"
       ],
       "items": []
     },
     {
       "species": "Bidoof",
       "routes": [
+        "Dark Cave",
         "Route 32"
       ],
       "items": []
@@ -47,6 +57,7 @@
     {
       "species": "Buizel",
       "routes": [
+        "Dark Cave",
         "Route 32"
       ],
       "items": []
@@ -61,30 +72,43 @@
     {
       "species": "Caterpie",
       "routes": [
+        "Route 33",
         "Route 37"
       ],
       "items": [
         {
           "item": "Silk",
           "method": "stolen",
-          "location": "Union Cave",
+          "location": "Route 33",
           "summary": "Starter sample: Silk.",
           "logged_at": "Starter sample"
         }
       ]
     },
     {
+      "species": "Diglett",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
       "species": "Donphan",
       "routes": [
-        "Route 32",
-        "Violet City"
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
+      "species": "Dugtrio",
+      "routes": [
+        "Route 32"
       ],
       "items": []
     },
     {
       "species": "Duskull",
       "routes": [
-        "Ecruteak City",
         "Ecruteak Grove",
         "Route 37"
       ],
@@ -95,6 +119,7 @@
       "routes": [
         "Route 32",
         "Route 33",
+        "South Union Forest",
         "Union Forest"
       ],
       "items": []
@@ -122,6 +147,13 @@
       "items": []
     },
     {
+      "species": "Furret",
+      "routes": [
+        "New Bark Woods"
+      ],
+      "items": []
+    },
+    {
       "species": "Gastly",
       "routes": [
         "Route 30"
@@ -144,9 +176,17 @@
       "items": []
     },
     {
+      "species": "Gloom",
+      "routes": [
+        "South Union Forest"
+      ],
+      "items": []
+    },
+    {
       "species": "Golbat",
       "routes": [
-        "Dark Cave"
+        "Dark Cave",
+        "South Union Forest"
       ],
       "items": []
     },
@@ -154,20 +194,23 @@
       "species": "Goldeen",
       "routes": [
         "Dark Cave",
-        "Ecruteak Grove"
+        "Ecruteak Grove",
+        "Route 31"
       ],
       "items": []
     },
     {
       "species": "Graveler",
       "routes": [
-        "Dark Cave"
+        "Dark Cave",
+        "Route 32"
       ],
       "items": []
     },
     {
       "species": "Hoothoot",
       "routes": [
+        "Old Bark Forest",
         "Route 29",
         "Route 30",
         "Route 31",
@@ -180,6 +223,7 @@
     {
       "species": "Hoppip",
       "routes": [
+        "Route 33",
         "Route 37"
       ],
       "items": []
@@ -208,6 +252,13 @@
       "items": []
     },
     {
+      "species": "Krabby",
+      "routes": [
+        "Union Beach"
+      ],
+      "items": []
+    },
+    {
       "species": "Ledian",
       "routes": [
         "New Bark Woods"
@@ -224,7 +275,8 @@
     {
       "species": "Linoone",
       "routes": [
-        "Route 30"
+        "Route 30",
+        "Union Forest"
       ],
       "items": []
     },
@@ -252,8 +304,14 @@
     {
       "species": "Mankey",
       "routes": [
-        "Ecruteak City",
         "Ecruteak Grove"
+      ],
+      "items": []
+    },
+    {
+      "species": "Mareep",
+      "routes": [
+        "Route 32"
       ],
       "items": []
     },
@@ -267,6 +325,7 @@
     {
       "species": "Metapod",
       "routes": [
+        "Route 33",
         "Route 37"
       ],
       "items": []
@@ -275,6 +334,13 @@
       "species": "Mightyena",
       "routes": [
         "Union Forest"
+      ],
+      "items": []
+    },
+    {
+      "species": "Minun",
+      "routes": [
+        "Route 29"
       ],
       "items": []
     },
@@ -301,8 +367,16 @@
       "items": []
     },
     {
+      "species": "Nidoran♀",
+      "routes": [
+        "Route 32"
+      ],
+      "items": []
+    },
+    {
       "species": "Nidoran♂",
       "routes": [
+        "Route 32",
         "Route 33"
       ],
       "items": []
@@ -310,7 +384,7 @@
     {
       "species": "Nidorina",
       "routes": [
-        "Violet City"
+        "Route 32"
       ],
       "items": []
     },
@@ -324,8 +398,9 @@
     {
       "species": "Noctowl",
       "routes": [
+        "Old Bark Forest",
         "Route 30",
-        "Violet City"
+        "South Cherry Cape"
       ],
       "items": []
     },
@@ -333,12 +408,20 @@
       "species": "Oddish",
       "routes": [
         "Ecruteak Grove",
-        "Route 37"
+        "Route 37",
+        "South Union Forest"
       ],
       "items": []
     },
     {
       "species": "Paras",
+      "routes": [
+        "Dark Cave"
+      ],
+      "items": []
+    },
+    {
+      "species": "Parasect",
       "routes": [
         "Dark Cave"
       ],
@@ -354,10 +437,10 @@
     {
       "species": "Pidgey",
       "routes": [
+        "Route 29",
         "Route 30",
         "Route 31",
-        "Route 37",
-        "Violet City"
+        "Route 37"
       ],
       "items": []
     },
@@ -372,6 +455,7 @@
     {
       "species": "Poliwag",
       "routes": [
+        "Route 30",
         "Route 31"
       ],
       "items": []
@@ -380,6 +464,13 @@
       "species": "Poliwhirl",
       "routes": [
         "Route 30"
+      ],
+      "items": []
+    },
+    {
+      "species": "Poochyena",
+      "routes": [
+        "Route 32"
       ],
       "items": []
     },
@@ -396,8 +487,8 @@
       "routes": [
         "Route 32",
         "Route 33",
-        "Union Forest",
-        "Violet City"
+        "South Union Forest",
+        "Union Forest"
       ],
       "items": []
     },
@@ -408,7 +499,7 @@
         "Route 29",
         "Route 32",
         "Route 33",
-        "Violet City"
+        "South Union Forest"
       ],
       "items": []
     },
@@ -422,7 +513,8 @@
     {
       "species": "Sandshrew",
       "routes": [
-        "Dark Cave"
+        "Dark Cave",
+        "Route 32"
       ],
       "items": []
     },
@@ -441,11 +533,20 @@
       "items": []
     },
     {
+      "species": "Seedot",
+      "routes": [
+        "South Union Forest"
+      ],
+      "items": []
+    },
+    {
       "species": "Sentret",
       "routes": [
         "New Bark Woods",
+        "Route 29",
         "Route 30",
         "Route 31",
+        "Route 32",
         "Route 38"
       ],
       "items": []
@@ -465,6 +566,13 @@
       "items": []
     },
     {
+      "species": "Shuppet",
+      "routes": [
+        "Ecruteak Grove"
+      ],
+      "items": []
+    },
+    {
       "species": "Smeargle",
       "routes": [
         "Ruins of Alph"
@@ -474,13 +582,15 @@
     {
       "species": "Spearow",
       "routes": [
-        "Route 33"
+        "Route 33",
+        "Union Forest"
       ],
       "items": []
     },
     {
       "species": "Spinarak",
       "routes": [
+        "New Bark Woods",
         "Route 29",
         "Route 30",
         "Route 31",
@@ -488,13 +598,6 @@
         "Route 37"
       ],
       "items": [
-        {
-          "item": "Silk",
-          "method": "stolen",
-          "location": "Violet City",
-          "summary": "Starter sample: Silk.",
-          "logged_at": "Starter sample"
-        },
         {
           "item": "Silk",
           "method": "stolen",
@@ -515,6 +618,13 @@
       "species": "Tangela",
       "routes": [
         "Ecruteak Grove"
+      ],
+      "items": []
+    },
+    {
+      "species": "Venomoth",
+      "routes": [
+        "Old Bark Forest"
       ],
       "items": []
     },
@@ -542,7 +652,8 @@
     {
       "species": "Weedle",
       "routes": [
-        "Route 33"
+        "Route 33",
+        "Route 38"
       ],
       "items": []
     },
@@ -556,7 +667,8 @@
     {
       "species": "Whismur",
       "routes": [
-        "Route 31"
+        "Route 31",
+        "Route 32"
       ],
       "items": []
     },
@@ -573,7 +685,7 @@
       "routes": [
         "Route 30",
         "Route 31",
-        "Violet City"
+        "Route 32"
       ],
       "items": []
     },
@@ -582,6 +694,7 @@
       "routes": [
         "Dark Cave",
         "Route 33",
+        "South Union Forest",
         "Union Cave"
       ],
       "items": []
@@ -600,6 +713,7 @@
       "shops": [],
       "media_license": "copyright",
       "locations": [
+        "New Bark Woods",
         "Route 30"
       ]
     },
@@ -938,7 +1052,10 @@
         }
       ],
       "media_license": "",
-      "locations": []
+      "locations": [
+        "New Bark Woods",
+        "South Union Forest"
+      ]
     },
     {
       "item": "Black Apricorn Bronze quality",
@@ -1011,6 +1128,19 @@
       "locations": []
     },
     {
+      "item": "Blue",
+      "description": "",
+      "wiki_page": "Blue",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "screenshot",
+      "locations": []
+    },
+    {
       "item": "Blue Apricorn",
       "description": "A blue Apricorn. It has a slightly grassy smell to it.",
       "wiki_page": "Blue Apricorn",
@@ -1027,6 +1157,8 @@
       ],
       "media_license": "",
       "locations": [
+        "Route 29",
+        "Route 31",
         "Route 33",
         "Route 36"
       ]
@@ -1209,6 +1341,19 @@
       "locations": []
     },
     {
+      "item": "Bronze Axe Head",
+      "description": "3.\nA Bronze Axe Head, it must be fitted on a handle before it can be used.",
+      "wiki_page": "Bronze Axe Head",
+      "thumbnail": "Bronze Axe Head.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool Part",
+      "sell_value": 210,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
       "item": "Bronze Bar",
       "description": "A metal alloy that has been cast in the shape of a block for convenient handling.",
       "wiki_page": "Bronze Bar",
@@ -1330,6 +1475,19 @@
       ]
     },
     {
+      "item": "Brown",
+      "description": "",
+      "wiki_page": "Brown",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
       "item": "Brown Apricorn",
       "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
       "wiki_page": "Brown Apricorn",
@@ -1345,7 +1503,9 @@
         }
       ],
       "media_license": "copyright",
-      "locations": []
+      "locations": [
+        "South Union Forest"
+      ]
     },
     {
       "item": "Brown Apricorn Bronze quality",
@@ -1367,14 +1527,29 @@
       "thumbnail": "Brown Apricorn Seed.png",
       "thumbnail_source": "scan",
       "thumbnail_rank": 2,
-      "category": "",
-      "sell_value": null,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
       "shops": [
         {
           "store": "Violet Market",
           "cost": 7560
         }
       ],
+      "media_license": "",
+      "locations": [
+        "South Union Forest"
+      ]
+    },
+    {
+      "item": "Brown Apricorn Silver quality",
+      "description": "A Regional hard shelled fruit used by many to craft Pokeballs.",
+      "wiki_page": "Brown Apricorn Silver quality",
+      "thumbnail": "Brown Apricorn Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Apricorn",
+      "sell_value": 630,
+      "shops": [],
       "media_license": "",
       "locations": []
     },
@@ -1482,6 +1657,7 @@
         "Route 29",
         "Route 30",
         "Route 31",
+        "Route 33",
         "Route 37",
         "Route 38",
         "Ruins of Alph"
@@ -1514,6 +1690,7 @@
       "locations": [
         "Ecruteak Grove",
         "Route 29",
+        "Route 32",
         "Route 36",
         "Route 46",
         "Violet City"
@@ -1920,6 +2097,19 @@
       "locations": []
     },
     {
+      "item": "Dread Shard",
+      "description": "A dark shard, filled with Dark-type aura. Who knows what secrets it holds?",
+      "wiki_page": "Dread Shard",
+      "thumbnail": "Dread Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 108,
+      "shops": [],
+      "media_license": "screenshot",
+      "locations": []
+    },
+    {
       "item": "Dream Mail",
       "description": "Soft, dreamlike stationery for thoughtful messages. It is consumed when mail is sent.",
       "wiki_page": "Dream Mail",
@@ -1979,6 +2169,19 @@
       "sell_value": 0,
       "shops": [],
       "media_license": "",
+      "locations": []
+    },
+    {
+      "item": "Earth Shard",
+      "description": "An earthy shard, filled with Ground-type aura. Who knows what secrets it holds?",
+      "wiki_page": "Earth Shard",
+      "thumbnail": "Earth Shard.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Loot",
+      "sell_value": 308,
+      "shops": [],
+      "media_license": "screenshot",
       "locations": []
     },
     {
@@ -2337,6 +2540,34 @@
       "locations": []
     },
     {
+      "item": "Ganlon",
+      "description": "",
+      "wiki_page": "Ganlon",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
+      "item": "Ganlon Berry",
+      "description": "",
+      "wiki_page": "Ganlon Berry",
+      "thumbnail": "Ganlon Berry.png",
+      "thumbnail_source": "loot",
+      "thumbnail_rank": 1,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": [
+        "New Bark Woods"
+      ]
+    },
+    {
       "item": "Ganlon Berry Bronze quality",
       "description": "If a Pokémon holds one of these Berries, its Defense stat will be boosted should it find itself in a pinch.\nEat: restores 1/4 player heart.",
       "wiki_page": "Ganlon Berry Bronze quality",
@@ -2358,6 +2589,34 @@
       "thumbnail_rank": 2,
       "category": "Farming",
       "sell_value": 484,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
+      "item": "Ganlon Seed",
+      "description": "The seed of a Ganlon Berry. It can be planted.",
+      "wiki_page": "Ganlon Seed",
+      "thumbnail": "Ganlon Seed.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 450,
+      "shops": [],
+      "media_license": "",
+      "locations": [
+        "New Bark Woods"
+      ]
+    },
+    {
+      "item": "Ganlong Berry",
+      "description": "",
+      "wiki_page": "Ganlong Berry",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
       "shops": [],
       "media_license": "",
       "locations": []
@@ -2433,6 +2692,7 @@
       "shops": [],
       "media_license": "",
       "locations": [
+        "New Bark Woods",
         "Union Beach"
       ]
     },
@@ -2580,6 +2840,19 @@
       "locations": [
         "Route 36"
       ]
+    },
+    {
+      "item": "Green Apricorn Seed Bronze quality",
+      "description": "Plant this seed in tilled farming soil. One successful harvest leaves a spent plant.",
+      "wiki_page": "Green Apricorn Seed Bronze quality",
+      "thumbnail": "Green Apricorn Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Apricorn",
+      "sell_value": 0,
+      "shops": [],
+      "media_license": "",
+      "locations": []
     },
     {
       "item": "Green Apricorn Silver quality",
@@ -2836,7 +3109,8 @@
       ],
       "media_license": "",
       "locations": [
-        "Route 32"
+        "Route 32",
+        "South Cherry Cape"
       ]
     },
     {
@@ -2881,6 +3155,7 @@
         "Route 30",
         "Route 32",
         "Route 33",
+        "South Cherry Cape",
         "Union Forest",
         "Violet City"
       ]
@@ -2898,6 +3173,21 @@
       "media_license": "",
       "locations": [
         "Dark Cave"
+      ]
+    },
+    {
+      "item": "Iron f",
+      "description": "",
+      "wiki_page": "Iron f",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": [
+        "Route 33"
       ]
     },
     {
@@ -2935,6 +3225,19 @@
       "thumbnail_rank": 2,
       "category": "Crafting, Construction",
       "sell_value": 190,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
+      "item": "Iron Trowel Head",
+      "description": "A Iron Trowel Head, it must be fitted on a handle before it can be used.",
+      "wiki_page": "Iron Trowel Head",
+      "thumbnail": "Iron Trowel Head.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Tool Part",
+      "sell_value": 220,
       "shops": [],
       "media_license": "",
       "locations": []
@@ -3213,6 +3516,21 @@
       ]
     },
     {
+      "item": "Liechi Berry",
+      "description": "",
+      "wiki_page": "Liechi Berry",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": [
+        "New Bark Woods"
+      ]
+    },
+    {
       "item": "Liechi Berry Bronze quality",
       "description": "If a Pokémon holds one of these Berries, its Attack stat will be boosted should it find itself in a pinch.\nEat: restores 1/4 player heart.",
       "wiki_page": "Liechi Berry Bronze quality",
@@ -3298,6 +3616,19 @@
       "locations": []
     },
     {
+      "item": "Lum Seed Bronze quality",
+      "description": "The seed of a Lum Berry. It can be planted.",
+      "wiki_page": "Lum Seed Bronze quality",
+      "thumbnail": "Lum Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 24,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
       "item": "Luxury Ball",
       "description": "A unique type of Poké Ball. Pokémon caught in a Luxury Ball gain friendship more quickly.",
       "wiki_page": "Luxury Ball",
@@ -3345,6 +3676,8 @@
       "shops": [],
       "media_license": "",
       "locations": [
+        "New Bark Woods",
+        "Route 31",
         "Route 37"
       ]
     },
@@ -3706,6 +4039,7 @@
         "Route 37",
         "Route 38",
         "Route 46",
+        "Ruins of Alph",
         "Violet City"
       ]
     },
@@ -3889,7 +4223,8 @@
       "shops": [],
       "media_license": "",
       "locations": [
-        "Route 38"
+        "Route 38",
+        "South Union Forest"
       ]
     },
     {
@@ -3917,6 +4252,7 @@
       "shops": [],
       "media_license": "",
       "locations": [
+        "Route 32",
         "Route 33"
       ]
     },
@@ -4070,7 +4406,8 @@
       ],
       "media_license": "",
       "locations": [
-        "Route 30"
+        "Route 30",
+        "South Union Forest"
       ]
     },
     {
@@ -4150,6 +4487,47 @@
           "cost": 100
         }
       ],
+      "media_license": "",
+      "locations": []
+    },
+    {
+      "item": "Pamtre",
+      "description": "",
+      "wiki_page": "Pamtre",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
+      "item": "Pamtre Berry",
+      "description": "",
+      "wiki_page": "Pamtre Berry",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": [
+        "Old Bark Forest"
+      ]
+    },
+    {
+      "item": "Pamtre Berry Silver quality",
+      "description": "Used to make Pokéblocks that will enhance Beauty. This Berry is rare in certain regions.\nEat: restores 1/4 player heart.",
+      "wiki_page": "Pamtre Berry Silver quality",
+      "thumbnail": "Pamtre Berry Silver quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Farming",
+      "sell_value": 88,
+      "shops": [],
       "media_license": "",
       "locations": []
     },
@@ -4340,6 +4718,8 @@
         "Route 36",
         "Route 37",
         "Route 46",
+        "South Cherry Beach",
+        "South Cherry Cape",
         "Union Beach",
         "Union Forest",
         "Violet City"
@@ -4480,6 +4860,19 @@
       ]
     },
     {
+      "item": "Pinap Seed Bronze quality",
+      "description": "The seed of a Pinap Berry. It can be planted.",
+      "wiki_page": "Pinap Seed Bronze quality",
+      "thumbnail": "Pinap Seed Bronze quality.png",
+      "thumbnail_source": "scan",
+      "thumbnail_rank": 2,
+      "category": "Seed, Berry",
+      "sell_value": 34,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
       "item": "Pink",
       "description": "",
       "wiki_page": "Pink",
@@ -4509,6 +4902,7 @@
       ],
       "media_license": "",
       "locations": [
+        "New Bark Woods",
         "Route 30",
         "Route 37"
       ]
@@ -4699,6 +5093,7 @@
       "media_license": "",
       "locations": [
         "Route 32",
+        "Route 33",
         "Route 37"
       ]
     },
@@ -4772,6 +5167,7 @@
       ],
       "media_license": "",
       "locations": [
+        "New Bark Woods",
         "Union Forest"
       ]
     },
@@ -5079,6 +5475,21 @@
       "locations": []
     },
     {
+      "item": "Red",
+      "description": "",
+      "wiki_page": "Red",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": [
+        "Route 29"
+      ]
+    },
+    {
       "item": "Red Apricorn",
       "description": "A red Apricorn. It has a pungent scent that assails the nostrils.",
       "wiki_page": "Red Apricorn",
@@ -5095,6 +5506,7 @@
       ],
       "media_license": "",
       "locations": [
+        "Route 29",
         "Route 33",
         "Route 36",
         "Ruins of Alph",
@@ -5130,7 +5542,9 @@
         }
       ],
       "media_license": "",
-      "locations": []
+      "locations": [
+        "Route 33"
+      ]
     },
     {
       "item": "Red Apricorn Silver quality",
@@ -5462,6 +5876,7 @@
       "locations": [
         "Dark Cave",
         "Route 30",
+        "South Union Forest",
         "Union Cave"
       ]
     },
@@ -5553,8 +5968,7 @@
       "media_license": "",
       "locations": [
         "Route 30",
-        "Union Cave",
-        "Violet City"
+        "Route 33"
       ]
     },
     {
@@ -6005,6 +6419,19 @@
       "locations": []
     },
     {
+      "item": "Tiny",
+      "description": "",
+      "wiki_page": "Tiny",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
       "item": "Tiny Mushroom",
       "description": "A small mushroom. It's quite popular with a certain class of collectors.\nEat: restores 1/4 player heart.",
       "wiki_page": "Tiny Mushroom",
@@ -6022,6 +6449,7 @@
         "Route 32",
         "Route 33",
         "Route 37",
+        "South Cherry Beach",
         "Violet City"
       ]
     },
@@ -6548,6 +6976,19 @@
       "locations": []
     },
     {
+      "item": "Yellow",
+      "description": "",
+      "wiki_page": "Yellow",
+      "thumbnail": "",
+      "thumbnail_source": "",
+      "thumbnail_rank": 0,
+      "category": "",
+      "sell_value": null,
+      "shops": [],
+      "media_license": "",
+      "locations": []
+    },
+    {
       "item": "Yellow Apricorn",
       "description": "A yellow Apricorn. It has a light, refreshing scent.",
       "wiki_page": "Yellow Apricorn",
@@ -6564,7 +7005,9 @@
       ],
       "media_license": "",
       "locations": [
-        "Route 30"
+        "Route 30",
+        "Ruins of Alph",
+        "South Union Forest"
       ]
     },
     {

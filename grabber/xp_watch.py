@@ -73,8 +73,10 @@ _BATTLE_CAUGHT = re.compile(
 )
 _BATTLE_CAUGHT_GENERIC = re.compile(r"pok[eé]mon\s+was\s+caught", re.IGNORECASE)
 _BATTLE_NAME = r"[A-Za-z][A-Za-z0-9'♂♀.-]*"
+# OCR often reads the possessive as Ns or Rs, such as OddisNs.
+_BATTLE_POSSESSIVE = r"(?:'s|Ns|Rs)"
 _BATTLE_STOLE = re.compile(
-    rf"(?:({_BATTLE_NAME})\s+)?stole\s+({_BATTLE_NAME})'s\s+(.+?)(?:!|$)",
+    rf"(?:({_BATTLE_NAME})\s+)?stole\s+({_BATTLE_NAME}){_BATTLE_POSSESSIVE}\s+(.+?)(?:!|$)",
     re.IGNORECASE,
 )
 _BATTLE_DROPPED = re.compile(
@@ -589,6 +591,24 @@ def _clean_wild_name(name: str) -> str:
     return cleaned
 
 
+def _species_from_ocr(name: str, candidates: list[str]) -> str:
+    """Repair a steal or drop name when OCR ate the last letter, such as OddisNs."""
+    folded = name.casefold()
+    if not folded:
+        return name
+    for candidate in candidates:
+        if candidate.casefold() == folded:
+            return candidate
+    prefix_hits = [
+        candidate
+        for candidate in candidates
+        if len(folded) >= 3 and candidate.casefold().startswith(folded)
+    ]
+    if len(prefix_hits) == 1:
+        return prefix_hits[0]
+    return name
+
+
 def grabber_ui_text(text: str) -> bool:
     """True when OCR read the grabber window instead of the game."""
     lowered = " ".join(text.casefold().split())
@@ -601,6 +621,10 @@ _STAT_CHANGE = re.compile(
     r"|^(?:fell|rose)(?:\s+(?:sharply|harshly|severely))?$",
     re.IGNORECASE,
 )
+_BATTLE_STATUS = re.compile(
+    r"\b(?:is full|lost some|was hurt|was restored|fainted|poisoned|badly poisoned)\b",
+    re.IGNORECASE,
+)
 
 
 def usable_battle_item(name: str) -> bool:
@@ -608,6 +632,11 @@ def usable_battle_item(name: str) -> bool:
     if not cleaned or len(cleaned) > 40 or len(cleaned.split()) > 4:
         return False
     if cleaned.casefold() in {"", "hp", "the", "a", "an"}:
+        return False
+    # HP restore lines such as "Gloom's HP is full!" are not items. HP Up is.
+    if re.search(r"\bhp\b", cleaned, re.IGNORECASE) and cleaned.casefold() != "hp up":
+        return False
+    if _BATTLE_STATUS.search(cleaned):
         return False
     if _STAT_CHANGE.fullmatch(cleaned):
         return False
@@ -693,7 +722,7 @@ def parse_battle(lines: list[str]) -> list[dict]:
         )
     for match in _BATTLE_STOLE.finditer(text):
         thief = _clean_battle_name(match.group(1) or "")
-        species = _clean_battle_name(match.group(2))
+        species = _species_from_ocr(_clean_battle_name(match.group(2)), wild_seen)
         item = _clean_battle_item(match.group(3))
         if not species or not item:
             continue
@@ -717,7 +746,7 @@ def parse_battle(lines: list[str]) -> list[dict]:
             }
         )
     for match in _BATTLE_DROPPED.finditer(text):
-        species = _clean_battle_name(match.group(1))
+        species = _species_from_ocr(_clean_battle_name(match.group(1)), wild_seen)
         item = _clean_battle_item(match.group(2))
         if not species or not item:
             continue

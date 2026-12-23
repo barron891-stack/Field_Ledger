@@ -1172,13 +1172,14 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         entry["found_places"] = found
         entry["first_seen_at"] = _item_first_seen(conn, entry, record, starter_names)
         entry["is_new"] = _item_is_new(entry["first_seen_at"])
-        from grabber.review import item_review_flags
+        from grabber.review import declined_move_words, item_review_flags
         from grabber.wiki_cache import wiki_diff_reasons, wiki_item_status
 
         entry["review_flags"] = item_review_flags(
             entry["item"],
             entry["description"],
             has_thumbnail=entry["has_thumbnail"],
+            declined_moves=declined_move_words(conn, "item", entry["item"]),
         )
         entry["needs_review"] = bool(entry["review_flags"])
         entry["wiki_status"] = wiki_item_status(

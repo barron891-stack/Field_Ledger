@@ -7,10 +7,16 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from grabber.items import location_before
+from grabber.items import location_before, named_place
 from grabber.pokemon import usable_route
 from grabber.store import delete_events, insert_event, player_mode, update_event
-from grabber.xp_watch import grabber_ui_text, ocr_saved_image, parse_battle, usable_battle_item
+from grabber.xp_watch import (
+    _species_from_ocr,
+    grabber_ui_text,
+    ocr_saved_image,
+    parse_battle,
+    usable_battle_item,
+)
 
 
 def _fields(row) -> dict:
@@ -177,12 +183,21 @@ def _item_line_present(lines: list[str]) -> bool:
 
 
 def _partial_item(lines: list[str]) -> str:
-    text = " ".join(lines)
-    # Ability and stat lines also use "'s", such as "Ekans's Intimidate!"
-    # and "Ursaring's Speed fell!". Only a steal or drop line can name an item.
+    text = " ".join(" ".join(line.split()) for line in lines)
+    # Ability, stat, and HP lines also use "'s", such as "Ekans's Intimidate!",
+    # "Ursaring's Speed fell!", and "Gloom's HP is full!". Only a steal or drop
+    # line can name an item.
     if not _item_line_present(lines):
         return ""
-    match = re.search(r"(?:'s|Rs)\s+([A-Za-z][\w' -]*?)(?:!|$)", text, re.IGNORECASE)
+    match = re.search(
+        r"stole\s+[A-Za-z][A-Za-z0-9.-]*(?:'s|Ns|Rs)\s+(.+?)(?:!|$)",
+        text,
+        re.IGNORECASE,
+    ) or re.search(
+        r"dropped\s+(?:an?\s+|the\s+)?(.+?)(?:!|$)",
+        text,
+        re.IGNORECASE,
+    )
     if not match:
         return ""
     item = " ".join(match.group(1).strip(" .!:-").split())
@@ -247,9 +262,23 @@ def recover_battle_items(conn) -> int:
                         "wild_seen": wild,
                     }
                 ]
+        wild_names = [
+            name
+            for name in (battle["fields"].get("wild_species") or battle["fields"].get("wild_seen") or [])
+            if name
+        ]
         for event in events:
             item = event.get("item")
-            species = event.get("species")
+            species = _species_from_ocr(str(event.get("species") or ""), wild_names) or event.get("species")
+            if species and species != event.get("species"):
+                event = dict(event)
+                event["species"] = species
+                thief = str(event.get("thief") or "")
+                if event.get("method") == "dropped":
+                    event["summary"] = f"{species} dropped {item}."
+                else:
+                    who = f"{thief} stole " if thief else "Stole "
+                    event["summary"] = f"{who}{species}'s {item}."
             if not item or not species or str(item).casefold() in _BAD_ITEMS or not usable_battle_item(str(item)):
                 continue
             key = (str(item).casefold(), str(species).casefold())
@@ -320,9 +349,9 @@ def associate_battles(conn) -> int:
         fields = _fields(row)
         shot = str(fields.get("screenshot") or "")
         linked = shot_battle.get(shot)
-        location = usable_route(location_before(conn, int(row["id"])))
+        location = named_place(location_before(conn, int(row["id"])))
         if not location and linked is not None:
-            location = usable_route(location_before(conn, int(linked["row"]["id"])))
+            location = named_place(location_before(conn, int(linked["row"]["id"])))
         if _is_item_battle(row, fields):
             summary = item_battle_summary(row, fields, location)
             changed = False

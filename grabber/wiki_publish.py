@@ -23,7 +23,7 @@ from grabber.drafts import (
 from grabber.items import confirmed_item_catalog, item_record, usable_store_name
 from grabber.skills import item_skill_unlocks
 from grabber.paths import data_dir
-from grabber.review import clean_description, item_review_flags
+from grabber.review import clean_description, declined_move_words, item_review_flags
 from grabber.wiki_auth import load_login, reserved_account, wiki_account
 from grabber.wiki_cache import cached_item, refresh_item_snapshots, wiki_item_status
 from grabber.wiki_text import (
@@ -212,6 +212,7 @@ def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
             name,
             record["description"],
             has_thumbnail=bool(record["thumbnail"] and Path(record["thumbnail"]).is_file()),
+            declined_moves=declined_move_words(conn, "item", name),
         )
         status = wiki_item_status(
             conn,
@@ -367,6 +368,7 @@ def _plan_find_updates(conn, observations: dict, skips: list) -> tuple[list[str]
             entry["routes"],
             entry["battle"],
             entry.get("pokedex"),
+            conn,
         )
         if merged.strip() != snapshot["wikitext"].strip():
             pokemon_updates.append(name)
@@ -465,7 +467,7 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
             conn,
             name,
             lambda current, entry=entry, name=name: pokemon_update_text(
-                current, name, entry["routes"], entry["battle"], entry.get("pokedex")
+                current, name, entry["routes"], entry["battle"], entry.get("pokedex"), conn
             ),
             token,
             "Replace Pokémon page with grabber data",

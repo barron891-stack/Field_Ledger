@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from grabber.items import parse_shops, thumbnail_dest
+from grabber.items import named_place, parse_shops, thumbnail_dest
 from grabber.pokemon import usable_route
 from grabber.skills import skill_thumbnail_path
 
@@ -47,7 +47,7 @@ def _usable_item(name: str) -> bool:
 
 
 def _add_place(bucket: dict[str, set[str]], name: str, place: str) -> None:
-    route = usable_route(place)
+    route = named_place(place)
     if name and route:
         bucket.setdefault(name, set()).add(route)
 

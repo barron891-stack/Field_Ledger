@@ -58,11 +58,12 @@ def main(argv: list[str] | None = None) -> None:
     if command == "scan":
         added = scan_logs(conn, client, from_start=True)
         from grabber.battles import refresh_battles
-        from grabber.pokemon import backfill_tracker_locations, drop_johto_tracker_rows
+        from grabber.pokemon import backfill_tracker_locations, drop_johto_tracker_rows, reject_settlement_pokemon_rows
 
         backfill_tracker_locations(conn)
         drop_johto_tracker_rows(conn)
         refresh_battles(conn)
+        reject_settlement_pokemon_rows(conn)
         tally = counts(conn)
         print(f"Stored {added} new or updated facts. Total rows: {tally.get('events', 0)}.")
         print(f"Database: {db_path}")
@@ -106,7 +107,12 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Watching {client}. Stop with Ctrl+C.")
         from grabber.items import backfill_loot_thumbnails, keep_item_thumbnails
         from grabber.battles import refresh_battles
-        from grabber.pokemon import backfill_tracker_locations, drop_johto_tracker_rows, stamp_new_tracker_locations
+        from grabber.pokemon import (
+            backfill_tracker_locations,
+            drop_johto_tracker_rows,
+            reject_settlement_pokemon_rows,
+            stamp_new_tracker_locations,
+        )
 
         keep_item_thumbnails(conn, db_path)
         backfill_loot_thumbnails(conn, db_path)
@@ -114,6 +120,7 @@ def main(argv: list[str] | None = None) -> None:
         backfill_tracker_locations(conn)
         drop_johto_tracker_rows(conn)
         refresh_battles(conn)
+        reject_settlement_pokemon_rows(conn)
         tracker = XpTracker()
         from grabber.xp_watch import _wiki_places, load_known_skills
 
@@ -152,6 +159,7 @@ def main(argv: list[str] | None = None) -> None:
                         conn, fresh_battle, battle_shot, db_path.parent / "screenshots", title_index(conn)
                     ):
                         refresh_battles(conn)
+                        reject_settlement_pokemon_rows(conn)
                         for event in fresh_battle:
                             print(event["summary"])
                     decision = tracker.take(parse_toast(banner_lines, action_lines, loot_lines), images)
@@ -174,6 +182,7 @@ def main(argv: list[str] | None = None) -> None:
                 if new_ids:
                     stamp_new_tracker_locations(conn, new_ids)
                     drop_johto_tracker_rows(conn)
+                    reject_settlement_pokemon_rows(conn)
                     from grabber.screenshot import capture_for_events
 
                     taken, error = capture_for_events(conn, new_ids, db_path.parent / "screenshots")
