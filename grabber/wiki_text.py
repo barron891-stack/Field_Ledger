@@ -1,4 +1,4 @@
-"""Build wiki stub text for items, shops, locations, Pokémon, and skills."""
+"""Build wiki stub text for items, shops, locations, Pokémon, skills, and moves."""
 
 from __future__ import annotations
 
@@ -333,6 +333,68 @@ def skill_page_text(record: dict, image: str = "") -> str:
     lines.append("{{stub}}")
     lines.append("")
     return "\n".join(lines)
+
+
+def move_page_text(record: dict, learners: dict | None = None) -> str:
+    """Wiki text for one move page, using the saved battle details."""
+    name = " ".join(str(record.get("name") or "").split()) or "Move"
+    move_type = _move_label(record.get("type")) or "???"
+    category = _move_label(record.get("category")) or "Status"
+    learners = learners if isinstance(learners, dict) else (record.get("learners") or {})
+    lines = [
+        "{{MoveInfobox",
+        f"|name={name}",
+        f"|type={move_type}",
+        f"|category={category}",
+        f"|power={_move_stat(record.get('power'))}",
+        f"|accuracy={_move_stat(record.get('accuracy'))}",
+        f"|pp={_move_stat(record.get('pp'), zero_ok=True)}",
+        f"|priority={_move_priority(record.get('priority'))}",
+        f"|contact={_move_contact(record.get('contact'))}",
+    ]
+    if record.get("generation") not in (None, ""):
+        lines.append(f"|gen={record.get('generation')}")
+    lines.append("}}")
+    lines.append("")
+    lines.append(f"'''{name}''' is a {move_type}-type {category} move in [[PokéForce]].")
+    lines.append("")
+    description = " ".join(str(record.get("description") or "").split())
+    lines.append(description or "The in-game description for this move has not been recorded yet.")
+    lines.append("")
+    lines.append("== Battle data ==")
+    lines.extend(_move_battle_lines(record))
+    level_rows = learners.get("level_up") or []
+    tm_rows = learners.get("tm") or []
+    if level_rows or tm_rows:
+        lines.append("")
+        lines.append("== Learnset ==")
+        if level_rows:
+            lines.append("=== Level up ===")
+            for row in level_rows:
+                species = row.get("species") or ""
+                level = row.get("level") or ""
+                if not species:
+                    continue
+                if level:
+                    lines.append(f"* [[{species}]] at level {level}")
+                else:
+                    lines.append(f"* [[{species}]]")
+        if tm_rows:
+            lines.append("=== TM / HM ===")
+            for row in tm_rows:
+                species = row.get("species") or ""
+                tm = row.get("tm") or "TM"
+                if species:
+                    lines.append(f"* [[{species}]] ({tm})")
+    lines.append("")
+    lines.append("[[Category:Moves]]")
+    lines.append("{{stub}}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def is_grabber_move_page(wikitext: str) -> bool:
+    return "{{MoveInfobox" in (wikitext or "")
 
 
 def is_grabber_skill_page(wikitext: str) -> bool:
@@ -763,7 +825,9 @@ def _evolution_predecessors(conn) -> dict[str, list[dict]]:
         "SELECT COUNT(*), TOTAL(LENGTH(COALESCE(evolution_json, ''))) FROM pokedex_info"
     ).fetchone()
     stamp = tuple(stamp_row) if stamp_row is not None else (0, 0)
-    cached = getattr(conn, "_evolution_predecessors", None)
+    from grabber.store import connection_state
+
+    cached = connection_state(conn).get("evolution_predecessors")
     if cached and cached[0] == stamp:
         return cached[1]
     mapping: dict[str, list[dict]] = {}
@@ -785,10 +849,7 @@ def _evolution_predecessors(conn) -> dict[str, list[dict]]:
             mapping.setdefault(key, []).append(
                 {"from": start, "condition": str(row.get("condition") or "").strip()}
             )
-    try:
-        conn._evolution_predecessors = (stamp, mapping)
-    except Exception:
-        pass
+    connection_state(conn)["evolution_predecessors"] = (stamp, mapping)
     return mapping
 
 
@@ -888,6 +949,65 @@ def _pokemon_game_info_lines(record: dict, routes: list[str], battle_loot: list[
         lines.extend(loot_lines)
         lines.append("")
     return lines
+
+
+def _move_label(value) -> str:
+    return " ".join(str(value or "").replace("_", " ").split())
+
+
+def _move_stat(value, *, zero_ok: bool = False) -> str:
+    if value in (None, ""):
+        return "—"
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        text = str(value).strip()
+        return text or "—"
+    if number == 0 and not zero_ok:
+        return "—"
+    return str(number)
+
+
+def _move_priority(value) -> str:
+    if value in (None, ""):
+        return "0"
+    try:
+        return str(int(value))
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _move_contact(value) -> str:
+    if value in (True, 1, "1", "Yes", "yes"):
+        return "1"
+    if value in (False, 0, "0", "No", "no"):
+        return "0"
+    return ""
+
+
+def _move_battle_lines(record: dict) -> list[str]:
+    rows = [
+        ("Type", _move_label(record.get("type"))),
+        ("Category", _move_label(record.get("category"))),
+        ("Power", _move_stat(record.get("power"))),
+        ("Accuracy", _move_stat(record.get("accuracy"))),
+        ("PP", _move_stat(record.get("pp"), zero_ok=True)),
+        ("Priority", _move_priority(record.get("priority"))),
+        ("Contact", "Yes" if record.get("contact") in (True, 1) else ("No" if record.get("contact") in (False, 0) else "")),
+        ("Target", _move_label(record.get("target"))),
+        ("Generation", "" if record.get("generation") in (None, "") else str(record.get("generation"))),
+        ("Ailment", _move_label(record.get("ailment"))),
+        ("Ailment chance", "" if record.get("ailment_chance") in (None, "", 0) else f"{record.get('ailment_chance')}%"),
+        ("Effect chance", "" if record.get("effect_chance") in (None, "", 0) else f"{record.get('effect_chance')}%"),
+    ]
+    flags = record.get("flags") or []
+    if flags:
+        rows.append(("Flags", ", ".join(str(item) for item in flags)))
+    lines = []
+    for label, value in rows:
+        if value:
+            lines.append(f"* {label}: {value}")
+    return lines or ["* No battle data saved yet."]
 
 
 def merge_pokeforce_section(wikitext: str, section_body: str) -> str:

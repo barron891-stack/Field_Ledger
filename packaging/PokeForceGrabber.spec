@@ -16,7 +16,7 @@ a = Analysis(
         ([(str(STARTER), "starter")] if STARTER.is_dir() else [])
         + ([(str(README), ".")] if README.is_file() else [])
     ),
-    hiddenimports=["PIL._tkinter_finder", "PIL.ImageTk"],
+    hiddenimports=["PIL._tkinter_finder", "PIL.ImageTk", "zstandard"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

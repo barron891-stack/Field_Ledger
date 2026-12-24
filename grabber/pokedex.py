@@ -23,8 +23,42 @@ _NIDORAN_ALIASES = {
 }
 
 
+def canonical_pokedex_species(species: str, dex_number: str = "", record: dict | None = None) -> str:
+    """Keep Nidoran scans on the wiki names Nidoran♀ and Nidoran♂."""
+    name = " ".join(str(species or "").split())
+    if not name:
+        return ""
+    folded = name.casefold()
+    alias = _NIDORAN_ALIASES.get(folded)
+    if alias:
+        return alias
+    bare = folded.replace("♀", "").replace("♂", "").replace("-", " ").strip()
+    if bare != "nidoran":
+        return name
+    digits = re.sub(r"\D", "", str(dex_number or (record or {}).get("dex_number") or ""))
+    number = digits.lstrip("0") or digits
+    if number == "29":
+        return "Nidoran♀"
+    if number == "32":
+        return "Nidoran♂"
+    details = record if isinstance(record, dict) else {}
+    male = str(details.get("gender_male") or "")
+    female = str(details.get("gender_female") or "")
+    if male.startswith("0") and female.startswith("100"):
+        return "Nidoran♀"
+    if male.startswith("100") and female.startswith("0"):
+        return "Nidoran♂"
+    if "♀" in name:
+        return "Nidoran♀"
+    if "♂" in name:
+        return "Nidoran♂"
+    return name
+
+
 def ensure_pokedex_tables(conn: sqlite3.Connection) -> None:
-    if getattr(conn, "_pokedex_tables_ready", False):
+    from grabber.store import connection_state
+
+    if connection_state(conn).get("pokedex_tables_ready"):
         return
     conn.execute(
         """
@@ -59,10 +93,7 @@ def ensure_pokedex_tables(conn: sqlite3.Connection) -> None:
     if "ability2" not in columns:
         conn.execute("ALTER TABLE pokedex_info ADD COLUMN ability2 TEXT NOT NULL DEFAULT ''")
     _repair_stat_totals(conn)
-    try:
-        conn._pokedex_tables_ready = True
-    except Exception:
-        pass
+    connection_state(conn)["pokedex_tables_ready"] = True
 
 
 def computed_stat_total(record: dict | None) -> str:
@@ -314,7 +345,7 @@ def _species_for_dex(conn, dex_number: str) -> str:
             continue
         name = str(row["species"] or "").strip()
         if valid_species_name(name):
-            return name
+            return canonical_pokedex_species(name, str(row["dex_number"] or dex_number))
     return ""
 
 
@@ -326,6 +357,7 @@ def save_pokedex_scan(conn, found: dict) -> str:
     species = " ".join(str(found.get("species") or "").split())
     if not valid_species_name(species):
         species = _species_for_dex(conn, str(found.get("dex_number") or ""))
+    species = canonical_pokedex_species(species, str(found.get("dex_number") or ""), found)
     if not species:
         raise ValueError("No Pokémon name was read.")
     current = pokedex_record(conn, species)
@@ -413,6 +445,9 @@ def save_pokedex_scan(conn, found: dict) -> str:
         ),
     )
     conn.commit()
+    from grabber.spoilers import mark_encountered
+
+    mark_encountered(conn, "pokemon", saved)
     return saved
 
 

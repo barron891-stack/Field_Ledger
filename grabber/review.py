@@ -138,6 +138,57 @@ _WORD = re.compile(r"[A-Za-z][A-Za-z'’.\-]*")
 _STAT_KEYS = ("hp", "attack", "defense", "spatk", "spdef", "speed")
 
 
+_MOVE_CATEGORIES = {"physical", "special", "status"}
+
+
+def move_review_flags(record: dict | None, *, check_spelling: bool = False) -> list[str]:
+    """Return short reasons this move still needs a look."""
+    flags: list[str] = []
+    details = record if isinstance(record, dict) else {}
+    name = " ".join(str(details.get("name") or "").split())
+    move_type = " ".join(str(details.get("type") or "").split())
+    category = " ".join(str(details.get("category") or "").split())
+    description = str(details.get("description") or "")
+    if not name:
+        flags.append("blank name")
+    elif name[:1].islower():
+        flags.append("name starts lowercase")
+    if name and ODD_NAME.search(name):
+        flags.append("odd characters in name")
+    if check_spelling and name and name.casefold() not in _MOVE_SET:
+        close = _closest_name(name, _MOVE_NAMES)
+        if close:
+            flags.append(f"move looks like {close}: {name}")
+    if not move_type:
+        flags.append("missing type")
+    elif move_type.casefold() not in _TYPE_SET:
+        flags.append("type is not a real type")
+    if not category:
+        flags.append("missing category")
+    elif category.casefold() not in _MOVE_CATEGORIES:
+        flags.append("category is not Physical, Special, or Status")
+    if details.get("pp") in (None, ""):
+        flags.append("missing PP")
+    if details.get("priority") in (None, ""):
+        flags.append("missing priority")
+    if not description.strip():
+        flags.append("missing description")
+    elif description.strip():
+        last = description.strip().splitlines()[-1].strip()
+        if last and not last.endswith((".", "!", "?")):
+            flags.append("missing final punctuation")
+        if "  " in description:
+            flags.append("double space")
+        if OCR_WORDS.search(description):
+            flags.append("possible OCR typo")
+    if details.get("in_pack") is False:
+        flags.append("missing from game pack")
+    changed = details.get("pack_diff") or []
+    if changed:
+        flags.append("game pack differs: " + ", ".join(changed))
+    return flags
+
+
 def pokemon_review_flags(
     species: str,
     dex_number: str,
@@ -357,7 +408,9 @@ def apply_item_move_fix(name: str, description: str, old: str, new: str) -> tupl
 
 def _declined_move_map(conn) -> dict:
     raw = get_setting(conn, DECLINED_MOVE_FIXES_KEY, "")
-    cached = getattr(conn, "_declined_move_cache", None)
+    from grabber.store import connection_state
+
+    cached = connection_state(conn).get("declined_move_cache")
     if cached and cached[0] == raw:
         return cached[1]
     if not raw:
@@ -368,10 +421,7 @@ def _declined_move_map(conn) -> dict:
         except json.JSONDecodeError:
             parsed = {}
         saved = parsed if isinstance(parsed, dict) else {}
-    try:
-        conn._declined_move_cache = (raw, saved)
-    except Exception:
-        pass
+    connection_state(conn)["declined_move_cache"] = (raw, saved)
     return saved
 
 

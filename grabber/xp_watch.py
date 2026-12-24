@@ -7,6 +7,7 @@ the log. The skill banner is the top popup. The item and amount, such as
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import queue
@@ -14,6 +15,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -84,7 +86,7 @@ _BATTLE_DROPPED = re.compile(
     re.IGNORECASE,
 )
 _BATTLE_WILD = re.compile(
-    rf"(?:a|the)\s+wild\s+({_BATTLE_NAME})\s+(?:appeared|fainted)",
+    rf"\bwild\s+({_BATTLE_NAME})\b",
     re.IGNORECASE,
 )
 _GENERIC_CATCH = {"pokemon", "pokémon", "the", "mon", "a"}
@@ -370,6 +372,107 @@ def _space_loot(text: str) -> str:
     return text
 
 
+_BATTLE_LOOT_VERB = re.compile(
+    r"\b(?:received|obtained|got|found|gained|picked(?:\s+up)?|collected|dropped)\b",
+    re.IGNORECASE,
+)
+_SHARD_NAME = re.compile(
+    r"\b([A-Za-z][A-Za-z']*(?:\s+[A-Za-z][A-Za-z']*){0,2}\s+Shard)\b",
+    re.IGNORECASE,
+)
+_BATTLE_LOOT_SECONDS = 8.0
+
+
+def known_item_names(conn) -> list[str]:
+    """Saved item names used to read a post-battle loot popup."""
+    names: list[str] = []
+    seen: set[str] = set()
+    for row in conn.execute("SELECT item FROM item_info"):
+        name = str(row["item"] or "").strip()
+        key = name.casefold()
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        names.append(name)
+    names.sort(key=len, reverse=True)
+    return names
+
+
+def _loot_quantity(text: str, item: str) -> int | None:
+    escaped = re.escape(item)
+    match = re.search(rf"(\d[\d,]*)\s*(?:x\s*)?{escaped}", text, re.IGNORECASE) or re.search(
+        rf"{escaped}\s*x\s*(\d[\d,]*)",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    return _number(match.group(1))
+
+
+def _item_title(name: str) -> str:
+    return " ".join(part[:1].upper() + part[1:] for part in name.split() if part)
+
+
+def _known_spelling(name: str, known_items: list[str]) -> str:
+    folded = name.casefold()
+    for known in known_items:
+        if known.casefold() == folded:
+            return known
+    close = difflib.get_close_matches(folded, [item.casefold() for item in known_items], n=1, cutoff=0.86)
+    if close:
+        return next(item for item in known_items if item.casefold() == close[0])
+    return _item_title(name)
+
+
+def parse_battle_loot(lines: list[str], known_items: list[str]) -> list[dict]:
+    """Read post-battle loot, such as a Sky Shard or Power Shard popup."""
+    text = _space_loot(" ".join(lines))
+    if not text or grabber_ui_text(text):
+        return []
+    harvest = parse_loot(lines)
+    harvest_items = {str(drop.get("item") or "").casefold() for drop in (harvest or {}).get("drops") or []}
+    folded = text.casefold()
+    drops: list[dict] = []
+    seen: set[str] = set()
+
+    def add(name: str) -> None:
+        spelled = _known_spelling(name, known_items)
+        key = spelled.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        drops.append({"item": spelled, "quantity": _loot_quantity(text, spelled) or _loot_quantity(text, name) or 1})
+
+    for name in known_items:
+        key = name.casefold()
+        if key in seen or key not in folded:
+            continue
+        is_shard = key.endswith(" shard")
+        quantity = _loot_quantity(text, name)
+        has_verb = bool(_BATTLE_LOOT_VERB.search(text))
+        if key in harvest_items and not is_shard:
+            continue
+        if not is_shard and not has_verb and quantity is None:
+            continue
+        add(name)
+        folded = folded.replace(key, " ")
+    for match in _SHARD_NAME.finditer(text):
+        add(match.group(1))
+    if not any(drop["item"].casefold().endswith(" shard") for drop in drops):
+        shards = [name for name in known_items if name.casefold().endswith(" shard")]
+        for raw in lines:
+            piece = " ".join(raw.split())
+            if len(piece) < 5:
+                continue
+            match = difflib.get_close_matches(piece.casefold(), [name.casefold() for name in shards], n=1, cutoff=0.78)
+            if not match:
+                continue
+            spelled = next(name for name in shards if name.casefold() == match[0])
+            add(spelled)
+    return drops
+
+
 def parse_loot(lines: list[str]) -> dict | None:
     """Read every gather line, such as a Tumblestone toast and a Stone toast together."""
     text = _space_loot(" ".join(lines))
@@ -607,6 +710,97 @@ def _species_from_ocr(name: str, candidates: list[str]) -> str:
     if len(prefix_hits) == 1:
         return prefix_hits[0]
     return name
+
+
+def match_catch_species(caught: str, tracker: str) -> str:
+    """Use the shiny-tracker name when the catch OCR is a close misspelling of it."""
+    name = (caught or "").strip()
+    known = (tracker or "").strip()
+    if not name or not known or name == "Caught Pokémon":
+        return name
+    if name.casefold() == known.casefold():
+        return known
+    repaired = _species_from_ocr(name, [known])
+    if repaired.casefold() == known.casefold():
+        return known
+    ratio = difflib.SequenceMatcher(None, name.casefold(), known.casefold()).ratio()
+    if ratio >= 0.72:
+        return known
+    return name
+
+
+def last_tracker_species(conn, before_id: int | None = None) -> str:
+    """Species from the latest shiny-tracker row, optionally before one log id."""
+    if before_id is None:
+        row = conn.execute(
+            """
+            SELECT subject FROM events
+            WHERE kind = 'tracker' AND subject != 'Shiny log'
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+    else:
+        row = conn.execute(
+            """
+            SELECT subject FROM events
+            WHERE kind = 'tracker' AND subject != 'Shiny log' AND id < ?
+            ORDER BY id DESC LIMIT 1
+            """,
+            (before_id,),
+        ).fetchone()
+    return "" if row is None else str(row["subject"] or "").strip()
+
+
+def tracker_species_for_catch(conn, catch_id: int, catch_at: str) -> list[str]:
+    """Tracker names from this catch's fight, including a tracker row saved just after it."""
+    names: list[str] = []
+    before = last_tracker_species(conn, catch_id)
+    if before:
+        names.append(before)
+    catch_time = None
+    try:
+        catch_time = datetime.fromisoformat(catch_at)
+    except (TypeError, ValueError):
+        catch_time = None
+    for row in conn.execute(
+        """
+        SELECT subject, created_at FROM events
+        WHERE kind = 'tracker' AND subject != 'Shiny log' AND id > ?
+        ORDER BY id
+        """,
+        (catch_id,),
+    ):
+        if catch_time is None:
+            break
+        try:
+            stamp = datetime.fromisoformat(row["created_at"])
+        except (TypeError, ValueError):
+            break
+        if (stamp - catch_time).total_seconds() > 90:
+            break
+        name = str(row["subject"] or "").strip()
+        if name and name not in names:
+            names.append(name)
+        break
+    return names
+
+
+def correct_catch_event(conn, event: dict) -> dict:
+    """Correct a named catch from the latest shiny-tracker species when they match."""
+    if not event.get("caught"):
+        return event
+    caught = str(event.get("species") or event.get("subject") or "").strip()
+    matched = match_catch_species(caught, last_tracker_species(conn))
+    if not matched or matched == caught:
+        return event
+    event["species"] = matched
+    event["subject"] = matched
+    event["summary"] = f"{matched} was caught."
+    wild = []
+    for name in event.get("wild_seen") or []:
+        wild.append(match_catch_species(str(name), matched) if name else name)
+    event["wild_seen"] = wild
+    return event
 
 
 def grabber_ui_text(text: str) -> bool:
@@ -1069,6 +1263,7 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
     stored_any = False
     stale_shots: set[str] = set()
     for event in events:
+        correct_catch_event(conn, event)
         subject = canonical_title(event["subject"], index) if index else event["subject"]
         battle_key = str(event["key"])
         fields = {
@@ -1506,9 +1701,67 @@ class XpTracker:
         self.battle_open = False
         self.battle_signature = ""
         self.battle_image: Path | None = None
+        self.battle_loot_until = 0.0
+        self.battle_loot_seen: set[str] = set()
+        self.battle_loot_saved = False
+        self.pending_loot_image: Path | None = None
+        self.last_battle_species = ""
         self.area = ""
         self.area_candidate = ""
         self.area_hits = 0
+
+    def watching_battle_loot(self) -> bool:
+        """True while a fight is open, and for a few seconds after it ends."""
+        return self.battle_open or time.monotonic() < self.battle_loot_until
+
+    def remember_battle_species(self, events: list[dict]) -> None:
+        for event in events:
+            if event.get("caught") and event.get("species"):
+                self.last_battle_species = str(event["species"])
+                return
+        for event in events:
+            wild = [str(name) for name in (event.get("wild_seen") or []) if name]
+            if wild:
+                self.last_battle_species = wild[-1]
+                return
+            if event.get("species"):
+                self.last_battle_species = str(event["species"])
+                return
+
+    def _keep_loot_image(self, image: Path | None) -> bool:
+        """Hold the loot-log crop until the post-battle window is saved."""
+        if image is None or not image.is_file():
+            return False
+        if self.pending_loot_image is not None and self.pending_loot_image != image:
+            self.pending_loot_image.unlink(missing_ok=True)
+        self.pending_loot_image = image
+        return True
+
+    def take_battle_loot(
+        self, lines: list[str], image: Path | None, known_items: list[str]
+    ) -> tuple[list[dict], Path | None] | None:
+        """Keep the loot-log picture after a fight, and any shard it names."""
+        if not self.watching_battle_loot():
+            if self.pending_loot_image is not None and not self.battle_loot_saved:
+                shot = self.pending_loot_image
+                self.pending_loot_image = None
+                self.battle_loot_saved = True
+                return [], shot
+            return None
+        held = self._keep_loot_image(image)
+        drops = [
+            drop
+            for drop in parse_battle_loot(lines, known_items)
+            if drop["item"].casefold() not in self.battle_loot_seen
+        ]
+        if not drops:
+            return ([], None) if held else None
+        for drop in drops:
+            self.battle_loot_seen.add(drop["item"].casefold())
+        shot = self.pending_loot_image
+        self.pending_loot_image = None
+        self.battle_loot_saved = True
+        return drops, shot
 
     def _remember(self, parsed: dict, drops: set[tuple[str, int, str]]) -> None:
         self.banner_key = parsed["banner_key"]
@@ -1669,6 +1922,8 @@ class XpTracker:
             if self.battle_misses >= 3:
                 self.seen_battle.clear()
                 self.battle_signature = ""
+                if self.battle_open:
+                    self.battle_loot_until = time.monotonic() + _BATTLE_LOOT_SECONDS
                 self.battle_open = False
                 if self.battle_image is not None:
                     self.battle_image.unlink(missing_ok=True)
@@ -1678,8 +1933,12 @@ class XpTracker:
         if not self.battle_open:
             self.battle_serial += 1
             self.battle_open = True
+            self.battle_loot_seen.clear()
+            self.battle_loot_saved = False
+            self.last_battle_species = ""
             self.seen_battle.clear()
             self.battle_signature = ""
+        self.remember_battle_species(events)
         keyed = []
         for event in events:
             row = dict(event)
@@ -1748,7 +2007,7 @@ def load_known_skills() -> None:
     db_path = default_db_path()
     if not db_path.is_file():
         return
-    conn = connect(db_path)
+    conn = connect(db_path, prepare=False)
     try:
         rows = conn.execute("SELECT subject, fields_json FROM events WHERE kind = 'xp'").fetchall()
     finally:
@@ -1765,6 +2024,19 @@ def load_known_skills() -> None:
             KNOWN_SKILLS.add(name.casefold())
 
 
+def _known_battle_loot_items() -> list[str]:
+    from grabber.paths import db_path as default_db_path
+
+    db_path = default_db_path()
+    if not db_path.is_file():
+        return []
+    conn = connect(db_path, prepare=False)
+    try:
+        return known_item_names(conn)
+    finally:
+        conn.close()
+
+
 def _wiki_places() -> tuple[dict[str, str], str]:
     """Wiki titles and the last area already logged, so a restart does not repeat it."""
     from grabber.paths import db_path as default_db_path
@@ -1772,7 +2044,7 @@ def _wiki_places() -> tuple[dict[str, str], str]:
     db_path = default_db_path()
     if not db_path.is_file():
         return {}, ""
-    conn = connect(db_path)
+    conn = connect(db_path, prepare=False)
     try:
         index = title_index(conn)
         from grabber.pokemon import latest_area
@@ -1794,6 +2066,7 @@ class XpWatch:
         self._tracker = XpTracker()
         self._queue: queue.Queue = queue.Queue()
         self._index: dict[str, str] = {}
+        self._known_items: list[str] = []
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -1801,6 +2074,7 @@ class XpWatch:
         self._stop.clear()
         self._tracker = XpTracker()
         self._index, last_area = _wiki_places()
+        self._known_items = _known_battle_loot_items()
         load_known_skills()
         self._tracker.area = last_area
         self._thread = threading.Thread(target=self._run, name="xp-watch", daemon=True)
@@ -1850,6 +2124,16 @@ class XpWatch:
             )
             if fresh_battle:
                 self._queue.put(("battle", fresh_battle, battle_shot))
+            if self._tracker.watching_battle_loot():
+                self._known_items = _known_battle_loot_items()
+            loot_image = images[2] if len(images) > 2 else None
+            battle_loot = self._tracker.take_battle_loot(loot_lines, loot_image, self._known_items)
+            if battle_loot is not None:
+                if len(images) > 2 and images[2] is loot_image:
+                    images[2] = None
+                drops, shot = battle_loot
+                if drops or shot is not None:
+                    self._queue.put(("battle_loot", drops, shot, self._tracker.last_battle_species))
             parsed = parse_toast(banner_lines, action_lines, loot_lines)
             decision = self._tracker.take(parsed, images)
             if decision is not None:

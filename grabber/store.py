@@ -69,11 +69,14 @@ CREATE TABLE IF NOT EXISTS shop_services (
 """
 
 
-def connect(db_path: Path) -> sqlite3.Connection:
+def connect(db_path: Path, *, prepare: bool = True) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=15)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=15000")
     conn.execute("PRAGMA journal_mode=WAL")
+    if not prepare:
+        return conn
     conn.executescript(SCHEMA)
     _ensure_item_info_columns(conn)
     from grabber.skills import ensure_skill_tables
@@ -82,13 +85,38 @@ def connect(db_path: Path) -> sqlite3.Connection:
     from grabber.pokedex import ensure_pokedex_tables
 
     ensure_pokedex_tables(conn)
+    from grabber.moves import ensure_move_tables, park_incomplete_moves
+
+    ensure_move_tables(conn)
+    park_incomplete_moves(conn, db_path)
     from grabber.wiki_cache import ensure_cache_table
 
     ensure_cache_table(conn)
     from grabber.starter import apply_starter
 
     apply_starter(conn, db_path)
+    from grabber.spoilers import backfill_encountered, backfill_spoilers, ensure_spoiler_tables
+
+    ensure_spoiler_tables(conn)
+    _ensure_lookup_indexes(conn)
+    backfill_encountered(conn)
+    backfill_spoilers(conn)
     return conn
+
+
+def _ensure_lookup_indexes(conn: sqlite3.Connection) -> None:
+    """Case-insensitive lookups cannot use the normal primary-key indexes."""
+    conn.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS item_info_item_nocase ON item_info(item COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS wiki_item_cache_title_nocase ON wiki_item_cache(title COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS skill_unlocks_item_nocase ON skill_unlocks(item COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS skill_info_skill_nocase ON skill_info(skill COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS pokedex_info_species_nocase ON pokedex_info(species COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS move_info_name_nocase ON move_info(name COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS events_kind_id ON events(kind, id);
+        """
+    )
 
 
 def _ensure_item_info_columns(conn: sqlite3.Connection) -> None:
@@ -116,6 +144,22 @@ def _ensure_item_info_columns(conn: sqlite3.Connection) -> None:
         """
     )
     conn.commit()
+
+
+_CONNECTION_STATE: dict[int, dict] = {}
+
+
+def connection_state(conn: sqlite3.Connection) -> dict:
+    """Scratch space for one open database connection.
+
+    sqlite3.Connection cannot store custom attributes, so caches live here.
+    """
+    key = id(conn)
+    state = _CONNECTION_STATE.get(key)
+    if state is None or state.get("_conn") is not conn:
+        state = {"_conn": conn}
+        _CONNECTION_STATE[key] = state
+    return state
 
 
 def utc_now() -> str:
@@ -160,6 +204,9 @@ def insert_event(
     )
     if cur.rowcount != 1:
         return None
+    from grabber.spoilers import note_event_encounters
+
+    note_event_encounters(conn, kind, subject, fields)
     return int(cur.lastrowid)
 
 

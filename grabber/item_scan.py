@@ -14,6 +14,7 @@ from grabber.xp_watch import ocr_saved_image
 _VALUE = re.compile(r"^value\s*:", re.IGNORECASE)
 _VALUE_LINE = re.compile(r"^value\s*:\s*(.*)$", re.IGNORECASE)
 _CATEGORY = re.compile(r"^category\s*:\s*(.+)$", re.IGNORECASE)
+_STATE_LINE = re.compile(r"^(Durability:|Attachments\b|Reel:|Lure:|Bait:)", re.IGNORECASE)
 _COUNT = re.compile(r"^\d+$")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9' .+\-()]{1,56}$")
 _PRICE = re.compile(r"\d[\d,]*")
@@ -31,6 +32,9 @@ _SKIP_NAMES = {
     "inventory",
     "bank",
     "tools & gear",
+    "tools & equipment",
+    "wood & fuel",
+    "ores & metals",
     "battle & pokemon",
     "battle & pokémon",
     "farming & food",
@@ -1282,10 +1286,10 @@ def find_tooltip_box(image: Image.Image, cursor: tuple[int, int]) -> tuple[int, 
     """Find the gold-bordered item tooltip nearest the pointer."""
     width, height = image.size
     cursor_x, cursor_y = cursor
-    left = max(0, cursor_x - 520)
-    top = max(0, cursor_y - 280)
-    right = min(width, cursor_x + 520)
-    bottom = min(height, cursor_y + 360)
+    left = max(0, cursor_x - 560)
+    top = max(0, cursor_y - 360)
+    right = min(width, cursor_x + 560)
+    bottom = min(height, cursor_y + 560)
     pixels = image.load()
     edges: list[tuple[int, int, int]] = []
     for y in range(top, bottom):
@@ -1304,7 +1308,7 @@ def find_tooltip_box(image: Image.Image, cursor: tuple[int, int]) -> tuple[int, 
             height = bottom_y - top_y
             if height < 80:
                 continue
-            if height > 480:
+            if height > 640:
                 break
             if abs(other_left - left_x) > 8 or abs(other_right - right_x) > 8:
                 continue
@@ -1336,6 +1340,8 @@ def parse_tooltip(lines: list[str]) -> dict | None:
     category = _CATEGORY.match(cleaned[category_at]).group(1).strip(" .")
     body: list[str] = []
     for line in cleaned[category_at + 1 :]:
+        if _STATE_LINE.match(line):
+            break
         if _COUNT.match(line) or _VALUE.match(line) or _CATEGORY.match(line):
             continue
         body.append(line)
@@ -1434,7 +1440,7 @@ def _join_description(lines: list[str]) -> str:
     parts: list[str] = []
     current = lines[0]
     for line in lines[1:]:
-        if current.endswith((".", "!", "?")) or line[:1].isupper():
+        if current.endswith((".", "!", "?")):
             parts.append(current)
             current = line
         else:

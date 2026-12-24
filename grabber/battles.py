@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from grabber.items import location_before, named_place
 from grabber.pokemon import usable_route
 from grabber.store import delete_events, insert_event, player_mode, update_event
+from grabber.wiki_index import canonical_title
 from grabber.xp_watch import (
     _species_from_ocr,
     grabber_ui_text,
+    match_catch_species,
     ocr_saved_image,
     parse_battle,
+    tracker_species_for_catch,
     usable_battle_item,
 )
 
@@ -79,7 +82,14 @@ def item_battle_summary(row, fields: dict, location: str) -> str:
     item = str(fields.get("item") or "").strip()
     method = str(fields.get("method") or "").strip().casefold()
     thief = str(fields.get("thief") or "").strip()
-    if method == "dropped" or (row["summary"] or "").casefold().find(" dropped ") >= 0:
+    if fields.get("post_battle"):
+        quantity = fields.get("quantity")
+        amount = f"{quantity} " if isinstance(quantity, int) and quantity > 1 else ""
+        if species and species not in {item, "Caught Pokémon"}:
+            summary = f"{species} dropped {amount}{item} after battle."
+        else:
+            summary = f"{amount}{item} dropped after battle."
+    elif method == "dropped" or (row["summary"] or "").casefold().find(" dropped ") >= 0:
         summary = f"{species} dropped {item}."
     else:
         who = f"{thief} stole " if thief else "Stole "
@@ -324,13 +334,64 @@ def recover_battle_items(conn) -> int:
     return added
 
 
+def _wild_from_saved_log(shot: str) -> list[str]:
+    """Read wild species from a saved combat-log picture, including later 'The wild X used' lines."""
+    path = Path(shot)
+    if not path.is_file():
+        return []
+    names: list[str] = []
+    for event in parse_battle(ocr_saved_image(path, timeout=8)):
+        for name in event.get("wild_seen") or []:
+            cleaned = str(name or "").strip()
+            if cleaned and cleaned not in names and cleaned.casefold() not in {"horde", "hordes"}:
+                names.append(cleaned)
+    return names
+
+
+def _wild_from_nearby_fight(battles, row, previous_xp_at: str | None) -> list[str]:
+    """Keep a later horde or catch XP row wild when the first lines already named the fight."""
+    battle_time = _when(row["created_at"])
+    if battle_time is None:
+        return []
+    names: list[str] = []
+    previous_time = _when(previous_xp_at) if previous_xp_at else None
+    for other in battles:
+        if int(other["id"]) == int(row["id"]):
+            continue
+        other_fields = _fields(other)
+        other_time = _when(other["created_at"])
+        if other_time is None:
+            continue
+        gap = abs((battle_time - other_time).total_seconds())
+        if _is_catch_battle(other, other_fields) and gap <= 30:
+            species = str(other_fields.get("species") or other["subject"] or "").strip()
+            if species and species != "Caught Pokémon" and species not in names:
+                names.append(species)
+        if (
+            _is_xp_battle(other, other_fields)
+            and other_fields.get("battle_type") == "wild"
+            and previous_time is not None
+            and other_time == previous_time
+            and 0 <= (battle_time - other_time).total_seconds() <= 90
+        ):
+            for name in other_fields.get("wild_species") or other_fields.get("wild_seen") or []:
+                cleaned = str(name or "").strip()
+                if cleaned and cleaned not in names:
+                    names.append(cleaned)
+        if not names and _is_item_battle(other, other_fields) and gap <= 30:
+            species = str(other_fields.get("species") or other["subject"] or "").strip()
+            if species and species not in names:
+                names.append(species)
+    return names
+
+
 def associate_battles(conn) -> int:
     """Mark battle XP as wild or trainer and save the route."""
     trackers = _tracker_increases(conn)
     battles = list(
         conn.execute(
             """
-            SELECT id, kind, subject, summary, fields_json, created_at
+            SELECT id, kind, subject, summary, fields_json, created_at, status, evidence
             FROM events
             WHERE kind = 'battle' AND status IN ('raw', 'confirmed')
             ORDER BY id
@@ -371,8 +432,23 @@ def associate_battles(conn) -> int:
                 updated += 1
             continue
         if _is_catch_battle(row, fields):
+            subject = row["subject"]
+            if row["status"] == "raw":
+                caught = str(fields.get("species") or row["subject"] or "").strip()
+                matched = caught
+                for tracker_name in tracker_species_for_catch(conn, int(row["id"]), row["created_at"]):
+                    matched = match_catch_species(caught, tracker_name)
+                    if matched != caught:
+                        break
+                if matched and matched != caught:
+                    fields["species"] = matched
+                    subject = matched
+                    wild = []
+                    for name in fields.get("wild_seen") or []:
+                        wild.append(match_catch_species(str(name), matched) if name else name)
+                    fields["wild_seen"] = wild
             summary = catch_battle_summary(row, fields, location)
-            changed = False
+            changed = subject != row["subject"]
             if (fields.get("location") or "") != location:
                 if location:
                     fields["location"] = location
@@ -382,7 +458,7 @@ def associate_battles(conn) -> int:
             if row["summary"] != summary:
                 changed = True
             if changed:
-                update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
+                update_event(conn, int(row["id"]), subject=subject, summary=summary, fields=fields)
                 updated += 1
             continue
         if not _is_xp_battle(row, fields):
@@ -397,8 +473,12 @@ def associate_battles(conn) -> int:
             fields["wild_seen"] = wild
         if not wild:
             wild = _species_from_tracker(trackers, previous_xp_at, row["created_at"])
+        shot = str(fields.get("screenshot") or row["evidence"] or "")
+        if not wild and shot:
+            wild = _wild_from_saved_log(shot)
+            if wild:
+                fields["wild_seen"] = wild
         named = []
-        shot = str(fields.get("screenshot") or "")
         for item_row in battles:
             item_fields = _fields(item_row)
             if not _is_item_battle(item_row, item_fields):
@@ -411,6 +491,8 @@ def associate_battles(conn) -> int:
                 named.append(species)
         if named:
             wild = [name for name in wild if name in named] or named
+        if not wild:
+            wild = _wild_from_nearby_fight(battles, row, previous_xp_at)
         battle_type = "wild" if wild else "trainer"
         amount = fields.get("amount")
         summary = xp_battle_summary(row["subject"], amount, battle_type, wild, location)
@@ -452,7 +534,13 @@ def drop_bad_battle_items(conn) -> int:
             continue
         shot = fields.get("screenshot") or row["evidence"]
         path = Path(shot) if shot else None
-        if item and row["status"] == "raw" and path is not None and path.is_file():
+        if (
+            item
+            and row["status"] == "raw"
+            and path is not None
+            and path.is_file()
+            and not fields.get("post_battle")
+        ):
             lines = ocr_saved_image(path, timeout=8)
             if lines and not _item_line_present(lines):
                 doomed.append(int(row["id"]))
@@ -460,6 +548,124 @@ def drop_bad_battle_items(conn) -> int:
         delete_events(conn, doomed)
         conn.commit()
     return len(doomed)
+
+
+def _save_battle_loot_picture(conn, image: Path | None, folder: Path) -> list[str]:
+    """Keep the loot-log picture on the latest battle row when the item name was missed."""
+    if image is None or not image.is_file():
+        if image is not None:
+            image.unlink(missing_ok=True)
+        return []
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"{stamp}-battle-loot.png"
+    image.replace(dest)
+    row = conn.execute(
+        """
+        SELECT id, subject, summary, fields_json, evidence
+        FROM events
+        WHERE kind = 'battle'
+        ORDER BY id DESC LIMIT 1
+        """
+    ).fetchone()
+    if row is None:
+        dest.unlink(missing_ok=True)
+        return []
+    fields = _fields(row)
+    fields["loot_screenshot"] = str(dest)
+    update_event(
+        conn,
+        int(row["id"]),
+        subject=row["subject"],
+        summary=row["summary"],
+        fields=fields,
+        evidence=row["evidence"],
+    )
+    conn.commit()
+    return ["Saved the post-battle loot picture."]
+
+
+def store_battle_loot(
+    conn,
+    drops: list[dict],
+    image: Path | None,
+    folder: Path,
+    species: str,
+    index: dict[str, str],
+) -> list[str]:
+    """Save post-battle loot from the bottom-right loot popup."""
+    if not drops:
+        return _save_battle_loot_picture(conn, image, folder)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    saved = None
+    if image is not None and image.is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / f"{stamp}-battle-loot.png"
+        image.replace(dest)
+        saved = str(dest)
+    elif image is not None:
+        image.unlink(missing_ok=True)
+    stored_summaries: list[str] = []
+    who = (species or "").strip()
+    if not who:
+        latest = conn.execute(
+            """
+            SELECT subject FROM events
+            WHERE kind = 'tracker' AND subject != 'Shiny log'
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+        if latest is not None:
+            who = str(latest["subject"] or "").strip()
+    for drop in drops:
+        item = str(drop.get("item") or "").strip()
+        if not item or not usable_battle_item(item):
+            continue
+        quantity = drop.get("quantity") if isinstance(drop.get("quantity"), int) else 1
+        subject = canonical_title(item, index) if index else item
+        fields = {
+            "species": who,
+            "item": item,
+            "quantity": quantity,
+            "method": "dropped",
+            "thief": "",
+            "caught": False,
+            "post_battle": True,
+            "screenshot": saved,
+            "loot_screenshot": saved,
+            "wild_seen": [who] if who else [],
+        }
+        summary = item_battle_summary({"subject": who, "summary": ""}, fields, "")
+        stored = insert_event(
+            conn,
+            patch="2026-12 public test",
+            session_file=None,
+            kind="battle",
+            subject=subject,
+            summary=summary,
+            fields=fields,
+            evidence=saved,
+            fingerprint=f"battle-loot:{stamp}:{item.casefold()}",
+        )
+        if stored:
+            stored_summaries.append(summary)
+            from grabber.items import mark_item_seen, remember_loot_icons_from_shot
+
+            if player_mode(conn):
+                mark_item_seen(conn, item)
+            if saved:
+                remember_loot_icons_from_shot(
+                    conn,
+                    folder.parent / "grabber.sqlite",
+                    [{"item": item, "quantity": quantity, "verb": "dropped"}],
+                    Path(saved),
+                )
+    if stored_summaries:
+        conn.commit()
+        return stored_summaries
+    if saved:
+        Path(saved).unlink(missing_ok=True)
+    return []
 
 
 def refresh_battles(conn) -> None:
@@ -493,6 +699,7 @@ def battle_item_rows(conn) -> list[dict]:
                 "species": fields.get("species") or row["subject"],
                 "method": fields.get("method") or "",
                 "location": usable_route(str(fields.get("location") or "") or location_before(conn, int(row["id"]))),
+                "quantity": fields.get("quantity") if isinstance(fields.get("quantity"), int) else 1,
                 "found_at": row["created_at"],
                 "summary": row["summary"],
             }

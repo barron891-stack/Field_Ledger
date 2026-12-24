@@ -132,14 +132,18 @@ def backfill_tracker_locations(conn) -> int:
         fields = _fields(row)
         if not _is_species_row(row, fields):
             continue
-        saved = str(fields.get("location") or "").strip()
-        current = named_place(location_before(conn, int(row["id"])))
+        saved = named_place(str(fields.get("location") or "").strip())
         summary = row["summary"] or ""
-        wanted = tracker_summary_with_route(summary, current)
-        if saved and named_place(saved) and saved == current and summary == wanted:
+        if saved:
+            wanted = tracker_summary_with_route(summary, saved)
+            if str(fields.get("location") or "").strip() != saved or summary != wanted:
+                stamp_tracker_location(conn, int(row["id"]), location=saved)
+                updated += 1
             continue
+        current = named_place(location_before(conn, int(row["id"])))
+        wanted = tracker_summary_with_route(summary, current)
         if not current:
-            if saved or summary != wanted:
+            if summary != wanted:
                 stamp_tracker_location(conn, int(row["id"]), location="")
                 updated += 1
             continue
@@ -417,3 +421,39 @@ def pokemon_log_entries(conn, species: str) -> list[dict]:
             }
         )
     return entries
+
+
+def delete_pokemon(conn, species: str) -> int:
+    """Remove a Pokémon from the tab, its Pokédex scan, and its own log rows."""
+    name = (species or "").strip()
+    if not name:
+        raise ValueError("Choose a Pokémon to delete.")
+    ids = []
+    for entry in pokemon_log_entries(conn, name):
+        event_id = int(entry["event_id"])
+        row = conn.execute(
+            "SELECT kind, subject, fields_json FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        if row is None:
+            continue
+        if row["kind"] == "tracker":
+            ids.append(event_id)
+            continue
+        fields = _fields(row)
+        wild = [str(item) for item in (fields.get("wild_species") or fields.get("wild_seen") or []) if item]
+        others = [item for item in wild if item != name]
+        if others:
+            continue
+        ids.append(event_id)
+    if ids:
+        delete_events(conn, ids)
+    from grabber.pokedex import ensure_pokedex_tables
+    from grabber.starter import ensure_starter_tables
+
+    ensure_pokedex_tables(conn)
+    ensure_starter_tables(conn)
+    conn.execute("DELETE FROM pokedex_info WHERE species = ? COLLATE NOCASE", (name,))
+    conn.execute("DELETE FROM starter_pokemon WHERE species = ? COLLATE NOCASE", (name,))
+    conn.commit()
+    return len(ids)

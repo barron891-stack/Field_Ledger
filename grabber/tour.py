@@ -22,7 +22,7 @@ TOUR_STEPS = (
         "title": "Watch while playing",
         "body": (
             "Leave this checked and keep the window open. "
-            "The grabber records map loads, area names, tracker changes, skill XP, loot, failed harvests, and combat-log lines while you play."
+            "The grabber records map loads, area names, tracker changes, skill XP, loot, failed harvests, combat-log lines, and post-battle loot while you play."
         ),
         "tab": None,
         "target": "watch_check",
@@ -30,7 +30,7 @@ TOUR_STEPS = (
     {
         "title": "Read on-screen XP",
         "body": (
-            "This reads skill banners, loot popups, and the left combat log. "
+            "This reads skill banners, loot popups, and the left combat log. When a battle ends, it also pictures the loot log so post-fight shards such as Sky Shard or Toxic Shard can be saved. "
             "Before the first watch, open Settings in the game, choose Gameplay, and set Loot popup duration to about 1.7 seconds. "
             "The game default is 9.2 seconds."
         ),
@@ -40,16 +40,20 @@ TOUR_STEPS = (
     {
         "title": "Menus",
         "body": (
-            "File: Opens the data folder, the harvest spreadsheet, and the readme.\n"
-            "View: Switches dark mode, Player mode, and Editor mode.\n"
+            "File: Opens the data folder, the harvest spreadsheet, and the readme, checks for updates, and restarts the tool.\n"
+            "View: Switches dark mode, Player mode with Journal Mode or Wiki Mode, and Editor mode.\n"
             "Client: Rescans the game files and exports packs.\n"
-            "Wiki: Updates page titles, publishes ready pages, and saves your wiki login."
+            "Wiki: Updates page titles, imports wiki records, publishes ready pages, and saves your wiki login.\n"
+            "Hotkeys: Lists Screenshot, Item scan, and Pokédex scan. Open one and choose Rebind to set a new shortcut.\n"
+            "The window keeps the size and place you last used."
         ),
         "player_body": (
-            "File: Opens the data folder, the harvest spreadsheet, and the readme.\n"
-            "View: Switches dark mode, Player mode, Editor mode, and how long pictures are kept.\n"
+            "File: Opens the data folder, the harvest spreadsheet, and the readme, checks for updates, and restarts the tool.\n"
+            "View: Switches dark mode, Player mode with Journal Mode or Wiki Mode, Editor mode, and how long pictures are kept.\n"
             "Client: Rescans the game files and exports packs.\n"
-            "Wiki: Updates the wiki page titles."
+            "Wiki: Updates the wiki page titles and imports wiki records.\n"
+            "Hotkeys: Lists Screenshot, Item scan, and Pokédex scan. Open one and choose Rebind to set a new shortcut.\n"
+            "The window keeps the size and place you last used."
         ),
         "tab": None,
         "target": "menu_bar",
@@ -58,7 +62,9 @@ TOUR_STEPS = (
         "title": "Player and Editor mode",
         "body": (
             "View switches Player mode and Editor mode. The choice is remembered.\n"
-            "Player mode: Keeps new log rows raw, hides confirm and draft tools, and removes log pictures after 1 hour, 1 day, or 3 days.\n"
+            "Player mode: Opens Journal Mode or Wiki Mode. Keeps new log rows raw, hides confirm and draft tools, and removes log pictures after 1 hour, 1 day, or 3 days.\n"
+            "Journal Mode: Shows only items, Pokémon, and moves you have encountered, including hiding starter-pack samples until you meet them. Skills stay visible.\n"
+            "Wiki Mode: Can show starter, pack, and wiki data you have never seen.\n"
             "Preserve editor photos starts checked, so Player mode leaves pictures saved in Editor mode.\n"
             "Editor mode: Keeps Confirm, Drafts, and Publish wiki changes.\n"
             "Harvest items, battle loot, and Pokémon still show from raw rows in Player mode."
@@ -67,9 +73,21 @@ TOUR_STEPS = (
         "target": "view_button",
     },
     {
+        "title": "Hide Spoilers",
+        "body": (
+            "Hide Spoilers starts on. It hides items, Pokémon, and moves you have not encountered yet. Skills stay visible. "
+            "After you meet one in game, it can stay visible. Journal Mode keeps this on. "
+            "Turn it off in Wiki Mode or Editor mode if you want to browse imported data you have not seen."
+        ),
+        "tab": None,
+        "target": "spoiler_button",
+    },
+    {
         "title": "Publish wiki changes",
         "body": (
-            "This button lists ready items, shops, locations, and Pokémon pages. "
+            "This button lists ready items, shops, locations, Pokémon, skills, and moves in category boxes. "
+            "Check a category to include its pages, or open Show pages to pick individual pages. "
+            "Hold back spoilers starts checked, so imported or starter pages you have not encountered stay unchecked unless you select them yourself. "
             "Uncheck any page you do not want to send, then publish the checked pages as the signed-in editor."
         ),
         "tab": None,
@@ -81,12 +99,12 @@ TOUR_STEPS = (
         "body": (
             "The Log tab is the play record. "
             "New harvest, battle, and note rows start as raw. "
-            "Location, tracker, and session rows are confirmed when they are saved. A tracker or battle row that attributes a Pokémon to a city, town, or shop is rejected, because those places have no natural spawns."
+            "Location, tracker, and session rows are confirmed when they are saved. A tracker or battle row that attributes a Pokémon to a city, town, or shop is rejected, because those places have no natural spawns. A catch name is checked against the last shiny-tracker Pokémon, so a close misspelling is saved as that tracker name."
         ),
         "player_body": (
             "The Log tab is the play record. "
             "In Player mode, new rows stay raw. "
-            "Harvest items, battle loot, and Pokémon still show from those raw rows. A Pokémon row attributed to a city, town, or shop is rejected."
+            "Harvest items, battle loot, and Pokémon still show from those raw rows. A Pokémon row attributed to a city, town, or shop is rejected. A catch name is checked against the last shiny-tracker Pokémon, so a close misspelling is saved as that tracker name."
         ),
         "tab": "Log",
         "target": "tab:Log",
@@ -102,11 +120,30 @@ TOUR_STEPS = (
         "target": "log_filters",
     },
     {
+        "title": "Clean up battles",
+        "body": (
+            "Clean up battles fills battle zones, recovers missed battle items from saved combat-log pictures, removes bad battle-item rows, and can correct a catch name from the nearby shiny-tracker Pokémon. A later Exp. Points line from the same wild horde stays a wild battle. "
+            "Opening the window leaves that cleanup for this button. Watching still cleans up a battle when a new combat-log row is saved, and Rescan client files runs the same cleanup."
+        ),
+        "tab": "Log",
+        "target": "battle_cleanup_button",
+    },
+    {
+        "title": "Edit a location",
+        "body": (
+            "Right-click a location row and choose Edit. "
+            "Pick the correct place from the dropdown, then Save. "
+            "The grabber also updates the matching location rows from that same stay, and the later harvest, tracker, and battle rows that took their place from it, until a newer location takes over."
+        ),
+        "tab": "Log",
+        "target": "tree",
+    },
+    {
         "title": "Review log rows",
         "body": (
             "Confirm, Reject, Mark raw, and Mark user change the selected rows. "
             "You can select more than one row. "
-            "Right-click a row to open its picture, edit it, confirm it, or delete it."
+            "Right-click a row to open its picture, edit it, confirm it, mark it raw, mark it user, or delete it."
         ),
         "tab": "Log",
         "target": "log_actions",
@@ -141,9 +178,10 @@ TOUR_STEPS = (
     {
         "title": "Items tab",
         "body": (
-            "The Items tab lists harvest items, scanned shop items, and starter-pack samples. "
+            "The Items tab lists harvest items, scanned shop items, and starter-pack samples. Hide Spoilers and Journal Mode keep unseen items off this list until you encounter them. "
             "Search finds an item by name, category, wiki page, or description. "
-            "Choose an item to see its thumbnail, description, stores, locations, skill unlocks, and harvest XP."
+            "Choose an item to see its thumbnail, description, stores, locations, skill unlocks, and harvest XP. "
+            "If a base item has no thumbnail and a bronze, silver, or other quality variant does, that picture is copied onto the base item."
         ),
         "tab": "Items",
         "target": "tab:Items",
@@ -151,9 +189,9 @@ TOUR_STEPS = (
     {
         "title": "Item scan",
         "body": (
-            "Click Item scan, then mouse over an item in the bank or inventory. "
+            "Click Item scan, or press Alt+1, then mouse over an item in the bank or inventory. "
             "With a shop open, select one item so the scan can save that store and the buy cost charged there. "
-            "Click Stop item scan when you are done."
+            "Click Stop item scan, or press Alt+1 again, when you are done."
         ),
         "tab": "Items",
         "target": "item_scan_button",
@@ -164,7 +202,8 @@ TOUR_STEPS = (
             "Needs review lists unfinished names or descriptions. "
             "Wiki differs lists pages that no longer match the grabber. "
             "Check for Errors looks at the selected item when you click it. If a misspelled move is found, you can accept a suggestion, decline it, or type the correct word. "
-            "After you correct an item, click Save description. Preview wiki page shows the stub beside the current wiki text."
+            "After you correct an item, click Save description. Preview wiki page shows the stub beside the current wiki text. "
+            "Right-click an item for Add seller, Show in log, Preview wiki page, Check for errors, Check Wiki, Publish to wiki, and Delete."
         ),
         "tab": "Items",
         "target": "item_top",
@@ -172,7 +211,7 @@ TOUR_STEPS = (
     {
         "title": "Skills tab",
         "body": (
-            "The Skills tab lists skills saved from the in-game Skill Book and starter-pack samples. "
+            "The Skills tab lists skills saved from the in-game Skill Book and starter-pack samples. Skills stay visible because the Skill Book and the official site already list them. "
             "Choose a skill to read its thumbnail, general info, and unlocks. "
             "Edit general info can also rename the skill. Add unlock saves a Skill Book unlock by hand when a scan missed it, including Dig Sites."
         ),
@@ -192,8 +231,9 @@ TOUR_STEPS = (
     {
         "title": "Pokémon tab",
         "body": (
-            "The Pokémon tab lists species from the shiny tracker, with the wiki Pokédex number, encounter counts, the routes they were found at, and whether the wiki page matches the grabber. Search finds a Pokémon by number, name, route, or wiki page. Click a column heading to sort, including by Pokédex number. Cities, towns, and shops are left out of Routes found. Needs review lists Pokémon with no Pokédex number, or with scanned Pokédex text that looks wrong. Check all entries for errors checks every Pokémon. Check for Errors in the Pokémon panel checks only the selected Pokémon. Show Declined lists declined move spellings for that Pokémon so an accidental decline can be undone. Those checks look for misspelled moves and names, and a misspelled move can be accepted, declined, or typed correctly. "
-            "Preview wiki draft sits on the same row as Edit Pokédex. Tracker updates and Log entries open those lists in their own windows. Edit entry sits next to Log entries, above the wild battles. Show in log sits in the Log entries window and opens those tracker and battle rows. Preview wiki draft shows the PokémonBox page the grabber would publish, including previous and next Pokédex links and Evolves from when that scan is saved."
+            "The Pokémon tab lists species from the shiny tracker, with the wiki Pokédex number, encounter counts, the routes they were found at, and whether the wiki page matches the grabber. Hide Spoilers and Journal Mode keep unseen Pokémon off this list until you encounter or scan them. Search finds a Pokémon by number, name, route, or wiki page. Click a column heading to sort, including by Pokédex number. Cities, towns, and shops are left out of Routes found. Needs review lists Pokémon with no Pokédex number, or with scanned Pokédex text that looks wrong. Check all entries for errors checks every Pokémon. Check for Errors in the Pokémon panel checks only the selected Pokémon. Show Declined lists declined move spellings for that Pokémon so an accidental decline can be undone. Those checks look for misspelled moves and names, and a misspelled move can be accepted, declined, or typed correctly. "
+            "Preview wiki draft sits on the same row as Edit Pokédex. Tracker updates and Log entries open those lists in their own windows. Edit entry sits next to Log entries, above the wild battles. Show in log sits in the Log entries window and opens those tracker and battle rows. Preview wiki draft shows the PokémonBox page the grabber would publish, including previous and next Pokédex links and Evolves from when that scan is saved. "
+            "Right-click a Pokémon for Show in Log, Edit Pokédex, Check for errors, Check Wiki, Publish to wiki, and Delete. Check for errors checks only that Pokémon."
         ),
         "tab": "Pokémon",
         "target": "tab:Pokémon",
@@ -201,16 +241,31 @@ TOUR_STEPS = (
     {
         "title": "Pokédex scan",
         "body": (
-            "Click Pokédex scan, open a Pokémon's details in the game, and switch Stats & Abilities, Moveset, and Evolution. "
+            "Client → Import Pokédex from game pack fills stats, moves, and evolutions from the installed game files through #649. "
+            "Client → Import items from game pack fills legitimate item names, descriptions, sell values, and sprites. "
+            "Client → Import moves from game pack fills move stats and descriptions. "
+            "Click Pokédex scan, or press Alt+2, open a Pokémon's details in the game, and switch Stats & Abilities, Moveset, and Evolution. "
             "The scan saves the stats, moves, and evolution. The grabber adds the six scanned base stats for the total. The Pokémon tab lists each of those fields on its own line. Edit Pokédex, or double-click the Pokédex details, to correct a missed or misread field. Check all entries for errors, or Check for Errors, can correct a misspelled move without opening the full editor."
         ),
         "tab": "Pokémon",
         "target": "pokedex_scan_button",
     },
     {
+        "title": "Move Sets tab",
+        "body": (
+            "The Move Sets tab lists described moves imported from the game pack, with type, power, accuracy, PP, and wiki status. Moves with no description are kept in moves-without-descriptions.json. Hide Spoilers and Journal Mode show a move after you encounter a Pokémon that learns it. Wiki → Import from Wiki can fill move details from wiki pages and Pokémon learnsets. "
+            "Search, type, and category filters make the list easier to sort before a wiki upload. "
+            "Edit move can correct a field after a game change. Check all entries for errors checks every move. "
+            "Check for Errors checks only the selected move. Preview wiki page shows the MoveInfobox draft. "
+            "Right-click a move for Edit move, Preview wiki page, Check for errors, Check Wiki, Publish to wiki, and Delete."
+        ),
+        "tab": "Move Sets",
+        "target": "tab:Move Sets",
+    },
+    {
         "title": "Drafts tab",
         "body": (
-            "The Drafts tab shows wiki text built from the grabber for items, shops, locations, Pokémon, and skills. "
+            "The Drafts tab shows wiki text built from the grabber for items, shops, locations, Pokémon, skills, and moves. "
             "Copy a draft or open the matching wiki page. Drafts do not change the wiki by themselves."
         ),
         "tab": "Drafts",

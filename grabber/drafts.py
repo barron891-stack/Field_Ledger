@@ -1,10 +1,11 @@
-"""Draft wiki sections from grabber locations, shops, Pokémon, items, and skills."""
+"""Draft wiki sections from grabber locations, shops, Pokémon, items, skills, and moves."""
 
 from __future__ import annotations
 
 from grabber.battles import battle_item_rows
 from grabber.items import confirmed_item_catalog, item_record, parse_shops, shop_services
 from grabber.skills import connection_db_path, item_skill_unlocks, skill_catalog, skill_record, skill_thumbnail
+from grabber.moves import move_catalog
 from grabber.pokedex import pokedex_has_data, pokedex_record
 from grabber.pokemon import pokemon_catalog
 from grabber.review import clean_description
@@ -16,6 +17,7 @@ from grabber.wiki_text import (
     item_page_text,
     location_page_text,
     merge_pokeforce_section,
+    move_page_text,
     pokemon_page_text,
     pokeforce_location_text,
     pokeforce_pokemon_text,
@@ -220,6 +222,13 @@ def draft_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
                     skill_image_name(record["skill"], record.get("thumbnail") or ""),
                 ),
             })
+
+    for record in move_catalog(conn):
+        drafts.append({
+            "kind": "Move",
+            "title": record.get("wiki_page") or record["name"],
+            "text": move_page_text(record, record.get("learners")),
+        })
 
     drafts.sort(key=lambda row: (row["kind"], row["title"].casefold()))
     return drafts

@@ -248,6 +248,9 @@ def save_skill_scan(conn, found: dict) -> str:
             ),
         )
     conn.commit()
+    from grabber.spoilers import mark_encountered
+
+    mark_encountered(conn, "skill", saved_skill)
     return saved_skill
 
 

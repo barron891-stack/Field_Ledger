@@ -21,16 +21,21 @@ from grabber.drafts import (
     skills_overview_text,
 )
 from grabber.items import confirmed_item_catalog, item_record, usable_store_name
+from grabber.moves import move_catalog, move_record
+from grabber.review import move_review_flags
 from grabber.skills import item_skill_unlocks
 from grabber.paths import data_dir
+from grabber.spoilers import is_spoiler, move_known
 from grabber.review import clean_description, declined_move_words, item_review_flags
 from grabber.wiki_auth import load_login, reserved_account, wiki_account
-from grabber.wiki_cache import cached_item, refresh_item_snapshots, wiki_item_status
+from grabber.wiki_cache import cached_item, refresh_item_snapshots, wiki_item_status, wiki_move_status
 from grabber.wiki_text import (
     classify,
     file_name,
+    is_grabber_move_page,
     is_grabber_shop_page,
     is_grabber_skill_page,
+    move_page_text,
     item_image_name,
     item_page_text,
     parse_item_page,
@@ -61,7 +66,7 @@ MEDIA_LICENSES = {
     "copyright": {
         "label": "Copyright",
         "tag": "{{Copyright}}",
-        "source": "Item icon from PokeForce. This icon matches the corresponding item sprite from the main Pokémon series games.",
+        "source": "Item icon from PokeForce. This item uses the same name as an item from the main Pokémon series games.",
         "author": "Nintendo / Creatures Inc. / GAME FREAK Inc. / The Pokémon Company",
         "permission": "Copyrighted image belonging to the Pokémon series copyright holders. Used for identification on a fan wiki.",
     },
@@ -193,7 +198,7 @@ class Wiki:
 
 
 def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
-    """List item, shop, location, Pokémon, and skill pages that would be created, updated, or skipped."""
+    """List item, shop, location, Pokémon, skill, and move pages that would be created, updated, or skipped."""
     creates = []
     updates = []
     shop_creates = []
@@ -254,7 +259,8 @@ def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
     location_updates, pokemon_updates = _plan_find_updates(conn, observations, skips)
     shop_creates, shop_updates = _plan_shop_updates(conn, skips)
     skill_creates, skill_updates, skills_updates = _plan_skill_updates(conn, skips)
-    return {
+    move_creates, move_updates = _plan_move_updates(conn, skips)
+    plan = {
         "creates": creates,
         "updates": updates,
         "shop_creates": shop_creates,
@@ -264,8 +270,84 @@ def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
         "skill_creates": skill_creates,
         "skill_updates": skill_updates,
         "skills_updates": skills_updates,
+        "move_creates": move_creates,
+        "move_updates": move_updates,
         "skips": skips,
     }
+    plan["spoilers"] = _plan_spoilers(conn, plan)
+    return plan
+
+
+def _plan_spoilers(conn, plan: dict) -> dict[str, list[str]]:
+    """Pages that still belong to unencountered imported or starter data."""
+    spoilers = {key: [] for key in (
+        "creates",
+        "updates",
+        "shop_creates",
+        "shop_updates",
+        "location_updates",
+        "pokemon_updates",
+        "skill_creates",
+        "skill_updates",
+        "skills_updates",
+        "move_creates",
+        "move_updates",
+    )}
+    for key in ("creates", "updates"):
+        spoilers[key] = [name for name in plan.get(key) or [] if is_spoiler(conn, "item", name)]
+    spoilers["pokemon_updates"] = [
+        name for name in plan.get("pokemon_updates") or [] if is_spoiler(conn, "pokemon", name)
+    ]
+    for key in ("skill_creates", "skill_updates"):
+        spoilers[key] = [name for name in plan.get(key) or [] if is_spoiler(conn, "skill", name)]
+    if plan.get("skills_updates") and any(
+        is_spoiler(conn, "skill", record.get("skill") or "") for record in skill_draft_records(conn)
+    ):
+        spoilers["skills_updates"] = list(plan.get("skills_updates") or [])
+    move_titles = {}
+    for record in move_catalog(conn):
+        title = record.get("wiki_page") or record.get("name") or ""
+        move_titles[title.casefold()] = record
+        move_titles[(record.get("name") or "").casefold()] = record
+    for key in ("move_creates", "move_updates"):
+        held = []
+        for title in plan.get(key) or []:
+            record = move_titles.get(title.casefold()) or {"name": title}
+            if not move_known(conn, record):
+                held.append(title)
+        spoilers[key] = held
+    return spoilers
+
+
+def _plan_move_updates(conn, skips: list) -> tuple[list[str], list[str]]:
+    creates = []
+    updates = []
+    for record in move_catalog(conn):
+        title = record.get("wiki_page") or record["name"]
+        flags = move_review_flags(record)
+        status = wiki_move_status(conn, title, move_page_text(record, record.get("learners")))
+        snapshot = cached_item(conn, title)
+        reason = ""
+        if flags:
+            reason = "needs review: " + ", ".join(flags)
+        elif status == "unchecked":
+            reason = "wiki text has not been checked yet"
+        elif status == "custom":
+            reason = "custom wiki article"
+        elif status == "matches":
+            reason = "already matches the wiki"
+        elif status == "missing":
+            creates.append(title)
+            continue
+        elif status == "differs":
+            if snapshot and snapshot.get("wikitext") and not is_grabber_move_page(snapshot["wikitext"]):
+                reason = "custom wiki article"
+            else:
+                updates.append(title)
+                continue
+        if reason:
+            skips.append({"item": title, "reason": reason})
+    return creates, updates
 
 
 def _plan_skill_updates(conn, skips: list) -> tuple[list[str], list[str], list[str]]:
@@ -389,6 +471,8 @@ def publish_total(plan: dict) -> int:
             "skill_creates",
             "skill_updates",
             "skills_updates",
+            "move_creates",
+            "move_updates",
         )
     )
 
@@ -506,9 +590,23 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
         skill_updated.append(title)
         done += 1
         note(title)
+    move_created = []
+    move_updated = []
+    for title in plan.get("move_creates") or []:
+        note(title)
+        token = _publish_move_page(wiki, conn, title, token, create=True)
+        move_created.append(title)
+        done += 1
+        note(title)
+    for title in plan.get("move_updates") or []:
+        note(title)
+        token = _publish_move_page(wiki, conn, title, token, create=False)
+        move_updated.append(title)
+        done += 1
+        note(title)
     refresh_item_snapshots(
         conn,
-        created + updated + shop_created + shop_updated + location_updated + pokemon_updated + skill_created + skill_updated + skills_updated,
+        created + updated + shop_created + shop_updated + location_updated + pokemon_updated + skill_created + skill_updated + skills_updated + move_created + move_updated,
     )
     return {
         "created": created,
@@ -520,8 +618,42 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
         "skill_created": skill_created,
         "skill_updated": skill_updated,
         "skills_updated": skills_updated,
+        "move_created": move_created,
+        "move_updated": move_updated,
         "plan": plan,
     }
+
+
+def _publish_move_page(wiki: Wiki, conn, title: str, token: str, *, create: bool) -> str:
+    record = move_record(conn, title)
+    if not record.get("name"):
+        for row in move_catalog(conn):
+            if (row.get("wiki_page") or row["name"]) == title:
+                record = row
+                break
+    text = move_page_text(record, record.get("learners"))
+    params = {
+        "action": "edit",
+        "title": title,
+        "text": text,
+        "summary": "Create move page from grabber data" if create else "Update move page from grabber data",
+        "format": "json",
+    }
+    if create:
+        params["createonly"] = "1"
+    else:
+        params["nocreate"] = "1"
+    result, token = _edit_with_retry(wiki, params, token)
+    if "error" in result:
+        _log({"action": "page", "title": title, "error": result["error"]})
+        raise RuntimeError(f"Wiki edit failed for {title}: {result['error']}")
+    edit = result.get("edit", {})
+    if edit.get("result") != "Success":
+        _log({"action": "page", "title": title, "result": edit})
+        raise RuntimeError(f"Wiki edit failed for {title}: {edit}")
+    _log({"action": "page", "title": title, "result": "Success", "create": create, "move": True})
+    time.sleep(2)
+    return wiki.csrf()
 
 
 def _publish_skills_page(wiki: Wiki, conn, token: str) -> str:
@@ -742,7 +874,8 @@ def resolve_media_license(saved: str, item: str, copyrighted: set[str] | None = 
     label_key = MEDIA_LICENSE_BY_LABEL.get((saved or "").strip())
     if label_key:
         return label_key
-    if item in (copyrighted or set()):
+    copyrighted_fold = {name.casefold() for name in (copyrighted or set())}
+    if item.casefold() in copyrighted_fold:
         return "copyright"
     return "screenshot"
 

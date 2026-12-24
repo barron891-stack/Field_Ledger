@@ -268,12 +268,13 @@ def expire_player_pictures(conn, folder: Path, db_path: Path) -> int:
     """In player mode, drop log pictures after the chosen keep time. Item thumbnails stay."""
     if not player_mode(conn):
         return 0
-    from grabber.items import backfill_loot_thumbnails, keep_item_thumbnails
+    from grabber.items import backfill_loot_thumbnails, fill_base_thumbnails_from_quality, keep_item_thumbnails
     from grabber.store import backfill_editor_picture_marks
 
     backfill_editor_picture_marks(conn)
     backfill_loot_thumbnails(conn, db_path)
     keep_item_thumbnails(conn, db_path)
+    fill_base_thumbnails_from_quality(conn, db_path)
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=picture_retention_seconds(conn))
     folder = folder.resolve()
     rows = conn.execute("SELECT id, created_at, evidence, fields_json FROM events").fetchall()

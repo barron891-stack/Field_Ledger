@@ -28,6 +28,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", help="Export folder")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("scan", help="Read logs and the encounter tracker")
+    sub.add_parser("import-pokedex", help="Import Pokédex data from the installed game pack")
+    sub.add_parser("import-items", help="Import legitimate items and sprites from the installed game pack")
+    sub.add_parser("import-moves", help="Import move stats and descriptions from the installed game pack")
+    saved_dex = sub.add_parser("import-pokedex-file", help="Import Pokédex data from a saved JSON file")
+    saved_dex.add_argument("path", help="JSON file of Pokédex records")
     sub.add_parser("pages", help="Download the wiki's page titles into the local database")
     sub.add_parser("export", help="Write markdown packs from confirmed facts")
     send = sub.add_parser("send", help="Pack confirmed rows and open an email to the wiki admin")
@@ -55,6 +60,50 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(str(exc)) from exc
     conn = connect(db_path)
 
+    if command == "import-pokedex":
+        from grabber.pokedex_pack import import_pokedex_pack
+
+        result = import_pokedex_pack(conn)
+        print(
+            f"Imported Pokédex data for {result['saved']} species. "
+            f"Kept {result['kept_descriptions']} saved descriptions."
+        )
+        print(f"Database: {db_path}")
+        conn.close()
+        return
+    if command == "import-items":
+        from grabber.item_pack import import_item_pack
+
+        result = import_item_pack(conn)
+        print(
+            f"Imported {result['saved']} items. "
+            f"Left out {result['skipped']} shell or duplicate records. "
+            f"Wrote {result['sprites']} sprites."
+        )
+        print(f"Database: {db_path}")
+        conn.close()
+        return
+    if command == "import-moves":
+        from grabber.move_pack import import_move_pack
+
+        result = import_move_pack(conn)
+        print(
+            f"Imported {result['saved']} moves. "
+            f"Kept {result['kept_edits']} edited moves. "
+            f"{result['missing_descriptions']} moves have no client description. "
+            f"{result['missing_from_pack']} saved moves are no longer in the pack."
+        )
+        print(f"Database: {db_path}")
+        conn.close()
+        return
+    if command == "import-pokedex-file":
+        from grabber.pokedex_pack import import_pokedex_file
+
+        result = import_pokedex_file(conn, Path(args.path))
+        print(f"Imported Pokédex data for {result['saved']} species.")
+        print(f"Database: {db_path}")
+        conn.close()
+        return
     if command == "scan":
         added = scan_logs(conn, client, from_start=True)
         from grabber.battles import refresh_battles
@@ -95,6 +144,7 @@ def main(argv: list[str] | None = None) -> None:
             attach_note,
             fill_xp,
             parse_area,
+            known_item_names,
             parse_battle,
             parse_toast,
             read_toast,
@@ -102,10 +152,11 @@ def main(argv: list[str] | None = None) -> None:
             store_battles,
             store_xp,
         )
+        from grabber.battles import store_battle_loot
         from grabber.wiki_index import place_title
 
         print(f"Watching {client}. Stop with Ctrl+C.")
-        from grabber.items import backfill_loot_thumbnails, keep_item_thumbnails
+        from grabber.items import backfill_loot_thumbnails, fill_base_thumbnails_from_quality, keep_item_thumbnails
         from grabber.battles import refresh_battles
         from grabber.pokemon import (
             backfill_tracker_locations,
@@ -117,6 +168,7 @@ def main(argv: list[str] | None = None) -> None:
         keep_item_thumbnails(conn, db_path)
         backfill_loot_thumbnails(conn, db_path)
         keep_item_thumbnails(conn, db_path)
+        fill_base_thumbnails_from_quality(conn, db_path)
         backfill_tracker_locations(conn)
         drop_johto_tracker_rows(conn)
         refresh_battles(conn)
@@ -162,6 +214,27 @@ def main(argv: list[str] | None = None) -> None:
                         reject_settlement_pokemon_rows(conn)
                         for event in fresh_battle:
                             print(event["summary"])
+                    loot_image = images[2] if len(images) > 2 else None
+                    battle_loot = tracker.take_battle_loot(
+                        loot_lines, loot_image, known_item_names(conn)
+                    )
+                    if battle_loot is not None:
+                        if len(images) > 2 and images[2] is loot_image:
+                            images[2] = None
+                        if battle_loot[0] or battle_loot[1] is not None:
+                            stored = store_battle_loot(
+                                conn,
+                                battle_loot[0],
+                                battle_loot[1],
+                                db_path.parent / "screenshots",
+                                tracker.last_battle_species,
+                                title_index(conn),
+                            )
+                            if stored:
+                                refresh_battles(conn)
+                                reject_settlement_pokemon_rows(conn)
+                                for summary in stored:
+                                    print(summary)
                     decision = tracker.take(parse_toast(banner_lines, action_lines, loot_lines), images)
                     if decision is not None:
                         kind, xp_parsed, shots = decision

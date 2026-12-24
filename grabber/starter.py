@@ -92,6 +92,9 @@ def _apply_items(conn, db_path: Path, pack: Path, item_rows: list) -> None:
             shops=row.get("shops") if isinstance(row.get("shops"), list) else [],
             media_license=str(row.get("media_license") or ""),
         )
+        from grabber.spoilers import tag_spoiler
+
+        tag_spoiler(conn, "item", name, "starter")
         locations = [str(place) for place in (row.get("locations") or []) if str(place).strip()]
         conn.execute(
             """
@@ -120,6 +123,9 @@ def _apply_pokemon(conn, pokemon_rows: list) -> None:
             """,
             (species, json.dumps(routes, ensure_ascii=False), json.dumps(items, ensure_ascii=False)),
         )
+        from grabber.spoilers import tag_spoiler
+
+        tag_spoiler(conn, "pokemon", species, "starter")
 
 
 def _apply_skills(conn, db_path: Path, pack: Path, skill_rows: list) -> None:
@@ -191,6 +197,9 @@ def _apply_skills(conn, db_path: Path, pack: Path, skill_rows: list) -> None:
         source = thumb_dir / thumb_name if thumb_name else None
         if source is not None and source.is_file():
             _copy_thumb(source, skill_thumbnail_path(db_path, skill))
+        from grabber.spoilers import tag_spoiler
+
+        tag_spoiler(conn, "skill", skill, "starter")
 
 
 def _item_saved(conn, name: str) -> bool:

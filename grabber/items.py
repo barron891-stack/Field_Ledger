@@ -84,16 +84,11 @@ def latest_map_place(conn) -> str:
     return named_place(row["subject"] or "", row["summary"] or "")
 
 
-def location_before(conn, event_id: int) -> str:
-    """Return the place the player was in before this log row.
-
-    Entered and In lines count, and so does a named map load such as Union Cave.
-    A Johto overworld load means the player left that cave or building, so the
-    earlier indoor map is not used. The previous outdoor route stays in use.
-    """
+def location_source_before(conn, event_id: int) -> tuple[str, int | None]:
+    """Return the place and location-row id the player was in before this log row."""
     rows = conn.execute(
         """
-        SELECT subject, summary FROM events
+        SELECT id, subject, summary FROM events
         WHERE kind = 'location' AND id < ?
         ORDER BY id DESC
         """,
@@ -105,7 +100,7 @@ def location_before(conn, event_id: int) -> str:
         if summary.startswith("Entered ") or summary.startswith("In "):
             place = named_place(row["subject"] or "", summary)
             if place:
-                return place
+                return place, int(row["id"])
             continue
         if not summary.startswith("Client loaded "):
             continue
@@ -115,8 +110,102 @@ def location_before(conn, event_id: int) -> str:
             continue
         if left_interior:
             continue
-        return place
-    return ""
+        return place, int(row["id"])
+    return "", None
+
+
+def location_before(conn, event_id: int) -> str:
+    """Return the place the player was in before this log row.
+
+    Entered and In lines count, and so does a named map load such as Union Cave.
+    A Johto overworld load means the player left that cave or building, so the
+    earlier indoor map is not used. The previous outdoor route stays in use.
+    """
+    place, _source = location_source_before(conn, event_id)
+    return place
+
+
+def rewrite_location_event(summary: str, place: str) -> str:
+    """Keep the location-row wording and swap in the chosen place."""
+    text = (summary or "").strip()
+    if text.startswith("In "):
+        return f"In {place}"
+    if text.startswith("Client loaded "):
+        return f"Client loaded {place}"
+    return f"Entered {place}"
+
+
+def location_visit_ids(conn, location_id: int) -> list[int]:
+    """Location rows from the same stay as this one, until the next different place."""
+    row = conn.execute(
+        "SELECT id, subject, summary FROM events WHERE id = ? AND kind = 'location'",
+        (location_id,),
+    ).fetchone()
+    if row is None:
+        return []
+    old_place = named_place(row["subject"] or "", row["summary"] or "")
+    ids = [int(row["id"])]
+
+    def consider(event) -> bool:
+        if event["kind"] == "session":
+            return False
+        if event["kind"] != "location":
+            return True
+        summary = (event["summary"] or "").strip()
+        place = named_place(event["subject"] or "", summary)
+        if summary.startswith("Entered ") or summary.startswith("In "):
+            if place and old_place and place.casefold() != old_place.casefold():
+                return False
+            if place and (not old_place or place.casefold() == old_place.casefold()):
+                ids.append(int(event["id"]))
+            return True
+        if not place:
+            return True
+        if old_place and place.casefold() == old_place.casefold():
+            ids.append(int(event["id"]))
+            return True
+        return False
+
+    for event in conn.execute(
+        "SELECT id, kind, subject, summary FROM events WHERE id < ? ORDER BY id DESC",
+        (location_id,),
+    ):
+        if not consider(event):
+            break
+    for event in conn.execute(
+        "SELECT id, kind, subject, summary FROM events WHERE id > ? ORDER BY id",
+        (location_id,),
+    ):
+        if event["kind"] == "location":
+            summary = (event["summary"] or "").strip()
+            place = named_place(event["subject"] or "", summary)
+            if (summary.startswith("Entered ") or summary.startswith("In ")) and place and old_place:
+                if place.casefold() != old_place.casefold():
+                    break
+        if not consider(event):
+            break
+    return sorted(set(ids))
+
+
+def known_locations(conn, index: dict[str, str] | None = None) -> list[str]:
+    """Places the location editor can offer, from the wiki list and saved rows."""
+    from grabber.wiki_index import place_names
+
+    names: list[str] = []
+    seen: set[str] = set()
+    for title in place_names(index or {}):
+        key = title.casefold()
+        if key not in seen:
+            names.append(title)
+            seen.add(key)
+    for row in conn.execute("SELECT subject, summary FROM events WHERE kind = 'location'"):
+        place = named_place(row["subject"] or "", row["summary"] or "")
+        key = place.casefold()
+        if place and key not in seen:
+            names.append(place)
+            seen.add(key)
+    names.sort(key=str.casefold)
+    return names
 
 
 def stamp_harvest_location(conn, event_id: int) -> str:
@@ -308,6 +397,98 @@ def save_thumbnail_image(db_path: Path, item: str, image) -> Path:
 def thumbnail_dest(db_path: Path, item: str) -> Path:
     safe = _SAFE_NAME.sub("", item).strip() or "item"
     return thumb_folder(db_path) / f"{safe}.png"
+
+
+_QUALITY_SUFFIX = re.compile(r"\s+\S+\s+quality$", re.IGNORECASE)
+_QUALITY_RANK = {"silver": 0, "bronze": 1, "gold": 2}
+
+
+def quality_base_item(item: str) -> str:
+    """Return the base item behind a bronze, silver, or other quality name."""
+    name = " ".join((item or "").split())
+    match = _QUALITY_SUFFIX.search(name)
+    if not match:
+        return name
+    return name[: match.start()].strip() or name
+
+
+def _quality_thumb_rank(item: str) -> int:
+    folded = item.casefold()
+    for label, rank in _QUALITY_RANK.items():
+        if folded.endswith(f" {label} quality"):
+            return rank
+    return 3
+
+
+def _item_has_thumbnail(record: dict, db_path: Path) -> bool:
+    thumbnail = record.get("thumbnail") or ""
+    if thumbnail and Path(thumbnail).is_file():
+        return True
+    return thumbnail_dest(db_path, record.get("item") or "").is_file()
+
+
+def fill_base_thumbnails_from_quality(conn, db_path: Path) -> int:
+    """Copy a quality thumbnail onto the base item when the base has none."""
+    rows = conn.execute(
+        "SELECT item, thumbnail, thumbnail_source, thumbnail_rank, media_license FROM item_info"
+    ).fetchall()
+    chosen: dict[str, dict] = {}
+    for row in rows:
+        item = str(row["item"] or "").strip()
+        base = quality_base_item(item)
+        if not item or base.casefold() == item.casefold():
+            continue
+        source = Path(row["thumbnail"] or "")
+        if not source.is_file():
+            source = thumbnail_dest(db_path, item)
+        if not source.is_file():
+            continue
+        current = chosen.get(base.casefold())
+        rank = _quality_thumb_rank(item)
+        if current is None or rank < current["rank"]:
+            chosen[base.casefold()] = {
+                "base": base,
+                "source": source,
+                "rank": rank,
+                "thumbnail_source": row["thumbnail_source"] or "scan",
+                "thumbnail_rank": int(row["thumbnail_rank"] or 2),
+                "media_license": row["media_license"] or "",
+            }
+    filled = 0
+    for entry in chosen.values():
+        base = entry["base"]
+        record = item_record(conn, base)
+        record["item"] = record["item"] or base
+        if _item_has_thumbnail(record, db_path):
+            if not (record.get("thumbnail") and Path(record["thumbnail"]).is_file()):
+                dest = thumbnail_dest(db_path, base)
+                if dest.is_file() and record.get("item"):
+                    save_item_record(
+                        conn,
+                        record["item"],
+                        description=record["description"],
+                        thumbnail=str(dest),
+                        wiki_page=record["wiki_page"] or matched_item_wiki_page(conn, base),
+                        thumbnail_source=record["thumbnail_source"] or entry["thumbnail_source"],
+                        thumbnail_rank=record["thumbnail_rank"] or entry["thumbnail_rank"],
+                    )
+                    filled += 1
+            continue
+        dest = save_thumbnail(db_path, base, entry["source"])
+        save_item_record(
+            conn,
+            record["item"] or base,
+            description=record["description"],
+            thumbnail=str(dest),
+            wiki_page=record["wiki_page"] or matched_item_wiki_page(conn, base),
+            thumbnail_source=entry["thumbnail_source"],
+            thumbnail_rank=entry["thumbnail_rank"],
+            media_license=record["media_license"] or entry["media_license"] or None,
+        )
+        filled += 1
+    if filled:
+        conn.commit()
+    return filled
 
 
 def keep_item_thumbnails(conn, db_path: Path) -> int:
@@ -521,6 +702,9 @@ def mark_item_seen(conn, item: str, seen_at: str | None = None) -> None:
     name = (item or "").strip()
     if not name:
         return
+    from grabber.spoilers import mark_encountered
+
+    mark_encountered(conn, "item", name, seen_at)
     row = conn.execute(
         "SELECT item, first_seen_at, wiki_page FROM item_info WHERE item = ? COLLATE NOCASE",
         (name,),
@@ -1089,7 +1273,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             {
                 "event_id": drop["event_id"],
                 "xp": None,
-                "quantity": 1,
+                "quantity": drop.get("quantity") if isinstance(drop.get("quantity"), int) else 1,
                 "skill": "Battle",
                 "location": location,
                 "harvested_at": drop["found_at"],
@@ -1173,7 +1357,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         entry["first_seen_at"] = _item_first_seen(conn, entry, record, starter_names)
         entry["is_new"] = _item_is_new(entry["first_seen_at"])
         from grabber.review import declined_move_words, item_review_flags
-        from grabber.wiki_cache import wiki_diff_reasons, wiki_item_status
+        from grabber.wiki_cache import item_wiki_compare
 
         entry["review_flags"] = item_review_flags(
             entry["item"],
@@ -1182,16 +1366,7 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             declined_moves=declined_move_words(conn, "item", entry["item"]),
         )
         entry["needs_review"] = bool(entry["review_flags"])
-        entry["wiki_status"] = wiki_item_status(
-            conn,
-            entry["item"],
-            entry["description"],
-            entry["sell_value"],
-            entry["shops"],
-            entry["found_places"],
-            entry["battle_loot"],
-        )
-        entry["wiki_diff"] = wiki_diff_reasons(
+        entry["wiki_status"], entry["wiki_diff"] = item_wiki_compare(
             conn,
             entry["item"],
             entry["description"],

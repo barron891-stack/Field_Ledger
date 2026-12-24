@@ -108,7 +108,7 @@ def _norm_place(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", name.casefold())
 
 
-def _place_names(index: dict[str, str]) -> list[str]:
+def place_names(index: dict[str, str]) -> list[str]:
     """Town, route, and location titles from the wiki cache, plus the Johto list."""
     names: list[str] = []
     seen: set[str] = set()
@@ -143,7 +143,7 @@ def place_title(name: str, index: dict[str, str]) -> str:
     if route:
         titled = f"Route {int(route.group(1))}"
         return index.get(titled.casefold(), titled)
-    places = _place_names(index)
+    places = place_names(index)
     wanted = _norm_place(cleaned)
     for title in places:
         if _norm_place(title) == wanted:

@@ -582,7 +582,7 @@ def _parse_header(lines: list[str]) -> tuple[str, str]:
 
 
 def _clean_species(text: str) -> str:
-    name = " ".join(str(text or "").replace("♂", "").replace("♀", "").split())
+    name = " ".join(str(text or "").split())
     name = re.sub(r"[^A-Za-z0-9'’.\-♀♂ ]+", "", name).strip()
     return name
 

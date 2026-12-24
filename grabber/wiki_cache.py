@@ -9,7 +9,7 @@ import urllib.request
 
 from grabber.items import parse_shops
 from grabber.review import clean_description
-from grabber.store import utc_now
+from grabber.store import connection_state, utc_now
 from grabber.skills import item_skill_unlocks
 from grabber.wiki_text import PLACEHOLDER_DESC, location_lines, parse_item_page, skill_lines
 
@@ -18,7 +18,7 @@ USER_AGENT = "PokeForceWikiGrabber/0.2 (item page compare)"
 
 
 def ensure_cache_table(conn) -> None:
-    if getattr(conn, "_wiki_cache_ready", False):
+    if connection_state(conn).get("wiki_cache_ready"):
         return
     conn.execute(
         """
@@ -35,23 +35,10 @@ def ensure_cache_table(conn) -> None:
         """
     )
     conn.commit()
-    try:
-        conn._wiki_cache_ready = True
-    except Exception:
-        pass
+    connection_state(conn)["wiki_cache_ready"] = True
 
 
-def cached_item(conn, title: str) -> dict | None:
-    ensure_cache_table(conn)
-    row = conn.execute(
-        """
-        SELECT title, wikitext, description, sell_value, shops, custom, missing, fetched_at
-        FROM wiki_item_cache WHERE title = ? COLLATE NOCASE
-        """,
-        (title,),
-    ).fetchone()
-    if row is None:
-        return None
+def _snapshot_from_row(row) -> dict:
     return {
         "title": row["title"],
         "wikitext": row["wikitext"] or "",
@@ -62,6 +49,36 @@ def cached_item(conn, title: str) -> dict | None:
         "missing": bool(row["missing"]),
         "fetched_at": row["fetched_at"] or "",
     }
+
+
+def invalidate_wiki_cache(conn) -> None:
+    connection_state(conn).pop("wiki_item_snapshots", None)
+
+
+def wiki_cache_map(conn) -> dict[str, dict]:
+    """Return every cached wiki item page, keyed by casefolded title."""
+    ensure_cache_table(conn)
+    state = connection_state(conn)
+    cached = state.get("wiki_item_snapshots")
+    if isinstance(cached, dict):
+        return cached
+    cached = {}
+    for row in conn.execute(
+        """
+        SELECT title, wikitext, description, sell_value, shops, custom, missing, fetched_at
+        FROM wiki_item_cache
+        """
+    ):
+        cached[str(row["title"] or "").casefold()] = _snapshot_from_row(row)
+    state["wiki_item_snapshots"] = cached
+    return cached
+
+
+def cached_item(conn, title: str) -> dict | None:
+    key = str(title or "").casefold()
+    if not key:
+        return None
+    return wiki_cache_map(conn).get(key)
 
 
 def refresh_item_snapshots(conn, titles: list[str]) -> int:
@@ -150,7 +167,45 @@ def refresh_item_snapshots(conn, titles: list[str]) -> int:
             )
             saved += 1
     conn.commit()
+    invalidate_wiki_cache(conn)
     return saved
+
+
+def item_wiki_compare(
+    conn,
+    item: str,
+    description: str,
+    sell_value,
+    shops: list,
+    places: list[str] | None = None,
+    battle_loot: list[dict] | None = None,
+) -> tuple[str, list[str]]:
+    """Return the wiki status and the reasons the item page differs."""
+    snapshot = cached_item(conn, item)
+    if snapshot is None:
+        return "unchecked", ["wiki text has not been checked yet"]
+    if snapshot["missing"]:
+        return "missing", ["wiki page is missing"]
+    if snapshot["custom"]:
+        return "custom", ["wiki page is a custom article"]
+    parsed = parse_item_page(snapshot["wikitext"]) if snapshot["wikitext"] else {}
+    reasons = []
+    grab_desc = clean_description(description)
+    wiki_desc = snapshot["description"]
+    if not grab_desc:
+        if wiki_desc and wiki_desc != PLACEHOLDER_DESC:
+            reasons.append("wiki still has a description")
+    elif grab_desc != wiki_desc:
+        reasons.append("description differs")
+    if sell_value != snapshot["sell_value"] and (sell_value is not None or snapshot["sell_value"] is not None):
+        reasons.append("sell value differs")
+    if _shop_key(shops) != _shop_key(snapshot["shops"]):
+        reasons.append("shop list differs")
+    if places is not None and location_lines(places, battle_loot) != (parsed.get("locations") or []):
+        reasons.append("location list differs")
+    if skill_lines(item_skill_unlocks(conn, item)) != (parsed.get("skills") or []):
+        reasons.append("skill unlock list differs")
+    return ("matches" if not reasons else "differs"), reasons
 
 
 def wiki_item_status(
@@ -163,32 +218,30 @@ def wiki_item_status(
     battle_loot: list[dict] | None = None,
 ) -> str:
     """Return missing, custom, differs, matches, or unchecked."""
-    snapshot = cached_item(conn, item)
-    if snapshot is None:
-        return "unchecked"
-    if snapshot["missing"]:
-        return "missing"
-    if snapshot["custom"]:
-        return "custom"
-    parsed = parse_item_page(snapshot["wikitext"]) if snapshot["wikitext"] else {}
-    grab_desc = clean_description(description)
-    wiki_desc = snapshot["description"]
-    if not grab_desc:
-        desc_ok = (not wiki_desc) or wiki_desc == PLACEHOLDER_DESC
-    else:
-        desc_ok = grab_desc == wiki_desc
-    sell_ok = True
-    if sell_value is not None or snapshot["sell_value"] is not None:
-        sell_ok = sell_value == snapshot["sell_value"]
-    shop_ok = _shop_key(shops) == _shop_key(snapshot["shops"])
-    location_ok = places is None or location_lines(places, battle_loot) == (parsed.get("locations") or [])
-    skill_ok = skill_lines(item_skill_unlocks(conn, item)) == (parsed.get("skills") or [])
-    return "matches" if desc_ok and sell_ok and shop_ok and location_ok and skill_ok else "differs"
+    status, _reasons = item_wiki_compare(
+        conn, item, description, sell_value, shops, places, battle_loot
+    )
+    return status
 
 
 def _normalize_wiki_text(text: str) -> str:
     lines = (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
     return "\n".join(line.rstrip() for line in lines).strip()
+
+
+def wiki_move_status(conn, title: str, proposed: str) -> str:
+    """Return missing, custom, differs, matches, or unchecked for a move page."""
+    snapshot = cached_item(conn, title)
+    if snapshot is None:
+        return "unchecked"
+    if snapshot["missing"]:
+        return "missing"
+    current = snapshot["wikitext"] or ""
+    if current.strip() and "{{MoveInfobox" not in current:
+        return "custom"
+    if _normalize_wiki_text(current) == _normalize_wiki_text(proposed):
+        return "matches"
+    return "differs"
 
 
 def wiki_pokemon_status(conn, title: str, proposed: str) -> str:
@@ -227,30 +280,9 @@ def wiki_diff_reasons(
     places: list[str] | None = None,
     battle_loot: list[dict] | None = None,
 ) -> list[str]:
-    snapshot = cached_item(conn, item)
-    if snapshot is None:
-        return ["wiki text has not been checked yet"]
-    if snapshot["missing"]:
-        return ["wiki page is missing"]
-    if snapshot["custom"]:
-        return ["wiki page is a custom article"]
-    parsed = parse_item_page(snapshot["wikitext"]) if snapshot["wikitext"] else {}
-    reasons = []
-    grab_desc = clean_description(description)
-    wiki_desc = snapshot["description"]
-    if not grab_desc:
-        if wiki_desc and wiki_desc != PLACEHOLDER_DESC:
-            reasons.append("wiki still has a description")
-    elif grab_desc != wiki_desc:
-        reasons.append("description differs")
-    if sell_value != snapshot["sell_value"] and (sell_value is not None or snapshot["sell_value"] is not None):
-        reasons.append("sell value differs")
-    if _shop_key(shops) != _shop_key(snapshot["shops"]):
-        reasons.append("shop list differs")
-    if places is not None and location_lines(places, battle_loot) != (parsed.get("locations") or []):
-        reasons.append("location list differs")
-    if skill_lines(item_skill_unlocks(conn, item)) != (parsed.get("skills") or []):
-        reasons.append("skill unlock list differs")
+    _status, reasons = item_wiki_compare(
+        conn, item, description, sell_value, shops, places, battle_loot
+    )
     return reasons
 
 
