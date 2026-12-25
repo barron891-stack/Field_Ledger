@@ -1,4 +1,4 @@
-# PokéForce wiki grabber
+# Field Ledger - the unofficial tool for players and wiki editors for the PokeForce Fandom Wiki.
 
 Reads your own PokéForce client and turns play into local notes you can hand to an editor. After you review the Items tab, the grabber can preview wiki drafts and publish ready item, shop, location, Pokémon, skill, and move pages under your own wiki account. Confirmed logs can still be sent to the wiki admin.
 
