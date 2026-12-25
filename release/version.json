@@ -1,6 +1,6 @@
 {
-  "version": "1.0.7",
-  "installer": "https://github.com/barron891-stack/Field_Ledger/raw/master/release/PokeForceWikiGrabberSetup.exe",
+  "version": "1.0.8",
+  "installer": "https://github.com/barron891-stack/Field_Ledger/raw/master/release/FieldLedgerSetup.exe",
   "page": "https://github.com/barron891-stack/Field_Ledger",
   "notes": "Download the new installer from GitHub, then run it to update."
 }

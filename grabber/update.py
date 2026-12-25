@@ -10,9 +10,9 @@ from grabber import __version__
 
 REPO = "barron891-stack/Field_Ledger"
 VERSION_URL = f"https://raw.githubusercontent.com/{REPO}/master/release/version.json"
-INSTALLER_URL = f"https://github.com/{REPO}/raw/master/release/PokeForceWikiGrabberSetup.exe"
+INSTALLER_URL = f"https://github.com/{REPO}/raw/master/release/FieldLedgerSetup.exe"
 PAGE_URL = f"https://github.com/{REPO}"
-USER_AGENT = "PokeForceWikiGrabber/0.2 (update check)"
+USER_AGENT = "FieldLedger/0.2 (update check)"
 
 
 def current_version() -> str:

@@ -6,7 +6,8 @@ import os
 import sys
 from pathlib import Path
 
-APP_NAME = "PokeForce Wiki Grabber"
+APP_NAME = "Field Ledger"
+OLD_APP_NAME = "PokeForce Wiki Grabber"
 
 
 def frozen() -> bool:
@@ -30,9 +31,15 @@ def default_client() -> Path:
 def user_home() -> Path:
     """Writable folder for a packaged install."""
     local = os.environ.get("LOCALAPPDATA")
-    if local:
-        return Path(local) / APP_NAME
-    return Path.home() / "AppData" / "Local" / APP_NAME
+    root = Path(local) if local else Path.home() / "AppData" / "Local"
+    path = root / APP_NAME
+    old = root / OLD_APP_NAME
+    if not path.exists() and old.exists():
+        try:
+            old.rename(path)
+        except OSError:
+            return old
+    return path
 
 
 def data_dir() -> Path:

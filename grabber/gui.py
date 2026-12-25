@@ -281,7 +281,7 @@ class GrabberApp:
         self._geometry_save_after: str | None = None
         self._window_geometry = ""
 
-        root.title(f"PokéForce wiki grabber {current_version()}")
+        root.title(f"Field Ledger {current_version()}")
         self._restore_window_geometry()
         self.item_choice = StringVar()
         self.item_name_var = StringVar()

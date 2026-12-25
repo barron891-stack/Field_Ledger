@@ -5,7 +5,7 @@ Set-Location $root
 python packaging\make_icon.py
 python packaging\write_version.py
 python packaging\make_starter.py
-python -m PyInstaller --noconfirm --clean packaging\PokeForceGrabber.spec
+python -m PyInstaller --noconfirm --clean packaging\FieldLedger.spec
 
 $iscc = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -18,4 +18,4 @@ if (-not $iscc) {
 }
 
 & $iscc packaging\installer.iss
-Write-Host "Installer: $root\dist\PokeForceWikiGrabberSetup.exe"
+Write-Host "Installer: $root\dist\FieldLedgerSetup.exe"

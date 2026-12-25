@@ -11,11 +11,11 @@ While the window is open it can also read the game window: area names, skill XP 
 
 ## Install
 
-Download [PokeForceWikiGrabberSetup.exe](https://github.com/barron891-stack/Field_Ledger/raw/master/release/PokeForceWikiGrabberSetup.exe) from this repository, or from the [latest GitHub release](https://github.com/barron891-stack/Field_Ledger/releases/latest). On another Windows computer, run that installer. It does not need Python. It installs for the current user, adds a Start menu shortcut, and can add a desktop shortcut. Open **PokeForce Wiki Grabber** from the Start menu or the desktop. Windows 10 or later is required, because the grabber uses Windows OCR and the Godot client folder.
+Download [FieldLedgerSetup.exe](https://github.com/barron891-stack/Field_Ledger/raw/master/release/FieldLedgerSetup.exe) from this repository, or from the [latest GitHub release](https://github.com/barron891-stack/Field_Ledger/releases/latest). On another Windows computer, run that installer. It does not need Python. It installs for the current user, adds a Start menu shortcut, and can add a desktop shortcut. Open **Field Ledger** from the Start menu or the desktop. Windows 10 or later is required, because the grabber uses Windows OCR and the Godot client folder.
 
-The installed app keeps its database, pictures, and exports in `%LOCALAPPDATA%\PokeForce Wiki Grabber\`. Uninstalling the app leaves that folder in place.
+The installed app keeps its database, pictures, and exports in `%LOCALAPPDATA%\Field Ledger\`. If an older install already saved data under `%LOCALAPPDATA%\PokeForce Wiki Grabber\`, Field Ledger moves that folder the first time it opens. Uninstalling the app leaves the data folder in place.
 
-When the window opens, the grabber checks GitHub for a newer installer. If one is there, it shows a notice and can open the download. **File → Check for updates** runs that check again. The grabber does not install the new copy by itself. Download `PokeForceWikiGrabberSetup.exe` and run it.
+When the window opens, the grabber checks GitHub for a newer installer. If one is there, it shows a notice and can open the download. **File → Check for updates** runs that check again. The grabber does not install the new copy by itself. Download `FieldLedgerSetup.exe` and run it.
 
 The installer does not ship Pokémon, item, skill, or move catalogs, sprites, or game text. A new database starts empty. Use **Wiki → Import from Wiki** to fill those catalogs and missing item or skill icons from the Fandom wiki. Your own play then adds log rows, encounter counts, and pictures. **Hide Spoilers** starts on, so imported items, Pokémon, and moves stay hidden until you encounter them yourself. **Journal Mode** also hides them. Skills stay visible. Turn **Hide Spoilers** off, or switch to **Wiki Mode**, to see wiki data you have not met yet.
 
@@ -211,4 +211,4 @@ The grabber rewrites `out\harvests.xlsx` when the window opens, when a harvest i
 
 When the grabber is started with Python, the database is `data\grabber.sqlite`. Screenshots go in `data\screenshots\`. Item thumbnails go in `data\item_thumbs\`. Skill thumbnails go in `data\skill_thumbs\`. Exports go in `out\`. Confirmed-log zips for email also go in `out\`.
 
-The installed app uses the same layout under `%LOCALAPPDATA%\PokeForce Wiki Grabber\`. **File → Open data folder** opens that data folder.
+The installed app uses the same layout under `%LOCALAPPDATA%\Field Ledger\`. **File → Open data folder** opens that data folder.
