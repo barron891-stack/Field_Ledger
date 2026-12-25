@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 
 from grabber import __version__
 
-REPO = "barron891-stack/PokeForce_Grabber"
+REPO = "barron891-stack/Field_Ledger"
 VERSION_URL = f"https://raw.githubusercontent.com/{REPO}/master/release/version.json"
 INSTALLER_URL = f"https://github.com/{REPO}/raw/master/release/PokeForceWikiGrabberSetup.exe"
 PAGE_URL = f"https://github.com/{REPO}"

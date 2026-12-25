@@ -11,7 +11,7 @@ While the window is open it can also read the game window: area names, skill XP 
 
 ## Install
 
-Download [PokeForceWikiGrabberSetup.exe](https://github.com/barron891-stack/PokeForce_Grabber/raw/master/release/PokeForceWikiGrabberSetup.exe) from this repository, or from the [latest GitHub release](https://github.com/barron891-stack/PokeForce_Grabber/releases/latest). On another Windows computer, run that installer. It does not need Python. It installs for the current user, adds a Start menu shortcut, and can add a desktop shortcut. Open **PokeForce Wiki Grabber** from the Start menu or the desktop. Windows 10 or later is required, because the grabber uses Windows OCR and the Godot client folder.
+Download [PokeForceWikiGrabberSetup.exe](https://github.com/barron891-stack/Field_Ledger/raw/master/release/PokeForceWikiGrabberSetup.exe) from this repository, or from the [latest GitHub release](https://github.com/barron891-stack/Field_Ledger/releases/latest). On another Windows computer, run that installer. It does not need Python. It installs for the current user, adds a Start menu shortcut, and can add a desktop shortcut. Open **PokeForce Wiki Grabber** from the Start menu or the desktop. Windows 10 or later is required, because the grabber uses Windows OCR and the Godot client folder.
 
 The installed app keeps its database, pictures, and exports in `%LOCALAPPDATA%\PokeForce Wiki Grabber\`. Uninstalling the app leaves that folder in place.
 

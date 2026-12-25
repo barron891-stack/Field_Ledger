@@ -15,8 +15,8 @@ from grabber import __version__
 OUT = ROOT / "release" / "version.json"
 PAYLOAD = {
     "version": __version__,
-    "installer": "https://github.com/barron891-stack/PokeForce_Grabber/raw/master/release/PokeForceWikiGrabberSetup.exe",
-    "page": "https://github.com/barron891-stack/PokeForce_Grabber",
+    "installer": "https://github.com/barron891-stack/Field_Ledger/raw/master/release/PokeForceWikiGrabberSetup.exe",
+    "page": "https://github.com/barron891-stack/Field_Ledger",
     "notes": "Download the new installer from GitHub, then run it to update.",
 }
 
