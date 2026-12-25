@@ -4,19 +4,21 @@ from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / "packaging" / "grabber.ico"
-STARTER = ROOT / "packaging" / "starter"
+STARTER_JSON = ROOT / "packaging" / "starter" / "starter.json"
 VERSION = ROOT / "packaging" / "file_version_info.txt"
 README = ROOT / "README.txt"
+WEB = ROOT / "web"
 
 a = Analysis(
     [str(ROOT / "grabber.py")],
     pathex=[str(ROOT)],
     binaries=[],
     datas=(
-        ([(str(STARTER), "starter")] if STARTER.is_dir() else [])
+        ([(str(STARTER_JSON), "starter")] if STARTER_JSON.is_file() else [])
         + ([(str(README), ".")] if README.is_file() else [])
+        + ([(str(WEB), "web")] if WEB.is_dir() else [])
     ),
-    hiddenimports=["PIL._tkinter_finder", "PIL.ImageTk", "zstandard"],
+    hiddenimports=["PIL._tkinter_finder", "PIL.ImageTk", "zstandard", "webview", "webview.platforms.edgechromium"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

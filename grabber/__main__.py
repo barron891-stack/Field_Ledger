@@ -38,9 +38,11 @@ def main(argv: list[str] | None = None) -> None:
     send = sub.add_parser("send", help="Pack confirmed rows and open an email to the wiki admin")
     send.add_argument("--name", default="", help="Name to put on the email")
     sub.add_parser("watch", help="Keep reading the live log until you stop it")
-    sub.add_parser("gui", help="Open the review window")
+    sub.add_parser("gui", help="Open the Tkinter review window")
+    web = sub.add_parser("web", help="Open the grabber window")
+    web.add_argument("--preview", action="store_true", help="Serve the UI in a browser instead of the app window")
     args = parser.parse_args(argv)
-    command = args.command or "gui"
+    command = args.command or "web"
     db_path, out_dir = _db_and_out(args)
     if command == "pages":
         conn = connect(db_path)
@@ -53,6 +55,26 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Cached {count} wiki pages. Pointed {aligned} notes at those titles.")
         print(f"Database: {db_path}")
         conn.close()
+        return
+    if command == "web":
+        from grabber.web_gui import run_web
+
+        try:
+            client = client_root(Path(args.client) if args.client else None)
+        except FileNotFoundError:
+            client = None
+        run_web(db_path, out_dir, client, preview=bool(getattr(args, "preview", False)))
+        return
+    if command == "gui":
+        try:
+            client = client_root(Path(args.client) if args.client else None)
+        except FileNotFoundError as exc:
+            raise SystemExit(str(exc)) from exc
+        conn = connect(db_path)
+        conn.close()
+        from grabber.gui import run_gui
+
+        run_gui(db_path, out_dir, client)
         return
     try:
         client = client_root(Path(args.client) if args.client else None)

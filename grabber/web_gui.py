@@ -1,0 +1,213 @@
+"""Live web window for the grabber."""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from grabber.paths import frozen, source_root
+from grabber.web_api import GrabberApi
+from grabber.web_session import WebSession
+
+WINDOW_TITLE = "Field Ledger"
+
+PREVIEW_HOST = "127.0.0.1"
+PREVIEW_PORT = 8765
+
+
+def web_root() -> Path:
+    if frozen():
+        packed = getattr(sys, "_MEIPASS", None)
+        if packed:
+            candidate = Path(packed) / "web"
+            if candidate.is_dir():
+                return candidate
+        beside = Path(sys.executable).resolve().parent / "web"
+        if beside.is_dir():
+            return beside
+    return source_root() / "web"
+
+
+def run_web(db_path: Path, out_dir: Path, client: Path | None, *, preview: bool = False) -> None:
+    session = WebSession(db_path, out_dir, client, live=not preview)
+    try:
+        if preview:
+            session.media_mode = "http"
+            _run_preview(session)
+            return
+        _run_window(session)
+    finally:
+        restart = session.restart_requested
+        session.close()
+        if restart:
+            from grabber.web_actions import launch_restart, restart_command
+
+            command, cwd = restart_command()
+            launch_restart(command, cwd)
+
+
+def app_icon_path() -> Path | None:
+    """Windows icon used by the live window, desktop shortcut, and Start menu."""
+    candidates = []
+    if frozen():
+        candidates.append(Path(sys.executable).resolve().parent / "grabber.ico")
+        packed = getattr(sys, "_MEIPASS", None)
+        if packed:
+            candidates.append(Path(packed) / "grabber.ico")
+    candidates.append(source_root() / "packaging" / "grabber.ico")
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _apply_windows_icon() -> None:
+    """Set the taskbar and title-bar icon when the grabber is started with Python."""
+    if sys.platform != "win32":
+        return
+    icon = app_icon_path()
+    if icon is None:
+        return
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BarronDevWorks.WikiGrabber")
+    except Exception:
+        pass
+    hwnd = 0
+    for _ in range(50):
+        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        if hwnd:
+            break
+        threading.Event().wait(0.1)
+    if not hwnd:
+        return
+    image_icon = 1
+    load_from_file = 0x0010
+    wm_seticon = 0x0080
+    big = user32.LoadImageW(None, str(icon), image_icon, 32, 32, load_from_file)
+    small = user32.LoadImageW(None, str(icon), image_icon, 16, 16, load_from_file)
+    if big:
+        user32.SendMessageW(hwnd, wm_seticon, 1, big)
+    if small:
+        user32.SendMessageW(hwnd, wm_seticon, 0, small)
+
+
+def _run_window(session: WebSession) -> None:
+    import webview
+
+    page = web_root() / "index.html"
+    if not page.is_file():
+        raise FileNotFoundError(f"Missing web UI file: {page}")
+    api = GrabberApi(session)
+    webview.create_window(
+        WINDOW_TITLE,
+        page.as_uri(),
+        js_api=api,
+        width=1440,
+        height=900,
+        background_color="#070d16",
+    )
+    webview.start(_apply_windows_icon)
+
+
+def _run_preview(session: WebSession) -> None:
+    api = GrabberApi(session)
+    root = web_root()
+
+    class PreviewHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:
+            return
+
+        def do_GET(self) -> None:
+            parsed = urlparse(self.path)
+            if parsed.path == "/media":
+                raw = parse_qs(parsed.query).get("path", [""])[0]
+                path = session.allowed_media(unquote(raw))
+                if path is None:
+                    self.send_error(404)
+                    return
+                data = path.read_bytes()
+                suffix = path.suffix.lower()
+                mime = "image/png" if suffix == ".png" else "image/jpeg" if suffix in {".jpg", ".jpeg"} else "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            relative = "index.html" if parsed.path in {"", "/"} else parsed.path.lstrip("/")
+            target = (root / relative).resolve()
+            try:
+                target.relative_to(root.resolve())
+            except ValueError:
+                self.send_error(403)
+                return
+            if not target.is_file():
+                self.send_error(404)
+                return
+            data = target.read_bytes()
+            mime = {
+                ".html": "text/html; charset=utf-8",
+                ".css": "text/css; charset=utf-8",
+                ".js": "application/javascript; charset=utf-8",
+                ".png": "image/png",
+                ".svg": "image/svg+xml",
+            }.get(target.suffix.lower(), "application/octet-stream")
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_POST(self) -> None:
+            parsed = urlparse(self.path)
+            if not parsed.path.startswith("/api/"):
+                self.send_error(404)
+                return
+            method = parsed.path.split("/", 2)[-1]
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                payload = json.loads(raw.decode("utf-8") or "{}")
+            except json.JSONDecodeError:
+                payload = {}
+            handler = getattr(api, method, None)
+            if handler is None or method.startswith("_"):
+                self.send_error(404)
+                return
+            try:
+                if method in {"get_item", "get_skill", "get_pokemon", "get_move", "search_all"}:
+                    result = handler(payload.get("name") or payload.get("query") or "")
+                elif method in {"get_status", "get_settings", "list_log_filters"}:
+                    result = handler()
+                else:
+                    result = handler(payload)
+                body = json.dumps(result).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as exc:
+                body = json.dumps({"error": str(exc)}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+    server = ThreadingHTTPServer((PREVIEW_HOST, PREVIEW_PORT), PreviewHandler)
+    print(f"Web UI preview: http://{PREVIEW_HOST}:{PREVIEW_PORT}")
+    print("Grabber preview: the live window is python grabber.py")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        thread.join()
+    except KeyboardInterrupt:
+        server.shutdown()

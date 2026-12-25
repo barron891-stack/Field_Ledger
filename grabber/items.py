@@ -1515,14 +1515,21 @@ def item_log_entries(conn, item: str) -> list[dict]:
     name = item.strip()
     if not name:
         return []
+    needle = f"%{name}%"
     entries = []
     for row in conn.execute(
         """
         SELECT id, status, kind, subject, summary, fields_json, created_at
         FROM events
         WHERE kind IN ('xp', 'battle')
+          AND (
+            summary LIKE ? COLLATE NOCASE
+            OR fields_json LIKE ? COLLATE NOCASE
+            OR subject LIKE ? COLLATE NOCASE
+          )
         ORDER BY id
-        """
+        """,
+        (needle, needle, needle),
     ):
         if not _row_has_item(row, name):
             continue
@@ -1537,6 +1544,73 @@ def item_log_entries(conn, item: str) -> list[dict]:
             }
         )
     return entries
+
+
+def item_found_record(conn, item: str) -> dict:
+    """Harvest places, battle loot, and harvest XP for one item."""
+    name = item.strip()
+    places: list[str] = []
+    battle_loot: list[dict] = []
+    harvests: list[dict] = []
+    if not name:
+        return {"found_places": places, "battle_loot": battle_loot, "harvests": harvests}
+    for entry in item_log_entries(conn, name):
+        row = conn.execute(
+            "SELECT id, kind, subject, summary, fields_json, created_at FROM events WHERE id = ?",
+            (entry["event_id"],),
+        ).fetchone()
+        if row is None:
+            continue
+        fields = _event_fields(row)
+        location = str(fields.get("location") or "").strip() or _harvest_location(conn, int(row["id"]))
+        if row["kind"] == "battle":
+            battle_loot.append(
+                {
+                    "species": str(fields.get("species") or row["subject"] or ""),
+                    "method": str(fields.get("method") or ""),
+                    "location": location,
+                }
+            )
+            continue
+        if location and location not in places:
+            places.append(location)
+        quantity = None
+        for drop in fields.get("drops") or []:
+            if isinstance(drop, dict) and _item_name_matches(drop.get("item"), name):
+                quantity = drop.get("quantity")
+                break
+        harvests.append(
+            {
+                "event_id": int(row["id"]),
+                "xp": fields.get("xp"),
+                "quantity": quantity,
+                "location": location,
+                "harvested_at": row["created_at"] or "",
+            }
+        )
+    from grabber.starter import starter_item_locations
+
+    for saved, locations in starter_item_locations(conn).items():
+        if saved.casefold() != name.casefold():
+            continue
+        for location in locations:
+            if location and location not in places:
+                places.append(location)
+    unique_loot = []
+    seen_loot = set()
+    for row in battle_loot:
+        key = (
+            str(row.get("species") or "").casefold(),
+            str(row.get("method") or "").casefold(),
+            str(row.get("location") or "").casefold(),
+        )
+        if key in seen_loot:
+            continue
+        seen_loot.add(key)
+        unique_loot.append(row)
+    battle_places = {row.get("location") for row in unique_loot if row.get("location")}
+    found = [place for place in places if place and place not in battle_places]
+    return {"found_places": found, "battle_loot": unique_loot, "harvests": harvests}
 
 
 def _replace_item_name(text: str, old: str, new: str) -> str:

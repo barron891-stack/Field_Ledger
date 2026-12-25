@@ -9,3 +9,10 @@ PokeForce_Grabber/
 chat-history/
 wiki-bot.secret
 wiki-login.secret
+item_thumbs/
+skill_thumbs/
+packaging/starter/item_thumbs/
+packaging/starter/skill_thumbs/
+moves-without-descriptions.json
+pokedex-after-649.json
+wiki/

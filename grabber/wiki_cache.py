@@ -293,6 +293,49 @@ def _shop_key(shops: list) -> list[tuple[str, int | None]]:
     return sorted(rows)
 
 
+def wiki_image_urls(filenames: list[str]) -> dict[str, str]:
+    """Return download URLs for wiki File: pages, keyed by casefolded file name."""
+    wanted = []
+    seen = set()
+    for name in filenames:
+        cleaned = " ".join(str(name or "").split())
+        key = cleaned.casefold()
+        if not cleaned or key in seen:
+            continue
+        seen.add(key)
+        wanted.append(cleaned)
+    found: dict[str, str] = {}
+    for start in range(0, len(wanted), 40):
+        chunk = wanted[start:start + 40]
+        payload = _get({
+            "action": "query",
+            "prop": "imageinfo",
+            "iiprop": "url",
+            "titles": "|".join(f"File:{name}" for name in chunk),
+            "format": "json",
+            "formatversion": "2",
+        })
+        for page in payload.get("query", {}).get("pages", []):
+            if page.get("missing"):
+                continue
+            title = str(page.get("title") or "")
+            filename = title[5:] if title.lower().startswith("file:") else title
+            info = (page.get("imageinfo") or [{}])[0]
+            url = str(info.get("url") or "")
+            if filename and url:
+                found[filename.casefold()] = url
+    return found
+
+
+def download_wiki_bytes(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=40) as response:
+            return response.read()
+    except urllib.error.URLError:
+        return b""
+
+
 def _get(params: dict) -> dict:
     url = API + "?" + urllib.parse.urlencode(params)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})

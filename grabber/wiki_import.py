@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import re
+import tempfile
+from pathlib import Path
 
-from grabber.items import item_record, save_item_record
+from grabber.items import item_record, save_item_record, thumbnail_dest
 from grabber.moves import default_move_wiki_page, move_catalog, move_record, save_move_record
 from grabber.national_dex import NATIONAL_DEX
 from grabber.pokedex import pokedex_record, save_pokedex_record
-from grabber.skills import add_skill_unlock, ensure_skill_tables, skill_record
+from grabber.skills import (
+    add_skill_unlock,
+    connection_db_path,
+    ensure_skill_tables,
+    skill_record,
+    skill_thumbnail_path,
+)
 from grabber.spoilers import tag_spoiler
-from grabber.wiki_cache import cached_item, refresh_item_snapshots
+from grabber.wiki_cache import cached_item, download_wiki_bytes, refresh_item_snapshots, wiki_image_urls
 from grabber.wiki_index import load_pages, page_count, refresh_pages
-from grabber.wiki_text import parse_item_page
+from grabber.wiki_text import file_name, parse_item_page, skill_file_name
+
+_FILE_LINK = re.compile(r"\[\[File:([^|\]]+)", re.I)
 
 _BOX = re.compile(r"\{\{Pok[eé]monBox\s*\n(.*?)\n\}\}", re.S | re.I)
 _MOVE_BOX = re.compile(r"\{\{MoveInfobox\s*\n(.*?)\n\}\}", re.S)
@@ -127,6 +137,7 @@ def _import_items(conn, pages: list[tuple[str, list[str]]], progress) -> int:
         saved += 1
         if progress and saved % 25 == 0:
             progress(f"Imported {saved} wiki items...")
+    _import_item_images(conn, pages, progress)
     conn.commit()
     return saved
 
@@ -227,6 +238,7 @@ def _import_skills(conn, pages: list[tuple[str, list[str]]], progress) -> int:
         saved += 1
         if progress and saved % 10 == 0:
             progress(f"Imported {saved} wiki skills...")
+    _import_skill_images(conn, pages, progress)
     conn.commit()
     return saved
 
@@ -390,6 +402,115 @@ def parse_pokemon_page(name: str, wikitext: str) -> dict:
             }
         )
     return record
+
+
+def _missing_item_thumb(record: dict) -> bool:
+    thumbnail = str(record.get("thumbnail") or "")
+    return not thumbnail or not Path(thumbnail).is_file()
+
+
+def _save_wiki_png(data: bytes, dest: Path) -> bool:
+    if not data:
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+        temp_path = Path(handle.name)
+        handle.write(data)
+    try:
+        from PIL import Image
+
+        with Image.open(temp_path) as image:
+            image.convert("RGBA").save(dest)
+        return dest.is_file()
+    except Exception:
+        return False
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def _import_item_images(conn, pages: list[tuple[str, list[str]]], progress) -> None:
+    db_path = connection_db_path(conn)
+    needed: list[tuple[str, str]] = []
+    for title, categories in pages:
+        if "Items" not in categories and "items" not in {name.casefold() for name in categories}:
+            continue
+        snapshot = cached_item(conn, title)
+        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+            continue
+        current = item_record(conn, title)
+        if not _missing_item_thumb(current):
+            continue
+        parsed = parse_item_page(snapshot["wikitext"])
+        image = str(parsed.get("image") or "").strip() or file_name(title)
+        if not image or image.casefold() == "monster001.png":
+            continue
+        needed.append((title, image))
+    if not needed:
+        return
+    if progress:
+        progress(f"Downloading {len(needed)} wiki item icons...")
+    urls = wiki_image_urls([image for _title, image in needed])
+    saved = 0
+    for title, image in needed:
+        url = urls.get(image.casefold())
+        if not url:
+            continue
+        dest = thumbnail_dest(db_path, title)
+        if not _save_wiki_png(download_wiki_bytes(url), dest):
+            continue
+        current = item_record(conn, title)
+        save_item_record(
+            conn,
+            title,
+            description=current["description"],
+            thumbnail=str(dest),
+            wiki_page=current["wiki_page"] or title,
+            thumbnail_source="wiki",
+            thumbnail_rank=current["thumbnail_rank"],
+            category=current["category"],
+            sell_value=current["sell_value"],
+            shops=current["shops"],
+            media_license=current["media_license"] or None,
+        )
+        saved += 1
+        if progress and saved % 25 == 0:
+            progress(f"Downloaded {saved} wiki item icons...")
+
+
+def _import_skill_images(conn, pages: list[tuple[str, list[str]]], progress) -> None:
+    db_path = connection_db_path(conn)
+    needed: list[tuple[str, str]] = []
+    for title, categories in pages:
+        if "Skills" not in categories and "skills" not in {name.casefold() for name in categories}:
+            continue
+        if title == "Skills":
+            continue
+        snapshot = cached_item(conn, title)
+        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+            continue
+        dest = skill_thumbnail_path(db_path, title)
+        if dest.is_file():
+            continue
+        match = _FILE_LINK.search(snapshot["wikitext"] or "")
+        image = match.group(1).strip() if match else skill_file_name(title)
+        if not image:
+            continue
+        needed.append((title, image))
+    if not needed:
+        return
+    if progress:
+        progress(f"Downloading {len(needed)} wiki skill icons...")
+    urls = wiki_image_urls([image for _title, image in needed])
+    saved = 0
+    for title, image in needed:
+        url = urls.get(image.casefold())
+        if not url:
+            continue
+        dest = skill_thumbnail_path(db_path, title)
+        if _save_wiki_png(download_wiki_bytes(url), dest):
+            saved += 1
+            if progress and saved % 10 == 0:
+                progress(f"Downloaded {saved} wiki skill icons...")
 
 
 def parse_skill_page(name: str, wikitext: str) -> dict:

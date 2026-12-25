@@ -4,9 +4,7 @@ Set-Location $root
 
 python packaging\make_icon.py
 python packaging\write_version.py
-if (Test-Path "data\grabber.sqlite") {
-    python packaging\make_starter.py
-}
+python packaging\make_starter.py
 python -m PyInstaller --noconfirm --clean packaging\PokeForceGrabber.spec
 
 $iscc = @(

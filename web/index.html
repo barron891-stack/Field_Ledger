@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Field Ledger</title>
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="logo.png" alt="">
+        <div>
+          <strong>Field Ledger</strong>
+          <span>A tool for players</span>
+        </div>
+      </div>
+      <div class="top-metrics">
+        <section class="top-wiki">
+          <span class="dot" id="wiki-dot"></span>
+          <div>
+            <strong id="wiki-label">Checking wiki cache…</strong>
+            <span id="wiki-meta">Local grabber database</span>
+          </div>
+          <dl>
+            <div><dt>Pages</dt><dd id="side-pages">—</dd></div>
+            <div><dt>Updated</dt><dd id="side-updated">—</dd></div>
+          </dl>
+        </section>
+        <section class="top-progress">
+          <div class="ring" id="progress-ring"><span id="progress-total">0%</span></div>
+          <ul id="progress-list"></ul>
+        </section>
+      </div>
+      <div class="top-actions">
+        <span class="pill gold" id="mode-pill">Editor</span>
+        <button class="pill live" id="watch-pill" type="button">Watching</button>
+        <button class="pill" id="spoiler-pill" type="button">Hide Spoilers</button>
+        <button class="pill gold" id="publish-pill" type="button">Publish</button>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <nav id="nav">
+        <button data-view="dashboard" class="active">Dashboard</button>
+        <button data-view="logs">Log</button>
+        <button data-view="items">Items</button>
+        <button data-view="skills">Skills</button>
+        <button data-view="pokemon">Pokémon</button>
+        <button data-view="moves">Move Sets</button>
+        <button data-view="drafts">Drafts</button>
+      </nav>
+    </aside>
+
+    <main class="stage">
+      <section id="view-dashboard" class="view active">
+        <div class="setup-panel">
+          <div class="panel-head">
+            <div>
+              <h1>Setup</h1>
+              <p>File, View, Client, Wiki, and Hotkeys actions for this grabber.</p>
+            </div>
+          </div>
+          <div class="setup-pills" id="setup-pills" role="tablist" aria-label="Grabber menus">
+            <button type="button" data-setup="file">File</button>
+            <button type="button" data-setup="view" class="active">View</button>
+            <button type="button" data-setup="client">Client</button>
+            <button type="button" data-setup="wiki">Wiki</button>
+            <button type="button" data-setup="hotkeys">Hotkeys</button>
+          </div>
+          <div class="setup-body">
+            <div class="setup-list" id="setup-list"></div>
+            <aside class="detail" id="setup-detail">
+              <p class="muted">Select a setting to see what it does in the grabber.</p>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-browse" class="view">
+        <div class="browse">
+          <div class="browse-head">
+            <div>
+              <h1 id="browse-title">Log</h1>
+              <p id="browse-meta">Saved play notes from the local database</p>
+            </div>
+            <div class="filters" id="browse-filters"></div>
+          </div>
+          <div class="browse-body" id="browse-body">
+            <aside class="detail" id="browse-detail">
+              <p class="muted">Select a card to see the saved details.</p>
+            </aside>
+            <div class="card-grid" id="browse-grid"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="rail">
+      <section class="panel" id="rail-logs-panel">
+        <div class="panel-head">
+          <h2>Logs</h2>
+          <span class="pill live">Live cache</span>
+        </div>
+        <div id="rail-logs" class="feed"></div>
+        <button class="text-btn" data-view="logs" type="button">View all logs</button>
+      </section>
+    </aside>
+
+    <footer class="footer">
+      <span id="footer-status">Opening local database…</span>
+      <span id="footer-db">Database —</span>
+      <span id="footer-cache">Wiki cache —</span>
+      <span id="footer-version">v1.0.7</span>
+    </footer>
+  </div>
+  <div id="context-menu" class="context-menu" hidden></div>
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card" id="modal-card"></div>
+  </div>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -110,7 +110,7 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
     """Screenshot the game window for new facts whose kind is enabled.
 
     The picture is stored on the row. A log citation already in evidence is left as it is.
-    Location and tracker rows are logged without a picture.
+    Location rows are logged without a picture. Tracker rows get one shared picture from capture_for_tracker_events.
     """
     enabled = auto_screenshot_kinds(conn)
     taken = 0
@@ -148,6 +148,43 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
     return taken, error
 
 
+def capture_for_tracker_events(conn, event_ids: list[int], folder: Path) -> tuple[int, str | None]:
+    """Save one game picture for new shiny-tracker rows from this watch pass."""
+    rows = []
+    for event_id in event_ids:
+        row = conn.execute(
+            "SELECT id, kind, subject, evidence, fields_json FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        if row is None or row["kind"] != "tracker" or str(row["subject"] or "") == "Shiny log":
+            continue
+        fields = _fields(row["fields_json"])
+        if fields.get("screenshot"):
+            continue
+        rows.append(row)
+    if not rows:
+        return 0, None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    dest = folder / f"{stamp}-tracker.png"
+    try:
+        capture(dest)
+    except RuntimeError as exc:
+        return 0, str(exc)
+    taken = 0
+    for row in rows:
+        fields = _fields(row["fields_json"])
+        fields["screenshot"] = str(dest)
+        fields = stamp_picture_mode(conn, fields, row["evidence"] or str(dest))
+        conn.execute(
+            "UPDATE events SET fields_json = ? WHERE id = ?",
+            (json.dumps(fields, ensure_ascii=False), row["id"]),
+        )
+        taken += 1
+    if taken:
+        conn.commit()
+    return taken, None
+
+
 def pictures_for_event(evidence: str | None, fields_json: str | None) -> list[tuple[str, Path]]:
     """Pictures saved with one log row, labeled for the review menu."""
     fields = _fields(fields_json)
@@ -174,6 +211,66 @@ def pictures_for_event(evidence: str | None, fields_json: str | None) -> list[tu
         if path not in seen:
             found.append(("Picture", path))
     return found
+
+
+def _when(value: str | None):
+    try:
+        return datetime.fromisoformat(str(value or ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _battle_has_species(summary: str | None, fields: dict, species: str) -> bool:
+    wanted = species.casefold()
+    names: list[str] = []
+    for key in ("wild_species", "wild_seen"):
+        raw = fields.get(key) or []
+        if isinstance(raw, list):
+            names.extend(str(item) for item in raw if item)
+    if any(name.casefold() == wanted for name in names):
+        return True
+    text = str(summary or "").casefold()
+    return wanted in text and ("wild battle:" in text or "caught" in text)
+
+
+def pictures_for_tracker(conn, row) -> list[tuple[str, Path]]:
+    """Use the nearby battle picture for a shiny-tracker row, which is saved without its own screenshot."""
+    species = str(row["subject"] or "").strip()
+    if not species or species == "Shiny log":
+        return []
+    stamp = _when(row["created_at"] if "created_at" in row.keys() else None)
+    if stamp is None:
+        return []
+    best: list[tuple[str, Path]] = []
+    best_delta: float | None = None
+    for battle in conn.execute(
+        """
+        SELECT created_at, summary, evidence, fields_json
+        FROM events
+        WHERE kind = 'battle'
+        ORDER BY id DESC
+        """
+    ):
+        fields = _fields(battle["fields_json"])
+        if not _battle_has_species(battle["summary"], fields, species):
+            continue
+        when = _when(battle["created_at"])
+        if when is None:
+            continue
+        delta = abs((when - stamp).total_seconds())
+        if delta > 180:
+            continue
+        pictures = [
+            (label, path)
+            for label, path in pictures_for_event(battle["evidence"], battle["fields_json"])
+            if path.is_file()
+        ]
+        if not pictures:
+            continue
+        if best_delta is None or delta < best_delta:
+            best = pictures
+            best_delta = delta
+    return best
 
 
 def _picture_paths(evidence: str | None, fields: dict) -> list[Path]:
