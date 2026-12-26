@@ -980,15 +980,20 @@ def _clean_place(text: str) -> str | None:
     return cleaned
 
 
-def parse_area(hud_lines: list[str], area_lines: list[str]) -> dict | None:
-    """Read the named area from the top-left HUD, or from the entry banner."""
-    hud_name = None
+def hud_place(hud_lines: list[str]) -> str:
+    """Only the top-left name above the clock can verify a location."""
     for index, line in enumerate(hud_lines):
         if index == 0 or not _CLOCK.search(line):
             continue
         hud_name = _clean_place(hud_lines[index - 1])
         if hud_name:
-            break
+            return place_title(hud_name, {})
+    return ""
+
+
+def parse_area(hud_lines: list[str], area_lines: list[str]) -> dict | None:
+    """Read the named area from the top-left HUD, or from the entry banner."""
+    hud_name = hud_place(hud_lines)
     banner_name = None
     if any(_WEATHER.search(line) for line in area_lines):
         for line in area_lines:
@@ -1117,6 +1122,7 @@ def _save_images(images: list[Path | None], folder: Path, stamp: str) -> list[st
 
 def _xp_fields(parsed: dict, saved: list[str | None]) -> dict:
     return {
+        **({"location_unverified": True} if parsed.get("location_unverified") else {}),
         "skill": parsed["skill"],
         "amount": parsed["amount"],
         "level": parsed["level"],
@@ -1246,7 +1252,8 @@ def _battle_row_for_key(conn, battle_key: str):
     return None, {}
 
 
-def store_battles(conn, events: list[dict], image: Path | None, folder: Path, index: dict[str, str]) -> bool:
+def store_battles(conn, events: list[dict], image: Path | None, folder: Path, index: dict[str, str],
+                  *, zone_verified: bool = True) -> bool:
     """Save new catch, battle-XP, and battle-item lines from the combat log."""
     if not events:
         _discard([image])
@@ -1278,6 +1285,9 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
             "battle_key": battle_key,
         }
         existing, old_fields = _battle_row_for_key(conn, battle_key)
+        # Re-reading a combat line must not move the original battle into a new zone.
+        if old_fields.get("location_unverified") or (existing is None and not zone_verified):
+            fields["location_unverified"] = True
         if existing is not None and existing["status"] == "raw":
             old_shot = str(old_fields.get("screenshot") or existing["evidence"] or "")
             if old_shot and saved and old_shot != saved:
@@ -2086,11 +2096,13 @@ class XpWatch:
             self._thread.join(timeout=2)
             self._thread = None
 
-    def drain(self) -> list[tuple[str, object]]:
+    def drain(self, *, include_hud: bool = False) -> list[tuple]:
         items = []
         while True:
             try:
-                items.append(self._queue.get_nowait())
+                item = self._queue.get_nowait()
+                if include_hud or item[0] != "hud":
+                    items.append(item)
             except queue.Empty:
                 return items
 
@@ -2113,6 +2125,9 @@ class XpWatch:
                 self._queue.put(("error", str(exc)))
                 self._stop.wait(2)
                 continue
+            # Keep each reading in capture order, even when the area tracker
+            # suppresses a repeated zone or is waiting for a second OCR hit.
+            self._queue.put(("hud", hud_place(hud_lines), time.monotonic()))
             seen = parse_area(hud_lines, area_lines)
             if seen is not None:
                 seen["area"] = place_title(seen["area"], self._index)

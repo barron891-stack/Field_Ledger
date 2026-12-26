@@ -1,5 +1,5 @@
 #define AppName "Field Ledger"
-#define AppVersion "1.0.8"
+#define AppVersion "1.0.9"
 #define AppExe "FieldLedger.exe"
 
 [Setup]
@@ -12,8 +12,8 @@ VersionInfoCompany=BarronDevWorks
 VersionInfoCopyright=Copyright (c) 2026 BarronDevWorks
 VersionInfoDescription=Field Ledger Setup
 VersionInfoProductName=Field Ledger
-VersionInfoVersion=1.0.8
-VersionInfoProductVersion=1.0.8
+VersionInfoVersion=1.0.9
+VersionInfoProductVersion=1.0.9
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

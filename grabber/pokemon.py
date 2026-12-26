@@ -111,11 +111,21 @@ def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> 
     return place
 
 
-def stamp_new_tracker_locations(conn, event_ids: list[int]) -> int:
+def stamp_new_tracker_locations(conn, event_ids: list[int], *, zone_verified: bool = True) -> int:
     """Stamp tracker rows from this watch pass with the area the player is in now."""
     place = latest_area(conn)
     updated = 0
     for event_id in event_ids:
+        if not zone_verified:
+            row = conn.execute("SELECT kind, subject, fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
+            if row is not None and _is_species_row(row, fields := _fields(row)):
+                fields["location_unverified"] = True
+                conn.execute(
+                    "UPDATE events SET fields_json = ? WHERE id = ?",
+                    (json.dumps(fields, ensure_ascii=False), event_id),
+                )
+                updated += 1
+            continue
         if stamp_tracker_location(conn, int(event_id), location=place or None):
             updated += 1
     if updated:

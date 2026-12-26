@@ -105,6 +105,7 @@ def _save_cursor(conn, path: Path, offset: int, last_map: str | None) -> None:
         INSERT INTO file_cursor (path, offset, last_map)
         VALUES (?, ?, ?)
         ON CONFLICT(path) DO UPDATE SET offset = excluded.offset, last_map = excluded.last_map
+        WHERE file_cursor.offset IS NOT excluded.offset OR file_cursor.last_map IS NOT excluded.last_map
         """,
         (str(path), offset, last_map),
     )

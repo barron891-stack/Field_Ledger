@@ -1,8 +1,8 @@
 # UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 8, 0),
-    prodvers=(1, 0, 8, 0),
+    filevers=(1, 0, 9, 0),
+    prodvers=(1, 0, 9, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,12 +17,12 @@ VSVersionInfo(
         '040904B0',
         [StringStruct('CompanyName', 'BarronDevWorks'),
         StringStruct('FileDescription', 'Field Ledger'),
-        StringStruct('FileVersion', '1.0.8'),
+        StringStruct('FileVersion', '1.0.9'),
         StringStruct('InternalName', 'FieldLedger'),
         StringStruct('LegalCopyright', 'Copyright (c) 2026 BarronDevWorks'),
         StringStruct('OriginalFilename', 'FieldLedger.exe'),
         StringStruct('ProductName', 'Field Ledger'),
-        StringStruct('ProductVersion', '1.0.8')])
+        StringStruct('ProductVersion', '1.0.9')])
       ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]

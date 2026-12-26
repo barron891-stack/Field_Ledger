@@ -121,6 +121,13 @@ def location_before(conn, event_id: int) -> str:
     A Johto overworld load means the player left that cave or building, so the
     earlier indoor map is not used. The previous outdoor route stays in use.
     """
+    # A later backfill or restart must not undo a failed live HUD check.
+    row = conn.execute(
+        "SELECT fields_json FROM events WHERE id = ? AND instr(fields_json, 'location_unverified')",
+        (event_id,),
+    ).fetchone()
+    if row is not None and _event_fields(row).get("location_unverified"):
+        return ""
     place, _source = location_source_before(conn, event_id)
     return place
 
@@ -1546,7 +1553,7 @@ def item_log_entries(conn, item: str) -> list[dict]:
     return entries
 
 
-def item_found_record(conn, item: str) -> dict:
+def item_found_record(conn, item: str, *, entries: list[dict] | None = None) -> dict:
     """Harvest places, battle loot, and harvest XP for one item."""
     name = item.strip()
     places: list[str] = []
@@ -1554,7 +1561,11 @@ def item_found_record(conn, item: str) -> dict:
     harvests: list[dict] = []
     if not name:
         return {"found_places": places, "battle_loot": battle_loot, "harvests": harvests}
-    for entry in item_log_entries(conn, name):
+    if entries is None:
+        entries = item_log_entries(conn, name)
+    for entry in entries:
+        if entry["status"] == "rejected":
+            continue
         row = conn.execute(
             "SELECT id, kind, subject, summary, fields_json, created_at FROM events WHERE id = ?",
             (entry["event_id"],),
@@ -1582,7 +1593,7 @@ def item_found_record(conn, item: str) -> dict:
         harvests.append(
             {
                 "event_id": int(row["id"]),
-                "xp": fields.get("xp"),
+                "xp": fields.get("amount", fields.get("xp")),
                 "quantity": quantity,
                 "location": location,
                 "harvested_at": row["created_at"] or "",

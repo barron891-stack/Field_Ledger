@@ -302,6 +302,8 @@ def recover_battle_items(conn) -> int:
                 subject=species,
                 summary=event["summary"],
                 fields={
+                    "source_battle_id": battle["id"],
+                    "location_unverified": bool(battle["fields"].get("location_unverified")),
                     "species": species,
                     "item": item,
                     "method": event.get("method"),
@@ -410,8 +412,9 @@ def associate_battles(conn) -> int:
         fields = _fields(row)
         shot = str(fields.get("screenshot") or "")
         linked = shot_battle.get(shot)
-        location = named_place(location_before(conn, int(row["id"])))
-        if not location and linked is not None:
+        origin = fields.get("source_battle_id") or row["id"]
+        location = "" if fields.get("location_unverified") else named_place(location_before(conn, int(origin)))
+        if not location and linked is not None and not fields.get("location_unverified"):
             location = named_place(location_before(conn, int(linked["row"]["id"])))
         if _is_item_battle(row, fields):
             summary = item_battle_summary(row, fields, location)
@@ -592,6 +595,8 @@ def store_battle_loot(
     folder: Path,
     species: str,
     index: dict[str, str],
+    *,
+    zone_verified: bool = True,
 ) -> list[str]:
     """Save post-battle loot from the bottom-right loot popup."""
     if not drops:
@@ -631,6 +636,7 @@ def store_battle_loot(
             "thief": "",
             "caught": False,
             "post_battle": True,
+            "location_unverified": not zone_verified,
             "screenshot": saved,
             "loot_screenshot": saved,
             "wild_seen": [who] if who else [],

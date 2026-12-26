@@ -132,10 +132,22 @@
     ],
   };
 
+  const filterDefaults = {
+    items: {
+      itemCategory: "All categories", itemSort: "item", itemMissing: false, itemReview: false, itemWiki: false,
+    },
+    pokemon: {
+      pokemonRoute: "All routes", pokemonSort: "dex", pokemonReview: false, pokemonWiki: false,
+      pokemonType1: "All types", pokemonType2: "All types", pokemonLoot: "All Pokémon",
+    },
+  };
+
   const state = {
     view: "dashboard",
     status: null,
     settings: null,
+    watchSeq: null,
+    statusDoneAt: null,
     logStatus: "all",
     logKind: "all",
     logSort: "newest",
@@ -143,17 +155,10 @@
     hideSessions: null,
     logFilterChoices: { kinds: [], skills: [] },
     tabSearch: "",
-    itemCategory: "All categories",
-    itemSort: "item",
-    itemMissing: false,
-    itemReview: false,
-    itemWiki: false,
+    ...filterDefaults.items,
     skillCategory: "All categories",
     skillSort: "skill",
-    pokemonRoute: "All routes",
-    pokemonSort: "dex",
-    pokemonReview: false,
-    pokemonWiki: false,
+    ...filterDefaults.pokemon,
     moveType: "All types",
     moveCategory: "All categories",
     moveSort: "name",
@@ -166,6 +171,9 @@
     rows: [],
     catalog: [],
     catalogView: null,
+    browseRequest: 0,
+    browseRevision: null,
+    detailRequest: 0,
     selected: null,
     selectedLogId: null,
     skillEditing: false,
@@ -204,6 +212,7 @@
   };
 
   async function showView(name, options) {
+    state.browseRequest++;
     state.view = name;
     document.querySelectorAll(".view").forEach((node) => node.classList.remove("active"));
     document.querySelectorAll("#nav button").forEach((node) => {
@@ -227,6 +236,37 @@
     showView("logs");
   }
 
+  function footerStatusText() {
+    if (!state.status) return "Ready.";
+    if (!state.status.live) return "Preview";
+    const message = state.status.watch_message || "Ready.";
+    if (state.statusDoneAt == null) return message;
+    const elapsed = Math.floor((Date.now() - state.statusDoneAt) / 1000);
+    if (elapsed > 15) return message;
+    return `${message}  ·  ${elapsed}s ago`;
+  }
+
+  function noteTaskDone(status) {
+    if (status.watch_seq == null) return;
+    if (state.watchSeq == null) {
+      state.watchSeq = status.watch_seq;
+      return;
+    }
+    if (status.watch_seq === state.watchSeq) return;
+    state.watchSeq = status.watch_seq;
+    state.statusDoneAt = Date.now();
+  }
+
+  function renderFooterStatus(force) {
+    if (state.busy || !state.status) return;
+    const node = document.getElementById("footer-status");
+    if (!node) return;
+    const base = state.status.live ? (state.status.watch_message || "Ready.") : "Preview";
+    const current = node.textContent || "";
+    if (!force && current && current !== base && !current.startsWith(`${base}  ·  `) && current !== "Preview") return;
+    node.textContent = footerStatusText();
+  }
+
   function setText(id, value) {
     const node = document.getElementById(id);
     if (node) node.textContent = value;
@@ -234,6 +274,11 @@
 
   function pill(text) {
     return `<span class="pill">${escapeHtml(text)}</span>`;
+  }
+
+  function itemXpRate(detail) {
+    const rate = detail.average_xp_hour;
+    return `Average XP/hr: ${typeof rate === "number" ? rate.toLocaleString() : "n/a"}`;
   }
 
   function shown(value) {
@@ -634,10 +679,11 @@
       watchPill.classList.toggle("live", Boolean(status.watching));
       watchPill.disabled = !status.live;
     }
+    noteTaskDone(status);
     if (state.busy && status.watch_message) {
       setText("footer-status", status.watch_message);
     } else if (!state.busy) {
-      setText("footer-status", status.live ? (status.watch_message || "Ready.") : "Preview");
+      renderFooterStatus(true);
     }
     setText("footer-db", `Database ${status.db_size_label}`);
     setText("footer-cache", `Cache ${status.wiki_pages} pages`);
@@ -699,6 +745,7 @@
     state.selectedLogId = row.id;
     const editor = !(state.status && state.status.player_mode);
     const detail = await GrabberApi.call("get_event", { id: row.id });
+    if (state.view !== "logs" || state.selectedLogId !== row.id) return;
     const pictures = (detail && detail.pictures) || [];
     els.browseDetail.innerHTML = `
       <h2>${escapeHtml(row.subject || row.kind)}</h2>
@@ -723,6 +770,11 @@
     renderLogs(rows, els.browseGrid, false);
   }
 
+  function pokemonTypes(row) {
+    return String(row.types || "").split(/[\s/,|&+]+/).filter(Boolean)
+      .map((type) => type[0].toUpperCase() + type.slice(1).toLowerCase());
+  }
+
   function cardHtml(view, row) {
     if (view === "items") {
       return `<article class="card" data-kind="item" data-name="${escapeHtml(row.item)}">
@@ -742,9 +794,13 @@
     }
     if (view === "pokemon") {
       return `<article class="card" data-kind="pokemon" data-name="${escapeHtml(row.species)}">
-        <h3>#${escapeHtml(row.dex_number || "?")} ${escapeHtml(row.species)}</h3>
+        <div class="pokemon-heading">
+          <span class="muted">#${escapeHtml(row.dex_number || "?")}</span>
+          <div class="pokemon-types">${pokemonTypes(row).map(pill).join("") || pill("Unknown")}</div>
+        </div>
+        <h3>${escapeHtml(row.species)}</h3>
         <p>${escapeHtml(row.category || "Pokémon")}</p>
-        <div class="meta">${row.types ? pill(row.types) : pill("No types yet")}${row.encounters ? pill(row.encounters + " encounters") : ""}${(row.routes || []).slice(0, 2).map(pill).join("")}</div>
+        <div class="meta">${row.encounters ? pill(row.encounters + " encounters") : ""}${(row.routes || []).slice(0, 2).map(pill).join("")}</div>
       </article>`;
     }
     if (view === "moves") {
@@ -761,7 +817,9 @@
     </article>`;
   }
 
-  async function loadBrowse(view) {
+  async function loadBrowse(view, live = false) {
+    const request = ++state.browseRequest;
+    const revision = state.status?.revision;
     const titles = {
       logs: ["Log", "Saved play notes from the local database"],
       items: ["Items", "Visible items from the grabber catalog"],
@@ -772,15 +830,21 @@
     };
     const [title, meta] = titles[view] || ["Browse", ""];
     els.browseTitle.textContent = title;
-    els.browseMeta.textContent = meta;
+    if (!live) els.browseMeta.textContent = meta;
     els.browseBody.classList.toggle("logs-layout", view === "logs");
-    els.browseBody.classList.toggle("has-selection", view === "logs");
-    els.browseDetail.innerHTML = `<p class="muted">Select a card to see the saved details.</p>`;
+    if (!live) {
+      state.detailRequest++;
+      state.browseRevision = null;
+      els.browseBody.classList.toggle("has-selection", view === "logs");
+      els.browseDetail.innerHTML = `<p class="muted">Select a card to see the saved details.</p>`;
+    }
     if (view === "logs") {
       if (state.hideLocations == null) state.hideLocations = Boolean(state.status && state.status.hide_locations);
       if (state.hideSessions == null) state.hideSessions = Boolean(state.status && state.status.hide_sessions);
-      state.logFilterChoices = await GrabberApi.call("list_log_filters");
-      renderFilters(view);
+      const choices = await GrabberApi.call("list_log_filters");
+      if (request !== state.browseRequest) return;
+      state.logFilterChoices = choices;
+      updateFilters(view, live);
       const rows = await GrabberApi.call("list_logs", {
         status: state.logStatus,
         kind: state.logKind,
@@ -791,6 +855,8 @@
         hide_sessions: state.hideSessions,
         event_id: state.selectedLogId || "",
       });
+      if (request !== state.browseRequest) return;
+      state.browseRevision = revision;
       const ordered = state.logSort === "oldest" ? rows.slice().reverse() : rows;
       state.rows = ordered;
       els.browseMeta.textContent = `${ordered.length} shown · Saved play notes from the local database`;
@@ -805,22 +871,57 @@
       drafts: "list_drafts",
     }[view];
     const catalog = await GrabberApi.call(method, { search: "" });
+    if (request !== state.browseRequest) return;
+    if (live) {
+      const active = els.browseGrid.querySelector(".card.active");
+      if (active?.dataset.kind === "pokemon") {
+        await openDetail("pokemon", active.dataset.name);
+      } else if (active && ["item", "move"].includes(active.dataset.kind)) {
+        const detail = await GrabberApi.call(`get_${active.dataset.kind}`, { name: active.dataset.name });
+        if (request !== state.browseRequest) return;
+        const stillSelected = active.matches(".active") && active.isConnected;
+        if (stillSelected && detail?.item && document.getElementById("item-locations")) {
+          // Only update read-only data: the form may contain unsaved edits.
+          state.itemDetail = detail;
+          setText("item-xp-rate", itemXpRate(detail));
+          setText("item-log-count", `Log entries (${detail.log_entries.length})`);
+          document.getElementById("item-locations").innerHTML = itemLocations(detail);
+        } else if (stillSelected && detail?.learners && document.getElementById("move-learners")) {
+          document.getElementById("move-learners").innerHTML = moveLearners(detail);
+        }
+      }
+      if (request !== state.browseRequest) return;
+    }
+    state.browseRevision = revision;
+    if (live && state.catalogView === view && JSON.stringify(catalog) === JSON.stringify(state.catalog)) {
+      return;
+    }
     state.catalog = catalog;
     state.catalogView = view;
-    renderFilters(view);
+    updateFilters(view, live);
     renderCatalogRows(view);
+  }
+
+  function catalogCount(rows, catalog) {
+    return rows.length === catalog.length
+      ? `${catalog.length} shown`
+      : `${rows.length} shown · ${catalog.length} saved`;
   }
 
   function renderCatalogRows(view) {
     const catalog = state.catalog || [];
     const rows = applyBrowseFilters(view, catalog);
     state.rows = rows;
-    els.browseMeta.textContent = rows.length === catalog.length
-      ? `${catalog.length} shown`
-      : `${rows.length} shown · ${catalog.length} saved`;
+    els.browseMeta.textContent = catalogCount(rows, catalog);
+    const active = els.browseGrid.querySelector(".card.active")?.dataset;
     els.browseGrid.innerHTML = rows.length
       ? rows.map((row) => cardHtml(view, row)).join("")
       : `<p class="muted">Nothing visible for this filter.</p>`;
+    if (active) {
+      const match = Array.from(els.browseGrid.children).find(({ dataset }) =>
+        dataset.kind === active.kind && dataset.name === active.name && dataset.draftKind === active.draftKind);
+      match?.classList.add("active");
+    }
   }
 
   function uniqueSorted(values) {
@@ -884,14 +985,18 @@
       });
     }
     if (view === "pokemon") {
+      const selectedTypes = [state.pokemonType1, state.pokemonType2].filter((type) => type !== "All types");
       rows = rows.filter((row) => (
         (state.pokemonRoute === "All routes" || (row.routes || []).some((route) => route.toLocaleLowerCase() === state.pokemonRoute.toLocaleLowerCase()))
+        && selectedTypes.every((type) => pokemonTypes(row).includes(type))
+        && (state.pokemonLoot === "All Pokémon" || (state.pokemonLoot === "Stolen items" && row.has_stolen))
         && (!state.pokemonReview || row.needs_review)
         && (!state.pokemonWiki || row.wiki_status === "differs" || row.wiki_status === "missing")
         && matchesSearch(row, ["species", "dex_number", "types", "category", "description"])
       ));
       rows.sort((a, b) => {
         if (state.pokemonSort === "species") return compareText(a.species, b.species);
+        if (state.pokemonSort === "type") return compareText(a.types, b.types) || compareText(a.species, b.species);
         if (state.pokemonSort === "encounters") return (b.encounters || 0) - (a.encounters || 0) || compareText(a.species, b.species);
         if (state.pokemonSort === "routes") return compareText((a.routes || []).join(", "), (b.routes || []).join(", ")) || compareText(a.species, b.species);
         if (state.pokemonSort === "review") return Number(b.needs_review) - Number(a.needs_review) || compareText(a.species, b.species);
@@ -980,11 +1085,22 @@
     return `<label class="filter-check"><input id="${id}" type="checkbox"${checked ? " checked" : ""}> ${escapeHtml(label)}</label>`;
   }
 
-  function renderFilters(view) {
+  function updateFilters(view, live) {
+    if (!live) return renderFilters(view);
+    // Update new routes/categories without replacing the search field while typing.
+    const next = document.createElement("div");
+    renderFilters(view, next);
+    next.querySelectorAll("select").forEach((select) => {
+      const current = els.browseFilters.querySelector(`#${select.id}`);
+      if (current && current.innerHTML !== select.innerHTML) current.innerHTML = select.innerHTML;
+    });
+  }
+
+  function renderFilters(view, target = els.browseFilters) {
     if (view === "logs") {
       const statuses = ["all", "raw", "confirmed", "user", "rejected"];
       const kinds = ["all", ...(state.logFilterChoices.kinds || []), ...(state.logFilterChoices.skills || [])];
-      els.browseFilters.innerHTML = `
+      target.innerHTML = `
         <label class="filter-field">
           <span>Status</span>
           <select id="log-status">${optionList(statuses, state.logStatus)}</select>
@@ -1008,7 +1124,7 @@
     if (view === "items") {
       const categories = ["All categories", "New", ...uniqueSorted((state.catalog || []).flatMap((row) => String(row.category || "").split(",").map((part) => part.trim())))];
       if ((state.catalog || []).some((row) => !String(row.category || "").trim())) categories.push("(No category)");
-      els.browseFilters.innerHTML = `
+      target.innerHTML = `
         <label class="filter-field">
           <span>Category</span>
           <select id="item-category">${optionList(categories, state.itemCategory)}</select>
@@ -1021,13 +1137,14 @@
         ${checkField("item-missing", "Missing thumbnail or description", state.itemMissing)}
         ${checkField("item-review", "Needs review", state.itemReview)}
         ${checkField("item-wiki", "Wiki differs", state.itemWiki)}
+        <button type="button" data-clear-filters>Clear filters</button>
         <button type="button" data-scan="item">${state.status && state.status.item_scan ? "Stop item scan" : "Item scan"}</button>
       `;
       return;
     }
     if (view === "skills") {
       const categories = ["All categories", ...uniqueSorted((state.catalog || []).map((row) => row.category))];
-      els.browseFilters.innerHTML = `
+      target.innerHTML = `
         <label class="filter-field">
           <span>Category</span>
           <select id="skill-category">${optionList(categories, state.skillCategory)}</select>
@@ -1043,18 +1160,32 @@
     }
     if (view === "pokemon") {
       const routes = ["All routes", ...uniqueSorted((state.catalog || []).flatMap((row) => row.routes || []))];
-      els.browseFilters.innerHTML = `
+      const types = ["All types", ...uniqueSorted(state.catalog.flatMap(pokemonTypes))];
+      target.innerHTML = `
         <label class="filter-field">
           <span>Route</span>
           <select id="pokemon-route">${optionList(routes, state.pokemonRoute)}</select>
         </label>
         <label class="filter-field">
+          <span>Type 1</span>
+          <select id="pokemon-type-1">${optionList(types, state.pokemonType1)}</select>
+        </label>
+        <label class="filter-field">
+          <span>Type 2</span>
+          <select id="pokemon-type-2">${optionList(types, state.pokemonType2)}</select>
+        </label>
+        <label class="filter-field">
+          <span>Loot</span>
+          <select id="pokemon-loot">${optionList(["All Pokémon", "Stolen items"], state.pokemonLoot)}</select>
+        </label>
+        <label class="filter-field">
           <span>Sort</span>
-          <select id="pokemon-sort">${optionList(["dex", "species", "encounters", "routes", "review", "wiki"], state.pokemonSort)}</select>
+          <select id="pokemon-sort">${optionList(["dex", "species", "type", "encounters", "routes", "review", "wiki"], state.pokemonSort)}</select>
         </label>
         ${searchField()}
         ${checkField("pokemon-review", "Needs review", state.pokemonReview)}
         ${checkField("pokemon-wiki", "Wiki differs", state.pokemonWiki)}
+        <button type="button" data-clear-filters>Clear filters</button>
         <button type="button" data-scan="pokedex">${state.status && state.status.pokedex_scan ? "Stop Pokédex scan" : "Pokédex scan"}</button>
       `;
       return;
@@ -1062,7 +1193,7 @@
     if (view === "moves") {
       const types = ["All types", ...uniqueSorted((state.catalog || []).map((row) => row.type))];
       const categories = ["All categories", ...uniqueSorted((state.catalog || []).map((row) => row.category))];
-      els.browseFilters.innerHTML = `
+      target.innerHTML = `
         <label class="filter-field">
           <span>Type</span>
           <select id="move-type">${optionList(types, state.moveType)}</select>
@@ -1082,7 +1213,7 @@
       return;
     }
     if (view === "drafts") {
-      els.browseFilters.innerHTML = `
+      target.innerHTML = `
         <label class="filter-field">
           <span>Kind</span>
           <select id="draft-kind">${optionList(["All drafts", "Item", "Shop", "Pokémon", "Skill", "Move", "Location"], state.draftKind)}</select>
@@ -1095,10 +1226,24 @@
       `;
       return;
     }
-    els.browseFilters.innerHTML = "";
+    target.innerHTML = "";
+  }
+
+  function itemLocations(detail) {
+    return (detail.locations || []).map((line) => `<div class="list-row"><span>${escapeHtml(line)}</span></div>`).join("")
+      || `<p class="muted">No harvest location logged yet.</p>`;
+  }
+
+  function moveLearners(detail) {
+    const rows = (detail.learners || []).map(({ species, method }) => ({ cells: [species, method] }));
+    return `<h3>Pokémon that can learn this move (${rows.length})</h3>` +
+      (rows.length ? detailTable(["Pokémon", "How to learn"], rows)
+        : `<p class="muted">No matching Pokémon in the visible Pokédex.</p>`);
   }
 
   async function openDetail(kind, name, id) {
+    const request = ++state.detailRequest;
+    const view = state.view;
     if (kind === "log") {
       const row = (state.rows || []).find((item) => String(item.id) === String(id))
         || (state.status.recent_logs || []).find((item) => String(item.id) === String(id));
@@ -1124,6 +1269,7 @@
       const activeDraft = document.querySelector("#browse-grid .card.active");
       const draftKind = (activeDraft && activeDraft.dataset.draftKind) || cardKind(name);
       const draft = await GrabberApi.call("get_draft", { title: name, kind: draftKind });
+      if (request !== state.detailRequest || view !== state.view) return;
       state.draftTitle = name;
       state.draftKindName = draftKind || (draft && draft.kind) || "";
       els.browseDetail.innerHTML = `
@@ -1139,6 +1285,7 @@
       return;
     }
     const detail = await GrabberApi.call(getters[kind], { name });
+    if (request !== state.detailRequest || view !== state.view) return;
     if (!detail || !Object.keys(detail).length) {
       els.browseDetail.innerHTML = `<p class="muted">That record is hidden or missing.</p>`;
       return;
@@ -1146,7 +1293,6 @@
     if (kind === "item") {
       state.itemDetail = detail;
       const shops = (detail.shops || []).map((shop) => `<div class="action-row"><span>${escapeHtml(shop.store || "")}${shop.cost != null ? " · " + shop.cost : ""}</span><button type="button" data-remove-seller="${escapeHtml(shop.store || "")}">Remove</button></div>`).join("");
-      const locations = (detail.locations || []).map((line) => `<div class="list-row"><span>${escapeHtml(line)}</span></div>`).join("");
       const licenseChoices = detail.media_license_choices && detail.media_license_choices.length
         ? detail.media_license_choices
         : ["Screenshot", "Fair use", "Copyright", "CC0", "CC-BY-SA", "Wikimedia"];
@@ -1158,6 +1304,7 @@
       els.browseDetail.innerHTML = `
         ${detail.thumbnail_url ? `<img src="${escapeHtml(detail.thumbnail_url)}" alt="">` : ""}
         <h2>${escapeHtml(detail.item)}</h2>
+        <p id="item-xp-rate">${escapeHtml(itemXpRate(detail))}</p>
         <div class="form-grid">
           <label>Item name<input id="item-name" value="${escapeHtml(detail.item)}"></label>
           <label>Category<input id="item-category-edit" value="${escapeHtml(detail.category || "")}"></label>
@@ -1172,11 +1319,11 @@
           <button type="button" data-delete-item="${escapeHtml(detail.item)}">Delete</button>
           <label class="filter-check">Set picture<input id="item-picture" type="file" accept="image/*"></label>
           <button type="button" data-clear-picture="${escapeHtml(detail.item)}">Clear picture</button>
-          <button type="button" data-item-logs="1">Log entries (${(detail.log_entries || []).length})</button>
+          <button type="button" id="item-log-count" data-item-logs="1">Log entries (${(detail.log_entries || []).length})</button>
           <button type="button" data-item-show-log="${escapeHtml(detail.item)}">Show in log</button>
         </div>
         <h3>Locations found</h3>
-        ${locations || `<p class="muted">No harvest location logged yet.</p>`}
+        <div id="item-locations">${itemLocations(detail)}</div>
         <div class="form-grid">
           <label>Seller<input id="seller-name" placeholder="Shop or NPC"></label>
           <label>Buy cost<input id="seller-cost" placeholder="Optional"></label>
@@ -1211,6 +1358,7 @@
         <button type="button" data-edit-move="${escapeHtml(detail.identifier || detail.name)}">Edit move</button>
         <button type="button" data-delete-move="${escapeHtml(detail.identifier || detail.name)}">Delete</button>
       </div>
+      <div id="move-learners">${moveLearners(detail)}</div>
     `;
   }
 
@@ -1363,8 +1511,6 @@
       if (method === "check_updates" && result && result.update) {
         showModal(`<h2>Update available</h2><p>${escapeHtml(result.update.notes || result.message)}</p><div class="action-row"><button type="button" data-run="open_update" data-payload="${escapeHtml(JSON.stringify({ url: result.update.installer || result.update.page }))}">Download</button><button type="button" data-close-modal="1">Later</button></div>`);
       }
-      if (state.view === "dashboard") await loadSetup();
-      else if (state.view !== "dashboard") await loadBrowse(state.view);
       await refresh();
       if (result && result.message) setText("footer-status", result.message);
       return result;
@@ -2101,6 +2247,9 @@
     if (id === "skill-category") state.skillCategory = event.target.value;
     if (id === "skill-sort") state.skillSort = event.target.value;
     if (id === "pokemon-route") state.pokemonRoute = event.target.value;
+    if (id === "pokemon-type-1") state.pokemonType1 = event.target.value;
+    if (id === "pokemon-type-2") state.pokemonType2 = event.target.value;
+    if (id === "pokemon-loot") state.pokemonLoot = event.target.value;
     if (id === "pokemon-sort") state.pokemonSort = event.target.value;
     if (id === "pokemon-review") state.pokemonReview = event.target.checked;
     if (id === "pokemon-wiki") state.pokemonWiki = event.target.checked;
@@ -2119,6 +2268,13 @@
     renderCatalogRows(state.view);
   }
 
+  els.browseFilters.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-clear-filters]")) return;
+    Object.assign(state, filterDefaults[state.view], { tabSearch: "" });
+    renderFilters(state.view);
+    renderCatalogRows(state.view);
+    els.browseGrid.scrollTop = 0;
+  });
   els.browseFilters.addEventListener("change", applyFilterEvent);
   els.browseFilters.addEventListener("input", (event) => {
     if (event.target.id === "tab-search") applyFilterEvent(event);
@@ -2129,7 +2285,26 @@
       setText("footer-status", error.message || "Could not read the grabber database");
     });
     setInterval(() => {
-      GrabberApi.call("get_status").then(renderStatus).catch(() => {});
+      if (!state.status || state.statusDoneAt == null) return;
+      const elapsed = Math.floor((Date.now() - state.statusDoneAt) / 1000);
+      if (elapsed > 16) return;
+      renderFooterStatus();
+    }, 1000);
+    let polling = false;
+    setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const status = await GrabberApi.call("get_status");
+        renderStatus(status);
+        if (!state.busy && state.view !== "dashboard" && state.browseRevision !== null && state.browseRevision !== status.revision) {
+          await loadBrowse(state.view, true);
+        }
+      } catch (error) {
+        setText("footer-status", error.message || "Could not refresh live data");
+      } finally {
+        polling = false;
+      }
     }, 2000);
   });
 })();

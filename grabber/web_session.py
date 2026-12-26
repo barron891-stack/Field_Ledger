@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from grabber.hotkey import (
     DEFAULT_POKEDEX_SCAN_HOTKEY,
     DEFAULT_SCREENSHOT_HOTKEY,
 )
-from grabber.items import _item_is_new, item_found_record, item_log_entries, named_place, parse_shops
+from grabber.items import _item_is_new, average_xp_per_hour, item_found_record, item_log_entries, named_place, parse_shops
 from grabber.wiki_cache import wiki_cache_map
 from grabber.review import item_review_flags, move_review_flags
 from grabber.paths import data_dir, readme_path
@@ -79,6 +80,37 @@ def _ago(stamp: str) -> str:
     return f"{days} day ago" if days == 1 else f"{days} days ago"
 
 
+class HudZoneCheck:
+    """Require a matching HUD reading on the first fact of each visit."""
+
+    def __init__(self) -> None:
+        self.verified_visit: tuple[int, str] | None = None
+        self.hud = ""
+        self.read_at = 0.0
+
+    def observe(self, name: str, read_at: float) -> None:
+        self.hud = name.casefold()
+        self.read_at = read_at
+        if self.hud and self.verified_visit and self.hud != self.verified_visit[1]:
+            self.verified_visit = None
+
+    def matches(self, conn) -> bool:
+        from grabber.pokemon import latest_area
+        from grabber.wiki_index import place_title
+
+        row = conn.execute("SELECT MAX(id) FROM events WHERE kind = 'location'").fetchone()
+        area = place_title(latest_area(conn), {}).casefold()
+        visit = (row[0], area)
+        if not area:
+            return False
+        if self.verified_visit == visit:
+            return True  # Combat can hide the HUD after a verified entry.
+        if not self.hud or time.monotonic() - self.read_at > 4 or self.hud != area:
+            return False
+        self.verified_visit = visit
+        return True
+
+
 class WebSession:
     """Open the grabber database for the live web window."""
 
@@ -92,12 +124,14 @@ class WebSession:
         self.conn = self._open()
         self.watching = False
         self.watch_xp = get_setting(self.conn, "watch_xp", "1") != "0"
-        self.watch_message = "Ready."
+        self._watch_message = "Ready."
+        self.watch_seq = 0
         self.action_busy = False
         self._last_status: dict | None = None
         self._watch_stop = threading.Event()
         self._watch_thread: threading.Thread | None = None
         self._xp_watch = None
+        self._zone_check = HudZoneCheck()
         self._index: dict[str, str] = {}
         self.restart_requested = False
         self.item_scan_on = False
@@ -113,6 +147,16 @@ class WebSession:
             self._prepare_live()
             self.set_watching(True)
             self.start_hotkeys()
+
+    @property
+    def watch_message(self) -> str:
+        return self._watch_message
+
+    @watch_message.setter
+    def watch_message(self, message: str) -> None:
+        # Bump even when the text is unchanged so a second identical scan is visible.
+        self._watch_message = message
+        self.watch_seq += 1
 
     def _open(self) -> sqlite3.Connection:
         return connect(self.db_path, check_same_thread=False)
@@ -392,6 +436,7 @@ class WebSession:
             from grabber.xp_watch import XpWatch
 
             self._watch_stop.clear()
+            self._zone_check = HudZoneCheck()
             self._xp_watch = XpWatch()
             self._xp_watch.start()
             self.watching = True
@@ -468,6 +513,16 @@ class WebSession:
                 self.watch_message = "Game client folder not found."
                 return
             new_ids = watch_once(self.conn, self.client)
+            tracker_ids = []
+            for event_id in new_ids:
+                row = self.conn.execute("SELECT kind, subject FROM events WHERE id = ?", (event_id,)).fetchone()
+                if row is None:
+                    continue
+                if row["kind"] == "location":
+                    # A reading cached before a map load cannot verify a return visit.
+                    self._zone_check = HudZoneCheck()
+                elif row["kind"] == "tracker" and row["subject"] != "Shiny log":
+                    tracker_ids.append(event_id)
             place = latest_area(self.conn)
             if place and self._xp_watch is not None:
                 self._xp_watch._tracker.area = place
@@ -479,10 +534,15 @@ class WebSession:
             if tracker_error and not error:
                 error = tracker_error
             xp_notes = []
+            battles_changed = False
             if self._xp_watch is not None:
                 folder = self.db_path.parent / "screenshots"
-                for kind, *payload in self._xp_watch.drain():
+                for kind, *payload in self._xp_watch.drain(include_hud=True):
+                    if kind == "hud":
+                        self._zone_check.observe(*payload)
+                        continue
                     if kind == "error":
+                        self._zone_check.observe("", 0)
                         xp_notes.append(f"XP read error: {payload[0]}")
                         continue
                     if kind == "area":
@@ -503,17 +563,21 @@ class WebSession:
                         continue
                     if kind == "battle":
                         events, shot = payload
-                        if store_battles(self.conn, events, shot, folder, self._index):
-                            refresh_battles(self.conn)
-                            reject_settlement_pokemon_rows(self.conn)
+                        if store_battles(
+                            self.conn, events, shot, folder, self._index,
+                            zone_verified=self._zone_check.matches(self.conn),
+                        ):
+                            battles_changed = True
                             xp_notes.extend(event["summary"] for event in events)
                         continue
                     if kind == "battle_loot":
                         drops, shot, species = payload
-                        stored = store_battle_loot(self.conn, drops, shot, folder, species, self._index)
+                        stored = store_battle_loot(
+                            self.conn, drops, shot, folder, species, self._index,
+                            zone_verified=self._zone_check.matches(self.conn),
+                        )
                         if stored:
-                            refresh_battles(self.conn)
-                            reject_settlement_pokemon_rows(self.conn)
+                            battles_changed = True
                             xp_notes.extend(stored)
                         continue
                     parsed, images = payload
@@ -524,12 +588,17 @@ class WebSession:
                     elif kind == "xp_fill":
                         stored = fill_xp(self.conn, parsed, images, folder)
                     else:
+                        parsed["location_unverified"] = not self._zone_check.matches(self.conn)
                         stored = store_xp(self.conn, parsed, images, folder, self._index)
                     if stored:
                         xp_notes.append(parsed["summary"])
             if new_ids:
-                stamp_new_tracker_locations(self.conn, new_ids)
+                if tracker_ids:
+                    stamp_new_tracker_locations(self.conn, tracker_ids, zone_verified=self._zone_check.matches(self.conn))
                 drop_johto_tracker_rows(self.conn)
+            if battles_changed:
+                refresh_battles(self.conn)
+            if new_ids or battles_changed:
                 reject_settlement_pokemon_rows(self.conn)
             self.conn.commit()
         if new_ids or taken or error or xp_notes:
@@ -623,12 +692,11 @@ class WebSession:
             seen = self._encountered("pokemon")
         return " ".join((name or "").split()).casefold() in seen
 
-    def _move_learners(self) -> dict[str, set[str]]:
-        found: dict[str, set[str]] = {}
+    def _learnset_entries(self):
         if not self._table("pokedex_info"):
-            return found
+            return
         for row in self.conn.execute("SELECT species, moves_json FROM pokedex_info"):
-            species = str(row["species"] or "").casefold()
+            species = str(row["species"] or "").strip()
             try:
                 moves = json.loads(row["moves_json"] or "{}")
             except json.JSONDecodeError:
@@ -641,7 +709,12 @@ class WebSession:
                         continue
                     move = " ".join(str(entry.get("move") or "").split()).casefold()
                     if move and species:
-                        found.setdefault(move, set()).add(species)
+                        yield move, species, group, entry
+
+    def _move_learners(self) -> dict[str, set[str]]:
+        found: dict[str, set[str]] = {}
+        for move, species, _, _ in self._learnset_entries():
+            found.setdefault(move, set()).add(species.casefold())
         return found
 
     def _move_visible(self, name: str, learners: dict[str, set[str]], seen_pokemon: set[str], seen_moves: set[str]) -> bool:
@@ -656,8 +729,11 @@ class WebSession:
         if self.action_busy and self._last_status is not None:
             payload = dict(self._last_status)
             payload["watch_message"] = self.watch_message
+            payload["watch_seq"] = self.watch_seq
             return payload
         with self._lock:
+            # total_changes covers this connection; data_version covers other writers.
+            revision = f"{self.conn.total_changes}:{self.conn.execute('PRAGMA data_version').fetchone()[0]}"
             counts = {"events": 0, "raw": 0, "confirmed": 0, "user": 0, "rejected": 0}
             kinds: dict[str, int] = {}
             for row in self.conn.execute("SELECT kind, status, COUNT(*) AS n FROM events GROUP BY kind, status"):
@@ -681,10 +757,12 @@ class WebSession:
             db_size = self.db_path.stat().st_size if self.db_path.is_file() else 0
             payload = {
                 "version": __version__,
+                "revision": revision,
                 "test_mode": False,
                 "read_only": False,
                 "watching": self.watching,
                 "watch_message": self.watch_message,
+                "watch_seq": self.watch_seq,
                 "live": self.live,
                 "player_mode": player_mode(self.conn),
                 "item_scan": self.item_scan_on,
@@ -780,8 +858,8 @@ class WebSession:
                     shops = parsed
             except json.JSONDecodeError:
                 shops = []
-            found = _item_found_lines(self.conn, row["item"])
             logs = item_log_entries(self.conn, row["item"])
+            record = item_found_record(self.conn, row["item"], entries=logs)
             from grabber.wiki_publish import MEDIA_LICENSE_LABELS, copyright_item_names, media_license_label
 
             return {
@@ -799,7 +877,8 @@ class WebSession:
                     copyright_item_names(),
                 ),
                 "media_license_choices": MEDIA_LICENSE_LABELS,
-                "locations": found,
+                "locations": _item_found_lines(record),
+                "average_xp_hour": average_xp_per_hour(record["harvests"]),
                 "log_entries": logs,
             }
 
@@ -926,10 +1005,28 @@ class WebSession:
             ).fetchone()
             if row is None:
                 return {}
-            learners = self._move_learners()
-            if not self._move_visible(row["name"], learners, self._encountered("pokemon"), self._encountered("move")):
+            key = " ".join(row["name"].split()).casefold()
+            hide = self._hide_unseen()
+            seen = self._encountered("pokemon") if hide else set()
+            learners: dict[str, list[str]] = {}
+            for move, species, group, entry in self._learnset_entries():
+                if move != key or (hide and species.casefold() not in seen):
+                    continue
+                if group == "tm":
+                    method = str(entry.get("tm") or "TM")
+                else:
+                    level = entry.get("level")
+                    method = f"Level {level}" if level not in (None, "") else "Level up"
+                methods = learners.setdefault(species, [])
+                if method not in methods:
+                    methods.append(method)
+            if hide and not learners and key not in self._encountered("move"):
                 return {}
             return {
+                "learners": [
+                    {"species": species, "method": ", ".join(learners[species])}
+                    for species in sorted(learners, key=str.casefold)
+                ],
                 "identifier": row["identifier"],
                 "name": row["name"],
                 "type": row["type"] or "",
@@ -1306,6 +1403,35 @@ class WebSession:
     def _pokemon_routes(self, species: str) -> list[str]:
         return list(self._pokemon_route_map().get(" ".join((species or "").split()).casefold(), []))
 
+    def _pokemon_stolen(self) -> set[str]:
+        stolen: set[str] = set()
+        for row in self.conn.execute(
+            """
+            SELECT subject, fields_json FROM events
+            WHERE kind = 'battle' AND status IN ('raw', 'confirmed')
+            """
+        ):
+            fields = _json_fields(row["fields_json"])
+            if not fields.get("item"):
+                continue
+            if str(fields.get("method") or "").casefold() != "stolen":
+                continue
+            species = " ".join(str(fields.get("species") or "").split()).casefold()
+            if species:
+                stolen.add(species)
+        from grabber.starter import starter_pokemon_rows
+
+        for sample in starter_pokemon_rows(self.conn):
+            species = " ".join(str(sample.get("species") or "").split()).casefold()
+            if not species:
+                continue
+            if any(
+                isinstance(item, dict) and str(item.get("method") or "").casefold() == "stolen"
+                for item in sample.get("items") or []
+            ):
+                stolen.add(species)
+        return stolen
+
     def _pokemon_encounters(self) -> dict[str, int]:
         counts: dict[str, int] = {}
         for row in self.conn.execute(
@@ -1329,6 +1455,7 @@ class WebSession:
         snapshots = self._wiki_snapshots()
         encounters = self._pokemon_encounters()
         route_map = self._pokemon_route_map()
+        stolen = self._pokemon_stolen()
         hide = self._hide_unseen()
         self._seen_pokemon = self._encountered("pokemon") if hide else set()
         cards = []
@@ -1355,6 +1482,7 @@ class WebSession:
                     "description": row["description"] or "",
                     "routes": routes,
                     "encounters": encounters.get(str(row["species"]).casefold(), 0),
+                    "has_stolen": str(row["species"] or "").casefold() in stolen,
                     "needs_review": needs_review,
                     "wiki_status": self._wiki_status(row["species"], snapshots, row["description"] or ""),
                 }
@@ -1446,11 +1574,10 @@ class WebSession:
         return cards
 
 
-def _item_found_lines(conn, item: str, index: dict[str, str] | None = None) -> list[str]:
+def _item_found_lines(row: dict) -> list[str]:
     """Readable harvest places and battle loot for the Items detail panel."""
     from grabber.wiki_text import location_lines
 
-    row = item_found_record(conn, item)
     lines = []
     for line in location_lines(row.get("found_places") or [], row.get("battle_loot") or []):
         text = line.lstrip("* ").replace("[[", "").replace("]]", "").rstrip(".")
