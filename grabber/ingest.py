@@ -217,7 +217,11 @@ def scan_logs(conn, root: Path, from_start: bool = True) -> int:
     added = 0
     for path in iter_logs(root):
         added += ingest_log(conn, path, from_start=from_start, index=index)
-    added += ingest_tracker(conn, root, index)
+    tracker_ids: list[int] = []
+    added += ingest_tracker(conn, root, index, new_ids=tracker_ids)
+    from grabber.pokemon import mark_unobserved_tracker_locations
+
+    mark_unobserved_tracker_locations(conn, tracker_ids)
     added += align_subjects(conn)
     conn.commit()
     return added

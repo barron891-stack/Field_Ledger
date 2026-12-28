@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from grabber.paths import frozen, source_root
+from grabber.store import get_setting, set_setting
 from grabber.web_api import GrabberApi
 from grabber.web_session import WebSession
 
@@ -98,6 +100,89 @@ def _apply_windows_icon() -> None:
         user32.SendMessageW(hwnd, wm_seticon, 0, small)
 
 
+def _usable_window_geometry(value: str) -> tuple[int, int, int | None, int | None] | None:
+    match = re.fullmatch(r"(\d+)x(\d+)(?:([+-]\d+)([+-]\d+))?", (value or "").strip())
+    if match is None:
+        return None
+    width = int(match.group(1))
+    height = int(match.group(2))
+    if width < 640 or height < 480:
+        return None
+    x = int(match.group(3)) if match.group(3) else None
+    y = int(match.group(4)) if match.group(4) else None
+    return width, height, x, y
+
+
+def _saved_window(session: WebSession) -> dict:
+    with session._lock:
+        geometry = _usable_window_geometry(get_setting(session.conn, "window_geometry", ""))
+        zoomed = get_setting(session.conn, "window_state", "") == "zoomed"
+    width, height, x, y = geometry or (1440, 900, None, None)
+    return {"width": width, "height": height, "x": x, "y": y, "zoomed": zoomed, "geometry": geometry}
+
+
+def _remember_window(session: WebSession, window, memory: dict) -> None:
+    save_after: list[threading.Timer | None] = [None]
+
+    def snapshot() -> None:
+        try:
+            width = int(window.width)
+            height = int(window.height)
+            x = int(window.x)
+            y = int(window.y)
+        except Exception:
+            return
+        if memory["zoomed"]:
+            return
+        geometry = _usable_window_geometry(f"{width}x{height}{x:+d}{y:+d}")
+        if geometry is None:
+            return
+        memory["geometry"] = geometry
+        memory["width"], memory["height"], memory["x"], memory["y"] = geometry
+
+    def persist() -> None:
+        save_after[0] = None
+        snapshot()
+        geometry = memory.get("geometry")
+        if not geometry:
+            return
+        width, height, x, y = geometry
+        place = "" if x is None or y is None else f"{x:+d}{y:+d}"
+        with session._lock:
+            set_setting(session.conn, "window_geometry", f"{width}x{height}{place}")
+            set_setting(session.conn, "window_state", "zoomed" if memory["zoomed"] else "normal")
+            session.conn.commit()
+
+    def schedule(*_args) -> None:
+        timer = save_after[0]
+        if timer is not None:
+            timer.cancel()
+        save_after[0] = threading.Timer(0.4, persist)
+        save_after[0].daemon = True
+        save_after[0].start()
+
+    def on_maximized() -> None:
+        memory["zoomed"] = True
+        schedule()
+
+    def on_restored() -> None:
+        memory["zoomed"] = False
+        schedule()
+
+    def on_closing() -> None:
+        timer = save_after[0]
+        if timer is not None:
+            timer.cancel()
+            save_after[0] = None
+        persist()
+
+    window.events.resized += schedule
+    window.events.moved += schedule
+    window.events.maximized += on_maximized
+    window.events.restored += on_restored
+    window.events.closing += on_closing
+
+
 def _run_window(session: WebSession) -> None:
     import webview
 
@@ -105,14 +190,20 @@ def _run_window(session: WebSession) -> None:
     if not page.is_file():
         raise FileNotFoundError(f"Missing web UI file: {page}")
     api = GrabberApi(session)
-    webview.create_window(
+    saved = _saved_window(session)
+    window = webview.create_window(
         WINDOW_TITLE,
         page.as_uri(),
         js_api=api,
-        width=1440,
-        height=900,
+        width=saved["width"],
+        height=saved["height"],
+        x=saved["x"],
+        y=saved["y"],
+        maximized=saved["zoomed"],
         background_color="#070d16",
     )
+    if window is not None:
+        _remember_window(session, window, saved)
     webview.start(_apply_windows_icon)
 
 
@@ -182,7 +273,7 @@ def _run_preview(session: WebSession) -> None:
                 self.send_error(404)
                 return
             try:
-                if method in {"get_item", "get_skill", "get_pokemon", "get_move", "search_all"}:
+                if method in {"get_item", "get_skill", "get_craft", "get_pokemon", "get_move", "get_ability", "get_shunt", "search_all"}:
                     result = handler(payload.get("name") or payload.get("query") or "")
                 elif method in {"get_status", "get_settings", "list_log_filters"}:
                     result = handler()

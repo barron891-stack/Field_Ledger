@@ -87,6 +87,10 @@ def mark_encountered(conn, kind: str, name: str, seen_at: str | None = None) -> 
     group = " ".join(str(kind or "").split()).casefold()
     if not label or group not in {"item", "pokemon", "skill", "move"}:
         return
+    encountered_names(conn, group)
+    cached_names = connection_state(conn).get("encountered_sets") or {}
+    if label.casefold() in cached_names.get(group, set()):
+        return
     conn.execute(
         """
         INSERT INTO encountered (kind, name, encountered_at)
@@ -99,8 +103,17 @@ def mark_encountered(conn, kind: str, name: str, seen_at: str | None = None) -> 
         "DELETE FROM spoiler_tags WHERE kind = ? AND name = ? COLLATE NOCASE",
         (group, label),
     )
-    connection_state(conn).pop("encountered_sets", None)
-    connection_state(conn).pop("spoiler_sets", None)
+    state = connection_state(conn)
+    cached = state.get("encountered_sets")
+    if isinstance(cached, dict):
+        cached.setdefault(group, set()).add(label.casefold())
+    else:
+        state.pop("encountered_sets", None)
+    spoilers = state.get("spoiler_sets")
+    if isinstance(spoilers, dict):
+        spoilers.get(group, set()).discard(label.casefold())
+    else:
+        state.pop("spoiler_sets", None)
 
 
 def encountered_names(conn, kind: str) -> set[str]:
@@ -119,7 +132,9 @@ def is_encountered(conn, kind: str, name: str) -> bool:
     label = " ".join(str(name or "").split())
     if not label:
         return False
-    return label.casefold() in encountered_names(conn, kind)
+    encountered_names(conn, kind)
+    cached = connection_state(conn).get("encountered_sets") or {}
+    return label.casefold() in cached.get(kind, set())
 
 
 def tag_spoiler(conn, kind: str, name: str, source: str = "import") -> None:

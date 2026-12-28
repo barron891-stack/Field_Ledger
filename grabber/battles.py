@@ -216,11 +216,45 @@ def _partial_item(lines: list[str]) -> str:
     return item
 
 
-def recover_battle_items(conn) -> int:
+def _related_battle_ids(conn, only_ids: set[int] | None) -> set[int] | None:
+    """Include other rows from the same combat-log picture as the saved fight."""
+    if only_ids is None:
+        return None
+    targets = {int(event_id) for event_id in only_ids}
+    if not targets:
+        return targets
+    shots: set[str] = set()
+    rows = list(
+        conn.execute(
+            "SELECT id, fields_json, evidence FROM events WHERE kind = 'battle'"
+        )
+    )
+    for row in rows:
+        if int(row["id"]) not in targets:
+            continue
+        fields = _fields(row)
+        shot = str(fields.get("screenshot") or row["evidence"] or "")
+        if shot:
+            shots.add(shot)
+        source = fields.get("source_battle_id")
+        if source:
+            targets.add(int(source))
+    if not shots:
+        return targets
+    for row in rows:
+        fields = _fields(row)
+        shot = str(fields.get("screenshot") or row["evidence"] or "")
+        if shot and shot in shots:
+            targets.add(int(row["id"]))
+    return targets
+
+
+def recover_battle_items(conn, only_ids: set[int] | None = None) -> int:
     """Read missed item lines from saved combat-log crops."""
     added = 0
     known_items = set()
     shot_battle: dict[str, dict] = {}
+    targets = _related_battle_ids(conn, only_ids)
     for row in conn.execute(
         "SELECT id, kind, subject, summary, fields_json, evidence FROM events WHERE kind = 'battle' ORDER BY id"
     ):
@@ -234,6 +268,8 @@ def recover_battle_items(conn) -> int:
             )
         shot = fields.get("screenshot") or row["evidence"]
         if shot and _is_xp_battle(row, fields):
+            if targets is not None and int(row["id"]) not in targets:
+                continue
             shot_battle[str(shot)] = {
                 "id": int(row["id"]),
                 "fields": fields,
@@ -387,7 +423,7 @@ def _wild_from_nearby_fight(battles, row, previous_xp_at: str | None) -> list[st
     return names
 
 
-def associate_battles(conn) -> int:
+def associate_battles(conn, only_ids: set[int] | None = None) -> int:
     """Mark battle XP as wild or trainer and save the route."""
     trackers = _tracker_increases(conn)
     battles = list(
@@ -400,6 +436,7 @@ def associate_battles(conn) -> int:
             """
         )
     )
+    targets = _related_battle_ids(conn, only_ids)
     shot_battle: dict[str, dict] = {}
     for row in battles:
         fields = _fields(row)
@@ -410,6 +447,10 @@ def associate_battles(conn) -> int:
     previous_xp_at = None
     for row in battles:
         fields = _fields(row)
+        if targets is not None and int(row["id"]) not in targets:
+            if _is_xp_battle(row, fields):
+                previous_xp_at = row["created_at"]
+            continue
         shot = str(fields.get("screenshot") or "")
         linked = shot_battle.get(shot)
         origin = fields.get("source_battle_id") or row["id"]
@@ -521,9 +562,12 @@ def associate_battles(conn) -> int:
     return updated
 
 
-def drop_bad_battle_items(conn) -> int:
+def drop_bad_battle_items(conn, only_ids: set[int] | None = None) -> int:
     doomed = []
+    targets = _related_battle_ids(conn, only_ids)
     for row in conn.execute("SELECT id, kind, status, summary, fields_json, evidence FROM events WHERE kind = 'battle'"):
+        if targets is not None and int(row["id"]) not in targets:
+            continue
         fields = _fields(row)
         item = str(fields.get("item") or "")
         summary = str(row["summary"] or "")
@@ -674,11 +718,55 @@ def store_battle_loot(
     return []
 
 
+def recent_catch_battle_ids(conn, within_seconds: int = 90) -> list[int]:
+    """Raw catch rows that a tracker update just after the fight can still correct."""
+    found: list[int] = []
+    now = datetime.now(timezone.utc)
+    for row in conn.execute(
+        """
+        SELECT id, kind, subject, fields_json, created_at, status
+        FROM events
+        WHERE kind = 'battle' AND status = 'raw'
+        ORDER BY id DESC
+        """
+    ):
+        fields = _fields(row)
+        if not _is_catch_battle(row, fields):
+            continue
+        stamp = _when(row["created_at"])
+        if stamp is None:
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        age = (now - stamp).total_seconds()
+        if age > within_seconds:
+            break
+        found.append(int(row["id"]))
+    return found
+
+
 def refresh_battles(conn) -> None:
     associate_battles(conn)
     recover_battle_items(conn)
     drop_bad_battle_items(conn)
     associate_battles(conn)
+
+
+def refresh_saved_battles(conn, event_ids) -> None:
+    """Link the fight Watch just saved, without rebuilding the rest of the battle log."""
+    ids = {int(event_id) for event_id in event_ids if event_id}
+    if not ids:
+        return
+    associate_battles(conn, ids)
+    before = conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
+    recover_battle_items(conn, ids)
+    recovered = {
+        int(row["id"])
+        for row in conn.execute("SELECT id FROM events WHERE kind = 'battle' AND id > ?", (before,))
+    }
+    linked = ids | recovered
+    drop_bad_battle_items(conn, linked)
+    associate_battles(conn, linked)
 
 
 def battle_item_rows(conn) -> list[dict]:

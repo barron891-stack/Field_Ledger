@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -40,14 +41,21 @@ def thumb_folder(db_path: Path) -> Path:
 def is_item_thumbnail(path: Path, db_path: Path) -> bool:
     """Item icons live apart from harvest screenshots and stay after those pictures are removed."""
     try:
-        resolved = path.resolve()
-        folder = thumb_folder(db_path).resolve()
+        resolved = os.path.normcase(os.path.abspath(path))
+        folder = os.path.normcase(os.path.abspath(thumb_folder(db_path)))
     except OSError:
         return False
-    return resolved.parent == folder or folder in resolved.parents
+    parent = os.path.dirname(resolved)
+    return parent == folder or parent.startswith(folder + os.sep)
 
 
 _GENERIC_PLACES = {"johto", "johto overworld"}
+
+
+def is_pokemon_center(location: str) -> bool:
+    """Pokémon Centers are instanced rooms. They have no spawns and no harvests."""
+    place = " ".join(named_place(location).casefold().replace("é", "e").split())
+    return place == "pokemon center" or place.endswith(" pokemon center")
 
 
 def named_place(subject: str, summary: str = "") -> str:
@@ -121,13 +129,16 @@ def location_before(conn, event_id: int) -> str:
     A Johto overworld load means the player left that cave or building, so the
     earlier indoor map is not used. The previous outdoor route stays in use.
     """
-    # A later backfill or restart must not undo a failed live HUD check.
+    # A later backfill or restart must not undo a failed live HUD check,
+    # and must not guess a route for a tracker count the grabber did not watch.
     row = conn.execute(
-        "SELECT fields_json FROM events WHERE id = ? AND instr(fields_json, 'location_unverified')",
+        "SELECT fields_json FROM events WHERE id = ?",
         (event_id,),
     ).fetchone()
-    if row is not None and _event_fields(row).get("location_unverified"):
-        return ""
+    if row is not None:
+        fields = _event_fields(row)
+        if fields.get("location_unverified") or fields.get("location_unobserved"):
+            return ""
     place, _source = location_source_before(conn, event_id)
     return place
 
@@ -224,6 +235,8 @@ def stamp_harvest_location(conn, event_id: int) -> str:
     if row is None or row["kind"] != "xp":
         return ""
     location = location_before(conn, event_id)
+    if is_pokemon_center(location):
+        location = ""
     try:
         fields = json.loads(row["fields_json"] or "{}")
     except json.JSONDecodeError:
@@ -269,8 +282,10 @@ def backfill_harvest_locations(conn) -> int:
             fields = {}
         location = fields.get("location") if isinstance(fields, dict) else ""
         current = location_before(conn, int(row["id"]))
+        if is_pokemon_center(str(current or "")):
+            current = ""
         marker = f"Found at {location}." if location else ""
-        if location and location == current and marker in (row["summary"] or ""):
+        if location and not is_pokemon_center(str(location)) and location == current and marker in (row["summary"] or ""):
             continue
         if not location and not current and "Found at " not in (row["summary"] or ""):
             continue
@@ -377,6 +392,10 @@ def save_item_record(
             saved_license,
         ),
     )
+    if shops is not None:
+        from grabber.store import connection_state
+
+        connection_state(conn).pop("wiki_store_names", None)
     conn.commit()
 
 
@@ -498,16 +517,36 @@ def fill_base_thumbnails_from_quality(conn, db_path: Path) -> int:
     return filled
 
 
+def _same_saved_path(saved: str, dest: Path) -> bool:
+    """Windows can spell the same thumbnail path with a different drive-letter case."""
+    if not saved:
+        return False
+    try:
+        return os.path.normcase(os.path.abspath(saved)) == os.path.normcase(os.path.abspath(dest))
+    except OSError:
+        return saved == str(dest)
+
+
 def keep_item_thumbnails(conn, db_path: Path) -> int:
     """Copy saved item icons into item_thumbs and restore a missing path when the file is still there."""
     kept = 0
+    folder = thumb_folder(db_path)
+    present = set()
+    try:
+        present = {entry.name.casefold() for entry in folder.iterdir() if entry.is_file()}
+    except OSError:
+        present = set()
     rows = conn.execute(
         "SELECT item, description, thumbnail, wiki_page, thumbnail_source, thumbnail_rank FROM item_info"
     ).fetchall()
     for row in rows:
         item = row["item"]
         thumbnail = row["thumbnail"] or ""
-        dest = thumbnail_dest(db_path, item)
+        safe = _SAFE_NAME.sub("", item).strip() or "item"
+        dest = folder / f"{safe}.png"
+        dest_name = dest.name.casefold()
+        if dest_name in present and _same_saved_path(thumbnail, dest):
+            continue
         source_path = Path(thumbnail) if thumbnail else None
         if source_path is not None and source_path.is_file():
             try:
@@ -526,7 +565,7 @@ def keep_item_thumbnails(conn, db_path: Path) -> int:
                     thumbnail_rank=int(row["thumbnail_rank"] or 0),
                 )
                 kept += 1
-            elif thumbnail != str(dest):
+            elif not _same_saved_path(thumbnail, dest):
                 save_item_record(
                     conn,
                     item,
@@ -538,7 +577,7 @@ def keep_item_thumbnails(conn, db_path: Path) -> int:
                 )
                 kept += 1
             continue
-        if dest.is_file():
+        if dest_name in present:
             save_item_record(
                 conn,
                 item,
@@ -827,7 +866,7 @@ def parse_shops(value) -> list[dict]:
 
 def parse_buy_cost(value) -> int | None:
     """Read a typed shop price such as 250000 or 250,000."""
-    text = str(value or "").strip().replace(",", "").replace("₱", "").replace("$", "")
+    text = str(value or "").strip().replace(",", "").replace("¥", "").replace("₱", "").replace("$", "")
     if not text:
         return None
     if not text.isdigit():
@@ -1091,6 +1130,12 @@ def _market_item(item: str) -> bool:
 
 
 def _wiki_store_names(conn) -> list[str]:
+    from grabber.store import connection_state
+
+    state = connection_state(conn)
+    cached = state.get("wiki_store_names")
+    if isinstance(cached, list):
+        return cached
     names = []
     try:
         rows = conn.execute("SELECT title FROM wiki_pages")
@@ -1114,6 +1159,7 @@ def _wiki_store_names(conn) -> list[str]:
                 names.append(store)
     except Exception:
         pass
+    state["wiki_store_names"] = names
     return names
 
 
@@ -1186,9 +1232,20 @@ def remember_loot_icons(conn, db_path: Path, event_id: int) -> int:
     drops = _drops_from_fields(fields)
     if not shot or not drops:
         return 0
+    if fields.get("loot_icons_checked"):
+        return 0
     if not any(_can_take_loot_thumbnail(item_record(conn, drop["item"])) for drop in drops):
         return 0
-    return remember_loot_icons_from_shot(conn, db_path, drops, Path(shot))
+    shot_path = Path(shot)
+    if not shot_path.is_file():
+        return 0
+    filled = remember_loot_icons_from_shot(conn, db_path, drops, shot_path)
+    fields["loot_icons_checked"] = True
+    conn.execute(
+        "UPDATE events SET fields_json = ? WHERE id = ?",
+        (json.dumps(fields, ensure_ascii=False), event_id),
+    )
+    return filled
 
 
 def remember_loot_icons_for(conn, db_path: Path, event_ids: list[int]) -> int:
@@ -1200,6 +1257,18 @@ def remember_loot_icons_for(conn, db_path: Path, event_ids: list[int]) -> int:
 
 def backfill_loot_thumbnails(conn, db_path: Path) -> int:
     """Fill missing item thumbnails from loot pictures that are still saved."""
+    ready: dict[str, bool] = {}
+
+    def needs_icon(item: str) -> bool:
+        key = item.casefold()
+        if not key:
+            return False
+        cached = ready.get(key)
+        if cached is None:
+            cached = _can_take_loot_thumbnail(item_record(conn, item))
+            ready[key] = cached
+        return cached
+
     rows = conn.execute(
         """
         SELECT id, fields_json FROM events
@@ -1213,9 +1282,16 @@ def backfill_loot_thumbnails(conn, db_path: Path) -> int:
             fields = json.loads(row["fields_json"] or "{}")
         except json.JSONDecodeError:
             continue
-        if not isinstance(fields, dict) or not fields.get("loot_screenshot"):
+        if not isinstance(fields, dict) or not fields.get("loot_screenshot") or fields.get("loot_icons_checked"):
             continue
-        filled += remember_loot_icons(conn, db_path, int(row["id"]))
+        drops = _drops_from_fields(fields)
+        if not drops or not any(needs_icon(str(drop.get("item") or "")) for drop in drops):
+            continue
+        added = remember_loot_icons(conn, db_path, int(row["id"]))
+        if added:
+            for drop in drops:
+                ready.pop(str(drop.get("item") or "").casefold(), None)
+        filled += added
     return filled
 
 

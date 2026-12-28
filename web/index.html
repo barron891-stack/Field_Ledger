@@ -35,12 +35,18 @@
         </section>
       </div>
       <div class="top-actions">
-        <span class="pill gold" id="mode-pill">Editor</span>
+        <button class="pill" id="tour-pill" type="button" data-start-tour="1">Tour</button>
+        <button class="pill gold" id="mode-pill" type="button" aria-haspopup="dialog">Editor</button>
         <button class="pill live" id="watch-pill" type="button">Watching</button>
         <button class="pill" id="spoiler-pill" type="button">Hide Spoilers</button>
         <button class="pill gold" id="publish-pill" type="button">Publish</button>
       </div>
     </header>
+    <div class="tour-notice" id="tour-notice" hidden>
+      <span>New to Field Ledger? Take the guided tour of the window.</span>
+      <button class="pill gold" type="button" data-start-tour="1">Start tour</button>
+      <button class="tour-notice-close" type="button" data-dismiss-tour="1" aria-label="Dismiss tour message">Dismiss</button>
+    </div>
 
     <aside class="sidebar">
       <nav id="nav">
@@ -48,8 +54,11 @@
         <button data-view="logs">Log</button>
         <button data-view="items">Items</button>
         <button data-view="skills">Skills</button>
+        <button data-view="crafting">Crafting</button>
         <button data-view="pokemon">Pokémon</button>
+        <button data-view="shunting">Shunting</button>
         <button data-view="moves">Move Sets</button>
+        <button data-view="abilities">Abilities</button>
         <button data-view="drafts">Drafts</button>
       </nav>
     </aside>
@@ -121,6 +130,7 @@
     <div class="modal-card" id="modal-card"></div>
   </div>
   <script src="js/api.js"></script>
+  <script src="js/tour.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

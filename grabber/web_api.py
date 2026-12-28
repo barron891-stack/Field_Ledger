@@ -27,11 +27,23 @@ class GrabberApi:
     def get_item(self, name: str) -> dict:
         return self.session.get_item(name)
 
+    def wiki_pages(self, options: dict | None = None) -> list[str]:
+        return self.session.wiki_pages(options)
+
+    def wiki_page_hint(self, options: dict | None = None) -> dict:
+        return self.session.wiki_page_hint(options)
+
     def list_skills(self, options: dict | None = None) -> list[dict]:
         return self.session.list_skills(options)
 
     def get_skill(self, name: str) -> dict:
         return self.session.get_skill(name)
+
+    def list_crafts(self, options: dict | None = None) -> list[dict]:
+        return self.session.list_crafts(options)
+
+    def get_craft(self, name: str) -> dict:
+        return self.session.get_craft(name)
 
     def list_pokemon(self, options: dict | None = None) -> list[dict]:
         return self.session.list_pokemon(options)
@@ -39,11 +51,44 @@ class GrabberApi:
     def get_pokemon(self, name: str) -> dict:
         return self.session.get_pokemon(name)
 
+    def save_pokemon_spawn_note(self, options: dict | None = None) -> dict:
+        return web_actions.save_pokemon_spawn_note(self.session, options)
+
+    def add_pokemon_note(self, options: dict | None = None) -> dict:
+        return web_actions.add_pokemon_note(self.session, options)
+
+    def save_pokemon_note(self, options: dict | None = None) -> dict:
+        return web_actions.save_pokemon_note(self.session, options)
+
+    def delete_pokemon_note(self, options: dict | None = None) -> dict:
+        return web_actions.delete_pokemon_note(self.session, options)
+
+    def list_shunts(self, options: dict | None = None) -> list[dict]:
+        return self.session.list_shunts(options)
+
+    def get_shunt(self, name: str) -> dict:
+        return self.session.get_shunt(name)
+
+    def start_shunt(self, options: dict | None = None) -> dict:
+        return web_actions.start_shunt(self.session, options)
+
+    def stop_shunt(self, options: dict | None = None) -> dict:
+        return web_actions.stop_shunt(self.session, options)
+
+    def adjust_shunt(self, options: dict | None = None) -> dict:
+        return web_actions.adjust_shunt(self.session, options)
+
     def list_moves(self, options: dict | None = None) -> list[dict]:
         return self.session.list_moves(options)
 
     def get_move(self, name: str) -> dict:
         return self.session.get_move(name)
+
+    def list_abilities(self, options: dict | None = None) -> list[dict]:
+        return self.session.list_abilities(options)
+
+    def get_ability(self, name: str) -> dict:
+        return self.session.get_ability(name)
 
     def list_locations(self, options: dict | None = None) -> list[dict]:
         return self.session.list_locations(options)
@@ -91,6 +136,12 @@ class GrabberApi:
 
     def note_form_meta(self, options: dict | None = None) -> dict:
         return web_actions.note_form_meta(self.session)
+
+    def dismiss_loot_notice(self, options: dict | None = None) -> dict:
+        return web_actions.dismiss_loot_notice(self.session, options)
+
+    def dismiss_tour_notice(self, options: dict | None = None) -> dict:
+        return web_actions.dismiss_tour_notice(self.session, options)
 
     def open_data_folder(self, options: dict | None = None) -> dict:
         return web_actions.open_data_folder(self.session, options)
@@ -151,11 +202,23 @@ class GrabberApi:
     def publish_preview(self, options: dict | None = None) -> dict:
         return web_actions.publish_preview(self.session, options)
 
+    def preview_publish_page(self, options: dict | None = None) -> dict:
+        return web_actions.preview_publish_page(self.session, options)
+
+    def merge_publish_page(self, options: dict | None = None) -> dict:
+        return web_actions.merge_publish_page(self.session, options)
+
     def publish_selected(self, options: dict | None = None) -> dict:
         return web_actions.publish_selected(self.session, options)
 
     def send_confirmed(self, options: dict | None = None) -> dict:
         return web_actions.send_confirmed(self.session, options)
+
+    def open_bot_passwords(self, options: dict | None = None) -> dict:
+        return web_actions.open_bot_passwords(self.session, options)
+
+    def save_browse_sort(self, options: dict | None = None) -> dict:
+        return web_actions.save_browse_sort(self.session, options)
 
     def save_hotkey(self, options: dict | None = None) -> dict:
         return web_actions.save_hotkey(self.session, options)
@@ -180,6 +243,66 @@ class GrabberApi:
 
     def add_seller(self, options: dict | None = None) -> dict:
         return web_actions.add_seller(self.session, options)
+
+    def save_item_layout(self, options: dict | None = None) -> dict:
+        return web_actions.save_item_layout(self.session, options)
+
+    def preview_item_wiki(self, options: dict | None = None) -> dict:
+        return web_actions.preview_item_wiki(self.session, options)
+
+    def check_item_wiki(self, options: dict | None = None) -> dict:
+        return web_actions.check_item_wiki(self.session, options)
+
+    def check_item_errors(self, options: dict | None = None) -> dict:
+        return web_actions.check_item_errors(self.session, options)
+
+    def accept_item_move_fix(self, options: dict | None = None) -> dict:
+        return web_actions.accept_item_move_fix(self.session, options)
+
+    def decline_item_move_fix(self, options: dict | None = None) -> dict:
+        return web_actions.decline_item_move_fix(self.session, options)
+
+    def publish_item(self, options: dict | None = None) -> dict:
+        return web_actions.publish_item(self.session, options)
+
+    def preview_pokemon_wiki(self, options: dict | None = None) -> dict:
+        return web_actions.preview_pokemon_wiki(self.session, options)
+
+    def preview_move_wiki(self, options: dict | None = None) -> dict:
+        return web_actions.preview_move_wiki(self.session, options)
+
+    def check_catalog_wiki(self, options: dict | None = None) -> dict:
+        return web_actions.check_catalog_wiki(self.session, options)
+
+    def check_pokemon_errors(self, options: dict | None = None) -> dict:
+        return web_actions.check_pokemon_errors(self.session, options)
+
+    def check_all_pokemon_errors(self, options: dict | None = None) -> dict:
+        return web_actions.check_all_pokemon_errors(self.session, options)
+
+    def check_all_pokemon_wiki(self, options: dict | None = None) -> dict:
+        return web_actions.check_all_pokemon_wiki(self.session, options)
+
+    def accept_pokemon_move_fix(self, options: dict | None = None) -> dict:
+        return web_actions.accept_pokemon_move_fix(self.session, options)
+
+    def decline_pokemon_move_fix(self, options: dict | None = None) -> dict:
+        return web_actions.decline_pokemon_move_fix(self.session, options)
+
+    def declined_pokemon_moves(self, options: dict | None = None) -> dict:
+        return web_actions.declined_pokemon_moves(self.session, options)
+
+    def undo_declined_pokemon_move(self, options: dict | None = None) -> dict:
+        return web_actions.undo_declined_pokemon_move(self.session, options)
+
+    def check_move_errors(self, options: dict | None = None) -> dict:
+        return web_actions.check_move_errors(self.session, options)
+
+    def check_all_move_errors(self, options: dict | None = None) -> dict:
+        return web_actions.check_all_move_errors(self.session, options)
+
+    def publish_catalog_page(self, options: dict | None = None) -> dict:
+        return web_actions.publish_catalog_page(self.session, options)
 
     def remove_seller(self, options: dict | None = None) -> dict:
         return web_actions.remove_seller(self.session, options)

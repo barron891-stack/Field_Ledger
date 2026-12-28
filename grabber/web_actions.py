@@ -12,20 +12,22 @@ from datetime import datetime
 from pathlib import Path
 
 from grabber.battles import associate_battles, refresh_battles
-from grabber.drafts import draft_catalog
 from grabber.export import export_packs, refresh_harvest_sheet
 from grabber.hotkey import parse_hotkey
 from grabber.items import (
     add_item_shop,
+    add_shop_service,
     delete_item,
     fill_base_thumbnails_from_quality,
     is_item_thumbnail,
+    item_found_record,
     item_record,
     keep_item_thumbnails,
     known_locations,
     location_source_before,
     location_visit_ids,
     named_place,
+    parse_buy_cost,
     remember_loot_icons_for,
     remove_item_shop,
     rename_item,
@@ -102,13 +104,13 @@ from grabber.wiki_publish import (
     MEDIA_LICENSE_LABELS,
     Wiki,
     copyright_item_names,
-    plan_publish,
+    publish_page_preview,
     publish_plan,
     publish_total,
     resolve_media_license,
 )
 from grabber.xp_watch import apply_loot_edit
-from grabber.items import fill_empty_item_wiki_pages, confirmed_item_catalog
+from grabber.items import fill_empty_item_wiki_pages
 
 KINDS = ("encounter", "loot", "craft", "xp", "shop", "note")
 AUTO_SHOTS = (
@@ -555,6 +557,7 @@ def set_picture_retention(session, options: dict | None = None) -> dict:
     with session._lock:
         set_setting(session.conn, "picture_retention", key)
         removed = expire_player_pictures(session.conn, session.db_path.parent / "screenshots", session.db_path)
+    session.note_picture_schedule()
     label = {"1h": "1 hour", "1d": "1 day", "3d": "3 days"}[key]
     if player_mode(session.conn):
         return _ok(f"Player pictures are kept for {label}. Removed {removed}.")
@@ -566,6 +569,7 @@ def set_preserve_photos(session, options: dict | None = None) -> dict:
     with session._lock:
         set_setting(session.conn, "preserve_editor_photos", "1" if enabled else "0")
         removed = expire_player_pictures(session.conn, session.db_path.parent / "screenshots", session.db_path)
+    session.note_picture_schedule()
     if enabled:
         return _ok("Editor photos are preserved in Player mode.")
     return _ok(f"Editor photos can expire in Player mode. Removed {removed}.")
@@ -681,8 +685,9 @@ def publish_preview(session, options: dict | None = None) -> dict:
     if not saved_username():
         return _fail("Sign in with Wiki login before publishing.")
     try:
-        with session._lock:
-            plan = plan_publish(session.conn, session._index or title_index(session.conn))
+        with _busy(session, "Checking pages ready to publish..."):
+            with session._lock:
+                plan = session.publish_plan_locked()
     except Exception as exc:  # noqa: BLE001
         return _fail(str(exc))
     ready = {key: list(plan.get(key) or []) for key in PUBLISH_KEYS}
@@ -702,20 +707,38 @@ def publish_preview(session, options: dict | None = None) -> dict:
     }
 
 
+def publish_progress_text(done: int, total: int, current: str = "") -> str:
+    """Status line for a wiki publish, including the current page and percent."""
+    percent = int(round((done / total) * 100)) if total else 100
+    text = f"Publishing wiki item pages... {done} of {total} completed. {percent}%"
+    if current and done < total:
+        text = f"Publishing wiki item pages... {current}. {done} of {total} completed. {percent}%"
+    return text
+
+
 def publish_selected(session, options: dict | None = None) -> dict:
     if player_mode(session.conn):
         return _fail("Publish wiki changes is available in Editor mode.")
     chosen = {key: list((options or {}).get(key) or []) for key in PUBLISH_KEYS}
-    if publish_total(chosen) == 0:
+    total = publish_total(chosen)
+    if total == 0:
         return _fail("Choose at least one page to publish.")
     hold = (options or {}).get("hold_spoilers")
     if hold is not None:
         with session._lock:
             set_hold_back_spoilers(session.conn, bool(hold))
-    with _busy(session, "Publishing wiki changes..."):
+    with _busy(session, publish_progress_text(0, total)):
         try:
             with session._lock:
-                result = publish_plan(session.conn, chosen)
+                overrides = (options or {}).get("overrides") or {}
+                if not isinstance(overrides, dict):
+                    overrides = {}
+
+                def note_progress(done: int, total: int, current: str = "") -> None:
+                    session.watch_message = publish_progress_text(done, total, current)
+
+                result = publish_plan(session.conn, chosen, progress=note_progress, overrides=overrides)
+                session.clear_publish_plan()
         except Exception as exc:  # noqa: BLE001
             session.watch_message = str(exc)
             return _fail(str(exc))
@@ -739,7 +762,13 @@ def send_confirmed(session, options: dict | None = None) -> dict:
         return _fail(str(exc))
     opened = open_share_draft(zip_path, count, sender)
     extra = "" if opened == "outlook" else f" Attach this file before sending: {zip_path}"
-    return _ok(f"Packed {count} confirmed rows into {zip_path}.{extra}", zip_path=str(zip_path))
+    from grabber.share import SHARE_EMAIL
+
+    return _ok(
+        f"Packed {count} confirmed rows into {zip_path}.{extra}",
+        zip_path=str(zip_path),
+        share_email=SHARE_EMAIL,
+    )
 
 
 def save_hotkey(session, options: dict | None = None) -> dict:
@@ -769,17 +798,22 @@ def save_item(session, options: dict | None = None) -> dict:
     name = " ".join(str(options.get("item") or "").split())
     if not name:
         return _fail("Choose an item first.")
-    value_text = str(options.get("sell_value") or "").strip().replace(",", "")
+    value_text = str(options.get("sell_value") or "").strip().replace(",", "").replace("¥", "")
     if value_text and not value_text.isdigit():
         return _fail("Value needs to be a whole number.")
     with session._lock:
         record = item_record(session.conn, name)
+        wiki_page = str(options.get("wiki_page") or record["wiki_page"] or name).strip()
+        if wiki_page.casefold() == "match name":
+            from grabber.wiki_index import canonical_title, title_index
+
+            wiki_page = canonical_title(name, title_index(session.conn))
         save_item_record(
             session.conn,
             name,
             description=str(options.get("description") or ""),
             thumbnail=record["thumbnail"],
-            wiki_page=str(options.get("wiki_page") or record["wiki_page"] or name),
+            wiki_page=wiki_page or record["wiki_page"] or name,
             category=str(options.get("category") or ""),
             sell_value=int(value_text) if value_text else None,
             clear_value=not value_text,
@@ -875,10 +909,18 @@ def clear_item_picture(session, options: dict | None = None) -> dict:
 
 def add_seller(session, options: dict | None = None) -> dict:
     options = options or {}
-    cost_text = str(options.get("cost") or "").strip()
-    cost = int(cost_text) if cost_text.isdigit() else None
     try:
+        cost = parse_buy_cost(options.get("cost"))
         with session._lock:
+            if options.get("service"):
+                saved = add_shop_service(
+                    session.conn,
+                    str(options.get("item") or ""),
+                    str(options.get("store") or ""),
+                    cost,
+                    f"{str(options.get('item') or '').strip()} is a purchase unlock, not an inventory item.",
+                )
+                return _ok(f"Saved {saved} as a shop unlock.", item=saved, service=True)
             saved = add_item_shop(session.conn, str(options.get("item") or ""), str(options.get("store") or ""), cost)
     except ValueError as exc:
         return _fail(str(exc))
@@ -999,6 +1041,70 @@ def save_pokedex(session, options: dict | None = None) -> dict:
     return _ok(f"Saved Pokédex details for {saved}.", species=saved)
 
 
+def save_pokemon_spawn_note(session, options: dict | None = None) -> dict:
+    from grabber.pokemon_notes import save_spawn_note
+
+    options = options or {}
+    try:
+        with session._lock:
+            saved = save_spawn_note(
+                session.conn,
+                str(options.get("species") or ""),
+                str(options.get("location") or ""),
+                str(options.get("method") or ""),
+                str(options.get("note") or ""),
+            )
+    except ValueError as exc:
+        return _fail(str(exc))
+    return _ok(f"Saved a local note for {saved}.", species=saved)
+
+
+def add_pokemon_note(session, options: dict | None = None) -> dict:
+    from grabber.pokemon_notes import add_free_note
+
+    options = options or {}
+    try:
+        with session._lock:
+            saved = add_free_note(session.conn, str(options.get("species") or ""), str(options.get("note") or ""))
+    except ValueError as exc:
+        return _fail(str(exc))
+    return _ok(f"Saved a local note for {saved}.", species=saved)
+
+
+def save_pokemon_note(session, options: dict | None = None) -> dict:
+    from grabber.pokemon_notes import save_free_note
+
+    options = options or {}
+    try:
+        with session._lock:
+            saved = save_free_note(session.conn, int(options.get("id") or 0), str(options.get("note") or ""))
+    except (TypeError, ValueError) as exc:
+        return _fail(str(exc))
+    return _ok(f"Saved a local note for {saved}.", species=saved)
+
+
+def delete_pokemon_note(session, options: dict | None = None) -> dict:
+    from grabber.pokemon_notes import delete_free_note, save_spawn_note
+
+    options = options or {}
+    try:
+        with session._lock:
+            if options.get("spawn_key"):
+                location, _, method = str(options.get("spawn_key") or "").partition("\t")
+                saved = save_spawn_note(
+                    session.conn,
+                    str(options.get("species") or ""),
+                    location,
+                    method,
+                    "",
+                )
+            else:
+                saved = delete_free_note(session.conn, int(options.get("id") or 0))
+    except (TypeError, ValueError) as exc:
+        return _fail(str(exc))
+    return _ok(f"Deleted a local note for {saved}.", species=saved)
+
+
 def delete_saved_pokemon(session, options: dict | None = None) -> dict:
     species = str((options or {}).get("species") or "")
     with session._lock:
@@ -1043,12 +1149,58 @@ def delete_saved_move(session, options: dict | None = None) -> dict:
 def get_draft(session, options: dict | None = None) -> dict:
     title = str((options or {}).get("title") or "")
     kind = str((options or {}).get("kind") or "")
-    with session._lock:
-        drafts = draft_catalog(session.conn, session._index or title_index(session.conn))
-    for row in drafts:
-        if row.get("title") == title and (not kind or row.get("kind") == kind):
-            return row
-    return {}
+    return session.draft_page(title, kind)
+
+
+def merge_publish_page(session, options: dict | None = None) -> dict:
+    if player_mode(session.conn):
+        return _fail("Publish wiki changes is available in Editor mode.")
+    from grabber.wiki_text import merge_item_page
+
+    key = str((options or {}).get("key") or "")
+    title = str((options or {}).get("title") or "")
+    choices = (options or {}).get("choices") or {}
+    if key not in {"creates", "updates"}:
+        return _fail("Merge is available for item pages.")
+    if not isinstance(choices, dict):
+        return _fail("Choose which item details to keep.")
+    try:
+        with session._lock:
+            from grabber.wiki_cache import cached_item
+            from grabber.wiki_text import wiki_item_source
+
+            preview = publish_page_preview(
+                session.conn,
+                key,
+                title,
+                session.publish_observations_locked(),
+            )
+            snapshot = cached_item(session.conn, title)
+            current = snapshot["wikitext"] if snapshot and not snapshot.get("missing") else ""
+            text = merge_item_page(wiki_item_source(current), preview.get("proposed") or "", choices)
+    except Exception as exc:  # noqa: BLE001
+        return _fail(str(exc))
+    return {"ok": True, "text": text}
+
+
+def preview_publish_page(session, options: dict | None = None) -> dict:
+    if player_mode(session.conn):
+        return _fail("Publish wiki changes is available in Editor mode.")
+    key = str((options or {}).get("key") or "")
+    title = str((options or {}).get("title") or "")
+    try:
+        with session._lock:
+            preview = publish_page_preview(
+                session.conn,
+                key,
+                title,
+                session.publish_observations_locked(),
+            )
+    except Exception as exc:  # noqa: BLE001
+        return _fail(str(exc))
+    if not preview:
+        return _fail("Choose a checked page to view.")
+    return {"ok": True, **preview}
 
 
 def compare_draft(session, options: dict | None = None) -> dict:
@@ -1123,6 +1275,303 @@ def license_labels() -> list[str]:
     return list(MEDIA_LICENSE_LABELS)
 
 
+def save_item_layout(session, options: dict | None = None) -> dict:
+    from grabber.store import set_setting
+
+    options = options or {}
+    with session._lock:
+        if "category" in options:
+            set_setting(session.conn, "item_category_filter", str(options.get("category") or "All categories"))
+        if "sort" in options:
+            set_setting(session.conn, "item_sort_column", str(options.get("sort") or "item"))
+        if "reverse" in options:
+            set_setting(session.conn, "item_sort_reverse", "1" if options.get("reverse") else "0")
+        if "split" in options:
+            try:
+                split = int(options.get("split") or 0)
+            except (TypeError, ValueError):
+                split = 0
+            if split >= 240:
+                set_setting(session.conn, "item_split", str(split))
+        if isinstance(options.get("columns"), dict):
+            widths = {}
+            for key, value in options["columns"].items():
+                try:
+                    width = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if width >= 36:
+                    widths[str(key)] = width
+            set_setting(session.conn, "item_column_widths", json.dumps(widths))
+        if isinstance(options.get("fields"), dict):
+            heights = {}
+            for key, value in options["fields"].items():
+                try:
+                    height = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if 48 <= height <= 480:
+                    heights[str(key)] = height
+            set_setting(session.conn, "item_field_heights", json.dumps(heights))
+        session.conn.commit()
+    return _ok("Saved the Items layout.")
+
+
+def preview_item_wiki(session, options: dict | None = None) -> dict:
+    from grabber.review import clean_description
+    from grabber.skills import item_skill_unlocks
+    from grabber.wiki_cache import cached_item
+    from grabber.wiki_text import (
+        item_image_name,
+        item_page_text,
+        keep_wiki_item_extras,
+        publish_item_types,
+    )
+
+    name = " ".join(str((options or {}).get("item") or "").split())
+    if not name:
+        return _fail("Choose an item first.")
+    with session._lock:
+        record = item_record(session.conn, name)
+        found = item_found_record(session.conn, name)
+        snapshot = cached_item(session.conn, name)
+        current = ""
+        if snapshot and snapshot.get("wikitext"):
+            current = snapshot["wikitext"]
+        item_type, wiki_category = publish_item_types(record["category"], current)
+        proposed = item_page_text(
+            name,
+            clean_description(record["description"]),
+            item_type,
+            record["sell_value"],
+            record["shops"],
+            item_image_name(name, record["thumbnail"]),
+            wiki_category,
+            found.get("found_places") or [],
+            found.get("battle_loot") or [],
+            item_skill_unlocks(session.conn, name),
+        )
+        if current:
+            proposed = keep_wiki_item_extras(proposed, current)
+        elif snapshot and snapshot.get("missing"):
+            current = "This page is not on the wiki yet."
+        else:
+            current = "Wiki text has not been checked yet. Use Wiki → Update wiki pages."
+    return {"ok": True, "title": name, "proposed": proposed, "current": current}
+
+
+def check_item_wiki(session, options: dict | None = None) -> dict:
+    from grabber.wiki_cache import cached_item, refresh_item_snapshots
+
+    name = " ".join(str((options or {}).get("item") or "").split())
+    if not name:
+        return _fail("Choose an item first.")
+    with _busy(session, f"Checking the wiki page for {name}..."):
+        try:
+            with session._lock:
+                refresh_item_snapshots(session.conn, [name])
+                snapshot = cached_item(session.conn, name)
+        except Exception as exc:  # noqa: BLE001
+            session.watch_message = str(exc)
+            return _fail(str(exc))
+    if snapshot is None:
+        return _fail(f"Wiki check for {name} did not save a result.")
+    if snapshot.get("missing"):
+        return _ok(f"{name} is not on the wiki yet.")
+    return _ok(f"Checked the wiki page for {name}.")
+
+
+def check_item_errors(session, options: dict | None = None) -> dict:
+    from grabber.review import declined_move_words, item_review_flags, misspelled_item_moves
+
+    name = " ".join(str((options or {}).get("item") or "").split())
+    if not name:
+        return _fail("Choose an item first.")
+    with session._lock:
+        record = item_record(session.conn, name)
+        declined = declined_move_words(session.conn, "item", name)
+        flags = item_review_flags(
+            name,
+            record.get("description") or "",
+            has_thumbnail=bool(record.get("thumbnail")),
+            declined_moves=declined,
+            check_moves=True,
+        )
+        issues = misspelled_item_moves(name, record.get("description") or "", declined)
+        session._error_checks[("item", name.casefold())] = list(flags)
+    if issues:
+        message = f"Found {len(issues)} misspelled move" + ("" if len(issues) == 1 else "s") + "."
+    elif flags:
+        message = "Needs review: " + "; ".join(flags)
+    else:
+        message = "No errors found."
+    return {"ok": True, "message": message, "item": name, "flags": flags, "issues": issues}
+
+
+def accept_item_move_fix(session, options: dict | None = None) -> dict:
+    from grabber.review import apply_item_move_fix, forget_declined_move_fix
+
+    options = options or {}
+    owner = " ".join(str(options.get("item") or "").split())
+    original = " ".join(str(options.get("word") or "").split())
+    replacement = " ".join(str(options.get("replacement") or "").split())
+    if not owner or not original:
+        return _fail("Choose an item first.")
+    if not replacement:
+        return _fail("Enter the correct move.")
+    if replacement == original:
+        return decline_item_move_fix(session, {"item": owner, "word": original})
+    try:
+        with session._lock:
+            record = item_record(session.conn, owner)
+            new_name, new_description = apply_item_move_fix(owner, record.get("description") or "", original, replacement)
+            saved = owner
+            if new_name != owner:
+                saved = rename_item(session.conn, session.db_path, owner, new_name)
+                record = item_record(session.conn, saved)
+                _, new_description = apply_item_move_fix(saved, record.get("description") or "", original, replacement)
+            save_item_record(
+                session.conn,
+                saved,
+                description=new_description,
+                thumbnail=record["thumbnail"],
+                wiki_page=record["wiki_page"],
+                category=record["category"],
+                sell_value=record["sell_value"],
+                shops=record["shops"],
+                media_license=record.get("media_license") or "",
+            )
+            forget_declined_move_fix(session.conn, "item", saved, original)
+            session.conn.commit()
+    except ValueError as exc:
+        return _fail(str(exc))
+    checked = check_item_errors(session, {"item": saved})
+    checked["message"] = f"Changed {original} to {replacement}."
+    checked["item"] = saved
+    return checked
+
+
+def decline_item_move_fix(session, options: dict | None = None) -> dict:
+    from grabber.review import decline_move_fix
+
+    owner = " ".join(str((options or {}).get("item") or "").split())
+    word = " ".join(str((options or {}).get("word") or "").split())
+    if not owner or not word:
+        return _fail("Choose a scanned move first.")
+    with session._lock:
+        decline_move_fix(session.conn, "item", owner, word)
+        session.conn.commit()
+    checked = check_item_errors(session, {"item": owner})
+    checked["message"] = f"Kept {word}."
+    return checked
+
+
+def publish_item(session, options: dict | None = None) -> dict:
+    if player_mode(session.conn):
+        return _fail("Publish wiki changes is available in Editor mode.")
+    name = " ".join(str((options or {}).get("item") or "").split())
+    if not name:
+        return _fail("Choose an item first.")
+    if not saved_username():
+        return _fail("Sign in with Wiki login before publishing.")
+    try:
+        with session._lock:
+            plan = session.publish_plan_locked()
+    except Exception as exc:  # noqa: BLE001
+        return _fail(str(exc))
+    chosen = {key: [] for key in PUBLISH_KEYS}
+    if name in (plan.get("creates") or []):
+        chosen["creates"] = [name]
+    elif name in (plan.get("updates") or []):
+        chosen["updates"] = [name]
+    if publish_total(chosen) == 0:
+        reason = ""
+        for skip in plan.get("skips") or []:
+            if str(skip.get("item") or "").casefold() == name.casefold():
+                reason = str(skip.get("reason") or "")
+                break
+        detail = f"{name} is not ready to publish."
+        if reason:
+            detail += f" {reason}"
+        return _fail(detail)
+    spoiler = False
+    for names in (plan.get("spoilers") or {}).values():
+        if any(str(item).casefold() == name.casefold() for item in names):
+            spoiler = True
+            break
+    if not (options or {}).get("confirm"):
+        prompt = f"Publish {name} to the wiki as {saved_username()}?"
+        if spoiler and hold_back_spoilers(session.conn):
+            prompt = (
+                f"{name} is still tagged as a spoiler because it has not been encountered in game. "
+                f"Publish {name} to the wiki as {saved_username()} anyway?"
+            )
+        return {"ok": True, "needs_confirm": True, "message": prompt, "item": name}
+    return publish_selected(session, chosen)
+
+
+def dismiss_loot_notice(session, options: dict | None = None) -> dict:
+    from grabber.store import set_setting
+
+    with session._lock:
+        set_setting(session.conn, "loot_duration_notice", "1")
+    return _ok("Loot popup notice saved.")
+
+
+def dismiss_tour_notice(session, options: dict | None = None) -> dict:
+    from grabber.store import set_setting
+
+    with session._lock:
+        set_setting(session.conn, "tour_notice", "1")
+    return _ok("Tour message saved.")
+
+
+def start_shunt(session, options: dict | None = None) -> dict:
+    from grabber.shunting import start_shunt as begin_shunt
+
+    name = " ".join(str((options or {}).get("species") or "").split())
+    try:
+        with session._lock:
+            saved = begin_shunt(session.conn, name)
+    except ValueError as exc:
+        return _fail(str(exc))
+    return _ok(f"Started a shunt for {saved}.", species=saved)
+
+
+def stop_shunt(session, options: dict | None = None) -> dict:
+    from grabber.shunting import stop_shunt as end_shunt
+
+    name = " ".join(str((options or {}).get("species") or "").split())
+    try:
+        with session._lock:
+            saved = end_shunt(session.conn, name)
+    except ValueError as exc:
+        return _fail(str(exc))
+    count = int(saved.get("encounters") or 0)
+    return _ok(
+        f"Stopped the {saved['species']} shunt at {count} encounter" + ("" if count == 1 else "s") + ".",
+        species=saved["species"],
+        encounters=count,
+    )
+
+
+def adjust_shunt(session, options: dict | None = None) -> dict:
+    from grabber.shunting import adjust_shunt as change_shunt
+
+    options = options or {}
+    name = " ".join(str(options.get("species") or "").split())
+    try:
+        delta = int(options.get("delta") or 0)
+    except (TypeError, ValueError):
+        return _fail("Adjust needs a whole number.")
+    try:
+        with session._lock:
+            now = change_shunt(session.conn, name, delta)
+    except ValueError as exc:
+        return _fail(str(exc))
+    return _ok(f"Now is {now}.", species=name, now=now)
+
+
 def note_form_meta(session) -> dict:
     with session._lock:
         kinds = list(KINDS)
@@ -1132,3 +1581,372 @@ def note_form_meta(session) -> dict:
             for row in session.conn.execute("SELECT title FROM wiki_pages ORDER BY title")
         ] if session._table("wiki_pages") else []
     return {"kinds": kinds, "auto_shots": [{"id": key, "label": label} for key, label in AUTO_SHOTS], "auto_on": auto, "pages": pages[:2000], "licenses": license_labels()}
+
+
+def open_bot_passwords(session, options: dict | None = None) -> dict:
+    webbrowser.open("https://pokeforce.fandom.com/wiki/Special:BotPasswords")
+    return _ok("Opened the bot passwords page.")
+
+
+def save_browse_sort(session, options: dict | None = None) -> dict:
+    from grabber.store import set_setting
+
+    options = options or {}
+    kind = str(options.get("kind") or "")
+    if kind not in {"pokemon", "move"}:
+        return _fail("Choose Pokémon or Move Sets.")
+    prefix = "pokemon" if kind == "pokemon" else "move"
+    fallback = "dex" if kind == "pokemon" else "name"
+    with session._lock:
+        if "sort" in options:
+            set_setting(session.conn, f"{prefix}_sort_column", str(options.get("sort") or fallback))
+        if "reverse" in options:
+            set_setting(session.conn, f"{prefix}_sort_reverse", "1" if options.get("reverse") else "0")
+        session.conn.commit()
+    return _ok("Saved the sort.")
+
+
+def _wiki_current(session, title: str) -> str:
+    from grabber.wiki_cache import cached_item
+
+    snapshot = cached_item(session.conn, title)
+    if snapshot and snapshot.get("wikitext"):
+        return snapshot["wikitext"]
+    if snapshot and snapshot.get("missing"):
+        return "This page is not on the wiki yet."
+    return "Wiki text has not been checked yet. Use Wiki → Update wiki pages."
+
+
+def preview_pokemon_wiki(session, options: dict | None = None) -> dict:
+    from grabber.drafts import find_observations, pokemon_update_text
+
+    name = " ".join(str((options or {}).get("species") or "").split())
+    if not name:
+        return _fail("Choose a Pokémon first.")
+    with session._lock:
+        observations = find_observations(session.conn)
+        entry = (observations.get("pokemon") or {}).get(name) or {"routes": [], "battle": [], "pokedex": {}}
+        current = _wiki_current(session, name)
+        proposed = pokemon_update_text(
+            "" if current.startswith("This page") or current.startswith("Wiki text") else current,
+            name,
+            entry.get("routes") or [],
+            entry.get("battle") or [],
+            entry.get("pokedex") or {},
+            session.conn,
+        )
+    return {"ok": True, "title": name, "proposed": proposed, "current": current}
+
+
+def preview_move_wiki(session, options: dict | None = None) -> dict:
+    from grabber.moves import default_move_wiki_page, move_record
+    from grabber.wiki_text import move_page_text
+
+    name = " ".join(str((options or {}).get("move") or "").split())
+    if not name:
+        return _fail("Choose a move first.")
+    with session._lock:
+        record = move_record(session.conn, name)
+        if not record.get("name"):
+            return _fail("Choose a move first.")
+        title = record.get("wiki_page") or default_move_wiki_page(session.conn, record["name"])
+        if title.casefold() == record["name"].casefold():
+            title = default_move_wiki_page(session.conn, record["name"])
+        proposed = move_page_text(record, record.get("learners"))
+        current = _wiki_current(session, title)
+    return {"ok": True, "title": title, "proposed": proposed, "current": current}
+
+
+def check_catalog_wiki(session, options: dict | None = None) -> dict:
+    from grabber.wiki_cache import cached_item, refresh_item_snapshots
+
+    title = " ".join(str((options or {}).get("title") or "").split())
+    if not title:
+        return _fail("Choose a wiki page first.")
+    with _busy(session, f"Checking the wiki page for {title}..."):
+        try:
+            with session._lock:
+                refresh_item_snapshots(session.conn, [title])
+                snapshot = cached_item(session.conn, title)
+                if session._table("pokedex_info") and session.conn.execute(
+                    "SELECT 1 FROM pokedex_info WHERE species = ? COLLATE NOCASE",
+                    (title,),
+                ).fetchone():
+                    from grabber.drafts import pokemon_wiki_observation
+                    from grabber.pokedex import pokedex_record
+
+                    record = pokedex_record(session.conn, title)
+                    routes = session._pokemon_routes(title)
+                    status, reasons = session._pokemon_wiki_compare(
+                        title,
+                        {"routes": routes},
+                        pokemon_wiki_observation(session.conn, title, routes, record),
+                    )
+                    session._remember_pokemon_wiki(title, status, reasons)
+        except Exception as exc:  # noqa: BLE001
+            session.watch_message = str(exc)
+            return _fail(str(exc))
+    if snapshot is None:
+        return _fail(f"Wiki check for {title} did not save a result.")
+    if snapshot.get("missing"):
+        return _ok(f"{title} is not on the wiki yet.")
+    return _ok(f"Checked the wiki page for {title}.")
+
+
+def _store_pokemon_errors(session, species: str) -> tuple[list[str], list[dict]]:
+    from grabber.pokedex import pokedex_record, pokemon_dex_number
+    from grabber.review import declined_move_words, misspelled_pokemon_moves, pokemon_review_flags
+
+    record = pokedex_record(session.conn, species)
+    declined = declined_move_words(session.conn, "pokemon", species)
+    flags = pokemon_review_flags(
+        species,
+        pokemon_dex_number(session.conn, species, record),
+        record,
+        declined_moves=declined,
+        check_moves=True,
+        check_spelling=True,
+    )
+    issues = misspelled_pokemon_moves(record, declined)
+    session._error_checks[("pokemon", species.casefold())] = list(flags)
+    return flags, issues
+
+
+def check_pokemon_errors(session, options: dict | None = None) -> dict:
+    name = " ".join(str((options or {}).get("species") or "").split())
+    if not name:
+        return _fail("Choose a Pokémon first.")
+    with session._lock:
+        flags, issues = _store_pokemon_errors(session, name)
+    if issues:
+        message = f"Found {len(issues)} misspelled move" + ("" if len(issues) == 1 else "s") + "."
+    elif flags:
+        message = "Needs review: " + "; ".join(flags)
+    else:
+        message = "No errors found."
+    return {"ok": True, "message": message, "species": name, "flags": flags, "issues": issues}
+
+
+def check_all_pokemon_wiki(session, options: dict | None = None) -> dict:
+    """Compare listed Pokémon with the cached wiki pages. This does not download."""
+    checked = 0
+    differs = 0
+    missing = 0
+    with session._lock:
+        if not session._table("pokedex_info"):
+            return {"ok": True, "message": "No Pokémon are saved yet.", "checked": 0, "differs": 0, "missing": 0}
+        hide = session._hide_unseen()
+        session._seen_pokemon = session._encountered("pokemon") if hide else set()
+        observations = session._pokemon_observations()
+        route_map = session._pokemon_route_map()
+        try:
+            for row in session.conn.execute(
+                "SELECT species FROM pokedex_info ORDER BY CAST(dex_number AS INTEGER), species COLLATE NOCASE"
+            ):
+                species = str(row["species"] or "")
+                if hide and not session._pokemon_visible(species):
+                    continue
+                routes = route_map.get(species.casefold(), [])
+                status, reasons = session._pokemon_wiki_compare(species, {"routes": routes}, observations)
+                session._remember_pokemon_wiki(species, status, reasons)
+                checked += 1
+                if status == "differs":
+                    differs += 1
+                elif status == "missing":
+                    missing += 1
+        finally:
+            session._seen_pokemon = None
+    parts = [f"Checked {checked} Pokémon against the cached wiki."]
+    if differs:
+        parts.append(f"{differs} " + ("differs." if differs == 1 else "differ."))
+    if missing:
+        parts.append(f"{missing} missing.")
+    if not differs and not missing:
+        parts.append("No wiki differences found.")
+    return {"ok": True, "message": " ".join(parts), "checked": checked, "differs": differs, "missing": missing}
+
+
+def check_all_pokemon_errors(session, options: dict | None = None) -> dict:
+    from grabber.pokemon import pokemon_catalog
+
+    results = []
+    with session._lock:
+        catalog = pokemon_catalog(session.conn)
+        for row in catalog:
+            species = row["species"]
+            if session._hide_unseen() and not session._pokemon_visible(species):
+                continue
+            flags, issues = _store_pokemon_errors(session, species)
+            if flags or issues:
+                results.append({"species": species, "flags": flags, "issues": issues})
+        checked = len(catalog)
+    flagged = len(results)
+    if flagged:
+        message = f"Checked {checked} Pokémon. {flagged} need" + ("s" if flagged == 1 else "") + " review."
+    else:
+        message = f"Checked {checked} Pokémon. No errors found."
+    return {"ok": True, "message": message, "results": results}
+
+
+def accept_pokemon_move_fix(session, options: dict | None = None) -> dict:
+    from grabber.pokedex import pokedex_has_data, pokedex_record, save_pokedex_record
+    from grabber.review import apply_pokemon_move_fix, forget_declined_move_fix
+
+    options = options or {}
+    owner = " ".join(str(options.get("species") or "").split())
+    original = " ".join(str(options.get("word") or "").split())
+    replacement = " ".join(str(options.get("replacement") or "").split())
+    if not owner or not original:
+        return _fail("Choose a Pokémon first.")
+    if not replacement:
+        return _fail("Enter the correct move.")
+    if replacement == original:
+        return decline_pokemon_move_fix(session, {"species": owner, "word": original})
+    try:
+        with session._lock:
+            record = pokedex_record(session.conn, owner)
+            if not pokedex_has_data(record):
+                return _fail("No Pokédex scan is saved for this Pokémon.")
+            save_pokedex_record(session.conn, owner, apply_pokemon_move_fix(record, original, replacement))
+            forget_declined_move_fix(session.conn, "pokemon", owner, original)
+            session.conn.commit()
+    except ValueError as exc:
+        return _fail(str(exc))
+    checked = check_pokemon_errors(session, {"species": owner})
+    checked["message"] = f"Changed {original} to {replacement}."
+    return checked
+
+
+def decline_pokemon_move_fix(session, options: dict | None = None) -> dict:
+    from grabber.review import decline_move_fix
+
+    owner = " ".join(str((options or {}).get("species") or "").split())
+    word = " ".join(str((options or {}).get("word") or "").split())
+    if not owner or not word:
+        return _fail("Choose a scanned move first.")
+    with session._lock:
+        decline_move_fix(session.conn, "pokemon", owner, word)
+        session.conn.commit()
+    checked = check_pokemon_errors(session, {"species": owner})
+    checked["message"] = f"Kept {word}."
+    return checked
+
+
+def declined_pokemon_moves(session, options: dict | None = None) -> dict:
+    from grabber.review import declined_move_list
+
+    name = " ".join(str((options or {}).get("species") or "").split())
+    if not name:
+        return _fail("Choose a Pokémon first.")
+    with session._lock:
+        words = declined_move_list(session.conn, "pokemon", name)
+    return {"ok": True, "species": name, "words": words}
+
+
+def undo_declined_pokemon_move(session, options: dict | None = None) -> dict:
+    from grabber.review import forget_declined_move_fix
+
+    owner = " ".join(str((options or {}).get("species") or "").split())
+    word = " ".join(str((options or {}).get("word") or "").split())
+    if not owner or not word:
+        return _fail("Choose a declined move first.")
+    with session._lock:
+        forget_declined_move_fix(session.conn, "pokemon", owner, word)
+        session.conn.commit()
+        _store_pokemon_errors(session, owner)
+    return declined_pokemon_moves(session, {"species": owner})
+
+
+def check_move_errors(session, options: dict | None = None) -> dict:
+    from grabber.moves import move_record
+    from grabber.review import move_review_flags
+
+    name = " ".join(str((options or {}).get("move") or "").split())
+    if not name:
+        return _fail("Choose a move first.")
+    with session._lock:
+        record = move_record(session.conn, name)
+        if not record.get("name"):
+            return _fail("Choose a move first.")
+        flags = move_review_flags(record, check_spelling=True)
+        session._error_checks[("move", record["identifier"].casefold())] = list(flags)
+    message = "Needs review: " + "; ".join(flags) if flags else "No errors found."
+    return {"ok": True, "message": message, "move": record["identifier"], "flags": flags}
+
+
+def check_all_move_errors(session, options: dict | None = None) -> dict:
+    from grabber.moves import move_catalog
+    from grabber.review import move_review_flags
+
+    results = []
+    with session._lock:
+        catalog = move_catalog(session.conn)
+        for record in catalog:
+            flags = move_review_flags(record, check_spelling=True)
+            session._error_checks[("move", record["identifier"].casefold())] = list(flags)
+            if flags:
+                results.append({"name": record.get("name") or record["identifier"], "flags": flags})
+        checked = len(catalog)
+    flagged = len(results)
+    if flagged:
+        message = f"Checked {checked} moves. {flagged} need" + ("s" if flagged == 1 else "") + " review."
+    else:
+        message = f"Checked {checked} moves. No errors found."
+    return {"ok": True, "message": message, "results": results}
+
+
+def publish_catalog_page(session, options: dict | None = None) -> dict:
+    if player_mode(session.conn):
+        return _fail("Publish wiki changes is available in Editor mode.")
+    options = options or {}
+    kind = str(options.get("kind") or "")
+    name = " ".join(str(options.get("name") or "").split())
+    if kind not in {"pokemon", "move"} or not name:
+        return _fail("Choose a page first.")
+    if not saved_username():
+        return _fail("Sign in with Wiki login before publishing.")
+    keys = ("pokemon_updates",) if kind == "pokemon" else ("move_creates", "move_updates")
+    try:
+        with session._lock:
+            plan = session.publish_plan_locked()
+            title = name
+            if kind == "move":
+                from grabber.moves import default_move_wiki_page, move_record
+
+                record = move_record(session.conn, name)
+                title = record.get("wiki_page") or default_move_wiki_page(session.conn, record.get("name") or name)
+                if title.casefold() == (record.get("name") or name).casefold():
+                    title = default_move_wiki_page(session.conn, record.get("name") or name)
+    except Exception as exc:  # noqa: BLE001
+        return _fail(str(exc))
+    chosen = {key: [] for key in PUBLISH_KEYS}
+    for key in keys:
+        if any(str(item).casefold() == title.casefold() for item in plan.get(key) or []):
+            chosen[key] = [title]
+    if publish_total(chosen) == 0:
+        reason = ""
+        for skip in plan.get("skips") or []:
+            if str(skip.get("item") or "").casefold() == title.casefold():
+                reason = str(skip.get("reason") or "")
+                break
+        detail = f"{title} is not ready to publish."
+        if reason:
+            detail += f" {reason}"
+        return _fail(detail)
+    spoiler = False
+    for names in (plan.get("spoilers") or {}).values():
+        if any(str(item).casefold() == title.casefold() for item in names):
+            spoiler = True
+            break
+    if not options.get("confirm"):
+        prompt = f"Publish {title} to the wiki as {saved_username()}?"
+        if spoiler:
+            from grabber.spoilers import hold_back_spoilers
+
+            if hold_back_spoilers(session.conn):
+                prompt = (
+                    f"{title} is still tagged as a spoiler because it has not been encountered in game. "
+                    f"Publish {title} to the wiki as {saved_username()} anyway?"
+                )
+        return {"ok": True, "needs_confirm": True, "message": prompt, "name": title}
+    return publish_selected(session, chosen)

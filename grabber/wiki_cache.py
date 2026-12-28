@@ -6,12 +6,20 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from grabber.items import parse_shops
 from grabber.review import clean_description
 from grabber.store import connection_state, utc_now
 from grabber.skills import item_skill_unlocks
-from grabber.wiki_text import PLACEHOLDER_DESC, location_lines, parse_item_page, skill_lines
+from grabber.wiki_text import (
+    PLACEHOLDER_DESC,
+    location_lines,
+    parse_item_page,
+    publish_item_types,
+    skill_lines,
+    wiki_item_category,
+)
 
 API = "https://pokeforce.fandom.com/api.php"
 USER_AGENT = "PokeForceWikiGrabber/0.2 (item page compare)"
@@ -81,6 +89,84 @@ def cached_item(conn, title: str) -> dict | None:
     return wiki_cache_map(conn).get(key)
 
 
+def _snapshot_chunk(chunk: list[str]) -> tuple[list[str], dict]:
+    payload = _get({
+        "action": "query",
+        "prop": "revisions",
+        "rvprop": "content",
+        "rvslots": "main",
+        "titles": "|".join(chunk),
+        "format": "json",
+        "formatversion": "2",
+    })
+    return chunk, payload
+
+
+def _save_snapshot_chunk(conn, chunk: list[str], payload: dict, now: str) -> int:
+    found = {title.casefold(): title for title in chunk}
+    seen_titles = set()
+    saved = 0
+    for page in payload.get("query", {}).get("pages", []):
+        title = page.get("title") or ""
+        original = found.get(title.casefold(), title)
+        seen_titles.add(original.casefold())
+        missing = bool(page.get("missing"))
+        wikitext = ""
+        if not missing:
+            revisions = page.get("revisions") or []
+            if revisions:
+                slot = (revisions[0].get("slots") or {}).get("main") or {}
+                wikitext = slot.get("content") or revisions[0].get("content") or ""
+        parsed = parse_item_page(wikitext) if wikitext else {
+            "custom": False,
+            "description": "",
+            "sell_value": None,
+            "shops": [],
+        }
+        conn.execute(
+            """
+            INSERT INTO wiki_item_cache (
+                title, wikitext, description, sell_value, shops, custom, missing, fetched_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(title) DO UPDATE SET
+                wikitext = excluded.wikitext,
+                description = excluded.description,
+                sell_value = excluded.sell_value,
+                shops = excluded.shops,
+                custom = excluded.custom,
+                missing = excluded.missing,
+                fetched_at = excluded.fetched_at
+            """,
+            (
+                original,
+                wikitext,
+                parsed["description"],
+                parsed["sell_value"],
+                json.dumps(parsed["shops"], ensure_ascii=False),
+                1 if parsed["custom"] else 0,
+                1 if missing else 0,
+                now,
+            ),
+        )
+        saved += 1
+    for title in chunk:
+        if title.casefold() in seen_titles:
+            continue
+        conn.execute(
+            """
+            INSERT INTO wiki_item_cache (
+                title, wikitext, description, sell_value, shops, custom, missing, fetched_at
+            ) VALUES (?, '', '', NULL, '[]', 0, 1, ?)
+            ON CONFLICT(title) DO UPDATE SET
+                missing = 1,
+                fetched_at = excluded.fetched_at
+            """,
+            (title, now),
+        )
+        saved += 1
+    return saved
+
+
 def refresh_item_snapshots(conn, titles: list[str]) -> int:
     """Download current item page text for the given titles."""
     ensure_cache_table(conn)
@@ -95,77 +181,14 @@ def refresh_item_snapshots(conn, titles: list[str]) -> int:
         wanted.append(name)
     now = utc_now()
     saved = 0
-    for start in range(0, len(wanted), 40):
-        chunk = wanted[start:start + 40]
-        payload = _get({
-            "action": "query",
-            "prop": "revisions",
-            "rvprop": "content",
-            "rvslots": "main",
-            "titles": "|".join(chunk),
-            "format": "json",
-            "formatversion": "2",
-        })
-        found = {title.casefold(): title for title in chunk}
-        seen_titles = set()
-        for page in payload.get("query", {}).get("pages", []):
-            title = page.get("title") or ""
-            original = found.get(title.casefold(), title)
-            seen_titles.add(original.casefold())
-            missing = bool(page.get("missing"))
-            wikitext = ""
-            if not missing:
-                revisions = page.get("revisions") or []
-                if revisions:
-                    slot = (revisions[0].get("slots") or {}).get("main") or {}
-                    wikitext = slot.get("content") or revisions[0].get("content") or ""
-            parsed = parse_item_page(wikitext) if wikitext else {
-                "custom": False,
-                "description": "",
-                "sell_value": None,
-                "shops": [],
-            }
-            conn.execute(
-                """
-                INSERT INTO wiki_item_cache (
-                    title, wikitext, description, sell_value, shops, custom, missing, fetched_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(title) DO UPDATE SET
-                    wikitext = excluded.wikitext,
-                    description = excluded.description,
-                    sell_value = excluded.sell_value,
-                    shops = excluded.shops,
-                    custom = excluded.custom,
-                    missing = excluded.missing,
-                    fetched_at = excluded.fetched_at
-                """,
-                (
-                    original,
-                    wikitext,
-                    parsed["description"],
-                    parsed["sell_value"],
-                    json.dumps(parsed["shops"], ensure_ascii=False),
-                    1 if parsed["custom"] else 0,
-                    1 if missing else 0,
-                    now,
-                ),
-            )
-            saved += 1
-        for title in chunk:
-            if title.casefold() in seen_titles:
-                continue
-            conn.execute(
-                """
-                INSERT INTO wiki_item_cache (
-                    title, wikitext, description, sell_value, shops, custom, missing, fetched_at
-                ) VALUES (?, '', '', NULL, '[]', 0, 1, ?)
-                ON CONFLICT(title) DO UPDATE SET
-                    missing = 1,
-                    fetched_at = excluded.fetched_at
-                """,
-                (title, now),
-            )
-            saved += 1
+    chunks = [wanted[start:start + 40] for start in range(0, len(wanted), 40)]
+    if len(chunks) <= 1:
+        fetched = [_snapshot_chunk(chunk) for chunk in chunks]
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+            fetched = list(pool.map(_snapshot_chunk, chunks))
+    for chunk, payload in fetched:
+        saved += _save_snapshot_chunk(conn, chunk, payload, now)
     conn.commit()
     invalidate_wiki_cache(conn)
     return saved
@@ -205,6 +228,14 @@ def item_wiki_compare(
         reasons.append("location list differs")
     if skill_lines(item_skill_unlocks(conn, item)) != (parsed.get("skills") or []):
         reasons.append("skill unlock list differs")
+    from grabber.items import item_record
+
+    category = item_record(conn, item).get("category") or ""
+    item_type, wiki_category = publish_item_types(category, snapshot["wikitext"] or "")
+    if item_type and (parsed.get("item_type") or "") != item_type:
+        reasons.append("item type differs")
+    if wiki_category and wiki_item_category(snapshot["wikitext"] or "") != wiki_category:
+        reasons.append("wiki category differs")
     return ("matches" if not reasons else "differs"), reasons
 
 

@@ -30,7 +30,6 @@ from grabber.review import clean_description, declined_move_words, item_review_f
 from grabber.wiki_auth import load_login, reserved_account, wiki_account
 from grabber.wiki_cache import cached_item, refresh_item_snapshots, wiki_item_status, wiki_move_status
 from grabber.wiki_text import (
-    classify,
     file_name,
     is_grabber_move_page,
     is_grabber_shop_page,
@@ -38,6 +37,9 @@ from grabber.wiki_text import (
     move_page_text,
     item_image_name,
     item_page_text,
+    item_merge_choices,
+    keep_wiki_item_extras,
+    publish_item_types,
     parse_item_page,
     shop_page_text,
     shop_store_name,
@@ -257,7 +259,7 @@ def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
         if reason:
             skips.append({"item": name, "reason": reason})
     location_updates, pokemon_updates = _plan_find_updates(conn, observations, skips)
-    shop_creates, shop_updates = _plan_shop_updates(conn, skips)
+    shop_creates, shop_updates = _plan_shop_updates(conn, skips, observations)
     skill_creates, skill_updates, skills_updates = _plan_skill_updates(conn, skips)
     move_creates, move_updates = _plan_move_updates(conn, skips)
     plan = {
@@ -387,8 +389,8 @@ def _plan_skill_updates(conn, skips: list) -> tuple[list[str], list[str], list[s
     return creates, updates, overview
 
 
-def _plan_shop_updates(conn, skips: list) -> tuple[list[str], list[str]]:
-    shops = shop_catalog(conn)
+def _plan_shop_updates(conn, skips: list, observations: dict | None = None) -> tuple[list[str], list[str]]:
+    shops = shop_catalog(conn, observations=observations)
     titles = [shop_wiki_title(store) for store in shops if shop_wiki_title(store)]
     refresh_item_snapshots(conn, titles)
     creates = []
@@ -457,6 +459,117 @@ def _plan_find_updates(conn, observations: dict, skips: list) -> tuple[list[str]
     return location_updates, pokemon_updates
 
 
+def _wiki_current_text(conn, title: str) -> str:
+    snapshot = cached_item(conn, title)
+    if snapshot is None:
+        return "Wiki text has not been checked yet. Use Wiki → Update wiki pages."
+    if snapshot.get("missing") or not (snapshot.get("wikitext") or "").strip():
+        return "No current wiki text to show."
+    return snapshot.get("wikitext") or "No current wiki text to show."
+
+
+def publish_page_preview(conn, key: str, title: str, observations: dict | None = None) -> dict:
+    """Return the wiki text a publish would write for one planned page."""
+    name = " ".join(str(title or "").split())
+    kind = str(key or "")
+    if not name or kind not in {
+        "creates",
+        "updates",
+        "shop_creates",
+        "shop_updates",
+        "location_updates",
+        "pokemon_updates",
+        "skill_creates",
+        "skill_updates",
+        "skills_updates",
+        "move_creates",
+        "move_updates",
+    }:
+        return {}
+    observations = observations if observations is not None else find_observations(conn)
+    proposed = ""
+    if kind in {"creates", "updates"}:
+        record = item_record(conn, name)
+        row = (observations.get("items") or {}).get(name) or {}
+        if not row:
+            row = next(
+                (
+                    item
+                    for item_name, item in (observations.get("items") or {}).items()
+                    if item_name.casefold() == name.casefold()
+                ),
+                {},
+            )
+        snapshot = cached_item(conn, name)
+        current = snapshot["wikitext"] if snapshot and not snapshot.get("missing") else ""
+        item_type, wiki_category = publish_item_types(record["category"], current if kind == "updates" else "")
+        image = item_image_name(name, record["thumbnail"])
+        thumb = Path(record["thumbnail"]) if record["thumbnail"] else None
+        if thumb and thumb.is_file():
+            image = file_name(name)
+        proposed = item_page_text(
+            name,
+            clean_description(record["description"]),
+            item_type,
+            record["sell_value"],
+            record["shops"],
+            image,
+            wiki_category,
+            row.get("found_places") or [],
+            row.get("battle_loot") or [],
+            item_skill_unlocks(conn, name),
+        )
+        if kind == "updates":
+            proposed = keep_wiki_item_extras(proposed, current)
+    elif kind in {"shop_creates", "shop_updates"}:
+        store = shop_store_name(name)
+        rows = shop_catalog(conn, observations=observations).get(store) or []
+        proposed = shop_page_text(store, rows)
+    elif kind == "location_updates":
+        entry = (observations.get("locations") or {}).get(name) or {"pokemon": [], "items": [], "battle": []}
+        snapshot = cached_item(conn, name)
+        current = snapshot["wikitext"] if snapshot else ""
+        proposed = location_update_text(current, name, entry["pokemon"], entry["items"], entry["battle"])
+    elif kind == "pokemon_updates":
+        entry = (observations.get("pokemon") or {}).get(name) or {"routes": [], "battle": []}
+        snapshot = cached_item(conn, name)
+        current = snapshot["wikitext"] if snapshot else ""
+        proposed = pokemon_update_text(
+            current,
+            name,
+            entry["routes"],
+            entry["battle"],
+            entry.get("pokedex"),
+            conn,
+        )
+    elif kind == "skills_updates":
+        snapshot = cached_item(conn, "Skills")
+        current = snapshot["wikitext"] if snapshot else ""
+        records = skill_draft_records(conn)
+        proposed = skills_page_text(current, records, skill_draft_images(records))
+    elif kind in {"skill_creates", "skill_updates"}:
+        records = {record["skill"]: record for record in skill_draft_records(conn)}
+        record = records.get(name) or {"skill": name, "unlocks": []}
+        proposed = skill_page_text(record, skill_image_name(name, record.get("thumbnail") or ""))
+    else:
+        record = move_record(conn, name)
+        if not record.get("name"):
+            for row in move_catalog(conn):
+                if (row.get("wiki_page") or row["name"]) == name:
+                    record = row
+                    break
+        proposed = move_page_text(record, record.get("learners"))
+    snapshot = cached_item(conn, name)
+    raw_current = snapshot["wikitext"] if snapshot and not snapshot.get("missing") else ""
+    return {
+        "key": kind,
+        "title": name,
+        "proposed": proposed,
+        "current": _wiki_current_text(conn, name),
+        "merge": item_merge_choices(raw_current, proposed) if kind in {"creates", "updates"} else [],
+    }
+
+
 def publish_total(plan: dict) -> int:
     """Count the pages a publish plan will write."""
     return sum(
@@ -477,7 +590,12 @@ def publish_total(plan: dict) -> int:
     )
 
 
-def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> dict:
+def _override_text(overrides: dict | None, key: str, title: str) -> str:
+    text = str((overrides or {}).get(f"{key}\n{title}") or "")
+    return text if text.strip() else ""
+
+
+def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None, overrides: dict | None = None) -> dict:
     """Create or update the planned item pages. Dry-run returns the plan only."""
     if dry_run:
         return {"created": [], "updated": [], "plan": plan}
@@ -502,25 +620,25 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
     note()
     for name in plan.get("creates") or []:
         note(name)
-        token = _publish_one(wiki, conn, name, token, copyrighted, create=True)
+        token = _publish_one(wiki, conn, name, token, copyrighted, create=True, text_override=_override_text(overrides, "creates", name))
         created.append(name)
         done += 1
         note(name)
     for name in plan.get("updates") or []:
         note(name)
-        token = _publish_one(wiki, conn, name, token, copyrighted, create=False)
+        token = _publish_one(wiki, conn, name, token, copyrighted, create=False, text_override=_override_text(overrides, "updates", name))
         updated.append(name)
         done += 1
         note(name)
     for title in plan.get("shop_creates") or []:
         note(title)
-        token = _publish_shop(wiki, conn, title, token, create=True)
+        token = _publish_shop(wiki, conn, title, token, create=True, text_override=_override_text(overrides, "shop_creates", title))
         shop_created.append(title)
         done += 1
         note(title)
     for title in plan.get("shop_updates") or []:
         note(title)
-        token = _publish_shop(wiki, conn, title, token, create=False)
+        token = _publish_shop(wiki, conn, title, token, create=False, text_override=_override_text(overrides, "shop_updates", title))
         shop_updated.append(title)
         done += 1
         note(title)
@@ -539,6 +657,7 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
             ),
             token,
             "Add PokéForce finds to location page",
+            text_override=_override_text(overrides, "location_updates", place),
         )
         location_updated.append(place)
         done += 1
@@ -555,6 +674,7 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
             ),
             token,
             "Replace Pokémon page with grabber data",
+            text_override=_override_text(overrides, "pokemon_updates", name),
         )
         pokemon_updated.append(name)
         done += 1
@@ -574,19 +694,19 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
                 uploaded.add(record["skill"])
     for title in plan.get("skills_updates") or []:
         note(title)
-        token = _publish_skills_page(wiki, conn, token)
+        token = _publish_skills_page(wiki, conn, token, text_override=_override_text(overrides, "skills_updates", title))
         skills_updated.append(title)
         done += 1
         note(title)
     for title in plan.get("skill_creates") or []:
         note(title)
-        token = _publish_skill_page(wiki, records.get(title) or {"skill": title, "unlocks": []}, token, create=True)
+        token = _publish_skill_page(wiki, records.get(title) or {"skill": title, "unlocks": []}, token, create=True, text_override=_override_text(overrides, "skill_creates", title))
         skill_created.append(title)
         done += 1
         note(title)
     for title in plan.get("skill_updates") or []:
         note(title)
-        token = _publish_skill_page(wiki, records.get(title) or {"skill": title, "unlocks": []}, token, create=False)
+        token = _publish_skill_page(wiki, records.get(title) or {"skill": title, "unlocks": []}, token, create=False, text_override=_override_text(overrides, "skill_updates", title))
         skill_updated.append(title)
         done += 1
         note(title)
@@ -594,13 +714,13 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
     move_updated = []
     for title in plan.get("move_creates") or []:
         note(title)
-        token = _publish_move_page(wiki, conn, title, token, create=True)
+        token = _publish_move_page(wiki, conn, title, token, create=True, text_override=_override_text(overrides, "move_creates", title))
         move_created.append(title)
         done += 1
         note(title)
     for title in plan.get("move_updates") or []:
         note(title)
-        token = _publish_move_page(wiki, conn, title, token, create=False)
+        token = _publish_move_page(wiki, conn, title, token, create=False, text_override=_override_text(overrides, "move_updates", title))
         move_updated.append(title)
         done += 1
         note(title)
@@ -624,14 +744,14 @@ def publish_plan(conn, plan: dict, *, dry_run: bool = False, progress=None) -> d
     }
 
 
-def _publish_move_page(wiki: Wiki, conn, title: str, token: str, *, create: bool) -> str:
+def _publish_move_page(wiki: Wiki, conn, title: str, token: str, *, create: bool, text_override: str = "") -> str:
     record = move_record(conn, title)
     if not record.get("name"):
         for row in move_catalog(conn):
             if (row.get("wiki_page") or row["name"]) == title:
                 record = row
                 break
-    text = move_page_text(record, record.get("learners"))
+    text = text_override or move_page_text(record, record.get("learners"))
     params = {
         "action": "edit",
         "title": title,
@@ -656,11 +776,11 @@ def _publish_move_page(wiki: Wiki, conn, title: str, token: str, *, create: bool
     return wiki.csrf()
 
 
-def _publish_skills_page(wiki: Wiki, conn, token: str) -> str:
+def _publish_skills_page(wiki: Wiki, conn, token: str, text_override: str = "") -> str:
     snapshot = cached_item(conn, "Skills")
     current = snapshot["wikitext"] if snapshot else ""
     records = skill_draft_records(conn)
-    text = skills_page_text(current, records, skill_draft_images(records))
+    text = text_override or skills_page_text(current, records, skill_draft_images(records))
     params = {
         "action": "edit",
         "title": "Skills",
@@ -682,9 +802,9 @@ def _publish_skills_page(wiki: Wiki, conn, token: str) -> str:
     return wiki.csrf()
 
 
-def _publish_skill_page(wiki: Wiki, record: dict, token: str, *, create: bool) -> str:
+def _publish_skill_page(wiki: Wiki, record: dict, token: str, *, create: bool, text_override: str = "") -> str:
     title = record.get("skill") or ""
-    text = skill_page_text(record, skill_image_name(title, record.get("thumbnail") or ""))
+    text = text_override or skill_page_text(record, skill_image_name(title, record.get("thumbnail") or ""))
     params = {
         "action": "edit",
         "title": title,
@@ -765,10 +885,10 @@ def _skill_file_text(skill: str, contributor: str = "") -> str:
     )
 
 
-def _publish_shop(wiki: Wiki, conn, title: str, token: str, *, create: bool) -> str:
+def _publish_shop(wiki: Wiki, conn, title: str, token: str, *, create: bool, text_override: str = "") -> str:
     store = shop_store_name(title)
     rows = shop_catalog(conn).get(store) or []
-    text = shop_page_text(store, rows)
+    text = text_override or shop_page_text(store, rows)
     params = {
         "action": "edit",
         "title": title,
@@ -793,10 +913,10 @@ def _publish_shop(wiki: Wiki, conn, title: str, token: str, *, create: bool) -> 
     return wiki.csrf()
 
 
-def _publish_section(wiki: Wiki, conn, title: str, builder, token: str, summary: str) -> str:
+def _publish_section(wiki: Wiki, conn, title: str, builder, token: str, summary: str, text_override: str = "") -> str:
     snapshot = cached_item(conn, title)
     current = snapshot["wikitext"] if snapshot else ""
-    text = builder(current)
+    text = text_override or builder(current)
     if text.strip() == (current or "").strip():
         return token
     params = {
@@ -820,17 +940,19 @@ def _publish_section(wiki: Wiki, conn, title: str, builder, token: str, summary:
     return wiki.csrf()
 
 
-def _publish_one(wiki: Wiki, conn, name: str, token: str, copyrighted: set[str], *, create: bool) -> str:
+def _publish_one(wiki: Wiki, conn, name: str, token: str, copyrighted: set[str], *, create: bool, text_override: str = "") -> str:
     record = item_record(conn, name)
     catalog = {row["item"]: row for row in confirmed_item_catalog(conn)}
     row = catalog.get(name) or {}
-    item_type, wiki_category = classify(record["category"])
+    snapshot = cached_item(conn, name)
+    current = snapshot["wikitext"] if snapshot and not snapshot.get("missing") else ""
+    item_type, wiki_category = publish_item_types(record["category"], current if not create else "")
     image = item_image_name(name, record["thumbnail"])
     thumb = Path(record["thumbnail"]) if record["thumbnail"] else None
     if thumb and thumb.is_file():
         token = _ensure_icon(wiki, name, thumb, record, copyrighted, token)
         image = file_name(name)
-    text = item_page_text(
+    text = text_override or item_page_text(
         name,
         clean_description(record["description"]),
         item_type,
@@ -842,6 +964,8 @@ def _publish_one(wiki: Wiki, conn, name: str, token: str, copyrighted: set[str],
         row.get("battle_loot") or [],
         item_skill_unlocks(conn, name),
     )
+    if not text_override and not create:
+        text = keep_wiki_item_extras(text, current)
     params = {
         "action": "edit",
         "title": name,

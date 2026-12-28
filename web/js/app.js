@@ -14,7 +14,7 @@
       {
         id: "readme",
         label: "Open readme",
-        note: "Opens README.txt for this grabber install.\n\nThe readme covers first-time setup, watch and loot-popup timing, scans, wiki login, and the Log, Items, Skills, Pokémon, Move Sets, and Drafts tabs.",
+        note: "Opens README.txt for this grabber install.\n\nThe readme covers first-time setup, watch and loot-popup timing, scans, wiki login, and the Log, Items, Skills, Crafting, Pokémon, Shunting, Move Sets, Abilities, and Drafts tabs.",
       },
       {
         id: "updates",
@@ -31,17 +31,17 @@
       {
         id: "mode",
         label: "Editor Mode",
-        note: "Editor Mode keeps Confirm, Reject, Drafts, and Publish wiki changes. New harvest, battle, and note rows start as raw so they can be reviewed.\n\nUse Switch to when you want those review tools. The choice is remembered.",
+        note: "Editor Mode keeps Confirm, Reject, Drafts, and Publish wiki changes. New harvest, battle, and note rows start as raw so they can be reviewed.\n\nUse Switch to when you want those review tools. The Editor or Player button at the top right opens the same choice. The choice is remembered.",
       },
       {
         id: "player",
         label: "Player mode",
-        note: "Switch to Player mode to use Journal Mode or Wiki Mode. Player mode keeps new log rows raw, hides confirm and draft tools, and removes log pictures after the keep time. Harvest items, battle loot, and Pokémon still show from those raw rows.\n\nJournal Mode shows only items, Pokémon, and moves you have encountered. Starter-pack samples stay hidden until you meet them. Skills stay visible. Wiki Mode can show starter, pack, and wiki data you have never seen. Journal Mode keeps Hide Spoilers on.",
+        note: "Switch to Player mode to use Journal Mode or Wiki Mode. The Player or Editor button at the top right opens the same choice. Player mode keeps new log rows raw, hides confirm and draft tools, and removes log pictures after the keep time. Harvest items, battle loot, and Pokémon still show from those raw rows.\n\nJournal Mode shows only items, Pokémon, and moves you have encountered. Starter-pack samples stay hidden until you meet them. Skills and Crafting stay visible. Wiki Mode can show starter, pack, and wiki data you have never seen. Journal Mode keeps Hide Spoilers on.",
       },
       {
         id: "spoilers",
         label: "Hide Spoilers",
-        note: "Hide Spoilers starts on. It hides items, Pokémon, and moves you have not encountered yet. Skills stay visible because the in-game Skill Book and the official site already list them.\n\nAfter you meet one in game, it can stay visible. Turn this off in Wiki Mode or Editor mode if you want to browse imported data you have not seen.",
+        note: "Hide Spoilers starts on. It hides items, Pokémon, and moves you have not encountered yet. Skills and Crafting stay visible.\n\nAfter you meet one in game, it can stay visible. Turn this off in Wiki Mode or Editor mode if you want to browse imported data you have not seen.",
       },
       {
         id: "retention",
@@ -68,7 +68,7 @@
       {
         id: "rescan",
         label: "Rescan client files",
-        note: "Reads the game logs and shiny tracker from the start, then stores new or updated facts.\n\nIt also fills tracker locations, removes tracker rows whose only place is a Johto map load, refreshes battles, and rejects tracker or battle rows that put a Pokémon in a city, town, or shop.",
+        note: "Reads the game logs and shiny tracker from the start, then stores new or updated facts.\n\nTracker counts it did not watch are saved without a route. It also removes tracker rows whose only place is a Johto map load, refreshes battles, and rejects tracker or battle rows that put a Pokémon in a city, town, shop, or Pokémon Center.",
       },
       {
         id: "export",
@@ -78,7 +78,7 @@
       {
         id: "tour",
         label: "Start tour",
-        note: "Starts the grabber tour.\n\nClick Next or Previous to move through the tips. Auto advance moves on a timer, Pause holds the current tip, and Close or Escape leaves the tour. The guided overlay is still being moved into this window.",
+        note: "Starts the grabber tour. The Tour button at the top also starts it.\n\nEach tip highlights a control and explains what it does. Click Next or Previous to move through the tips. Auto advance moves on a timer, Pause holds the current tip, and Close or Escape leaves the tour. The first open shows a dismissable tour message under the top bar.",
       },
     ],
     wiki: [
@@ -90,12 +90,12 @@
       {
         id: "import",
         label: "Import from Wiki",
-        note: "Pulls wiki records into the grabber for Items, Pokémon, Skills, and Move Sets. You choose which of those catalogs to import. The installer does not ship those catalogs, sprites, or game text.\n\nItem and skill imports also download a missing icon from the wiki. Imported items, Pokémon, and moves stay hidden until you encounter them if Hide Spoilers or Journal Mode is on. Skills stay visible.",
+        note: "Pulls wiki records into the grabber for Items, Pokémon, Skills, and Move Sets. You choose which of those catalogs to import. The installer does not ship those catalogs, sprites, or game text.\n\nItem and skill imports also download a missing icon from the wiki. Imported items, Pokémon, and moves stay hidden until you encounter them if Hide Spoilers or Journal Mode is on. Skills and Crafting stay visible.",
       },
       {
         id: "publish",
         label: "Publish wiki changes",
-        note: "Editor mode only. Lists ready item, shop, location, Pokémon, skill, and move pages in category boxes.\n\nCheck a category, or open Show pages to pick individual pages. Hold back spoilers starts checked, so unseen imported or starter pages stay unchecked unless you select them. Then publish the checked pages as the signed-in editor.",
+        note: "Editor mode only. Lists ready item, shop, location, Pokémon, skill, and move pages in category boxes.\n\nCheck a category, or open Show pages to pick individual pages. Hold back spoilers starts checked, so unseen imported or starter pages stay unchecked unless you select them. View checked pages shows the wiki text that would be published. Then publish the checked pages as the signed-in editor.",
       },
       {
         id: "send",
@@ -134,11 +134,21 @@
 
   const filterDefaults = {
     items: {
-      itemCategory: "All categories", itemSort: "item", itemMissing: false, itemReview: false, itemWiki: false,
+      itemCategory: "All categories", itemSort: "item", itemSortReverse: false, itemMissing: false, itemReview: false, itemWiki: false,
     },
     pokemon: {
-      pokemonRoute: "All routes", pokemonSort: "dex", pokemonReview: false, pokemonWiki: false,
+      pokemonRoute: "All routes", pokemonSort: "dex", pokemonSortReverse: false, pokemonReview: false, pokemonWiki: false,
       pokemonType1: "All types", pokemonType2: "All types", pokemonLoot: "All Pokémon",
+    },
+    shunting: {
+      shuntRoute: "All routes", shuntSort: "dex", shuntActive: false,
+    },
+    crafting: {
+      craftSkill: "All skills", craftKind: "all", craftSort: "name",
+    },
+    abilities: {
+      abilitySort: "name",
+      abilityEncounters: false,
     },
   };
 
@@ -151,6 +161,8 @@
     logStatus: "all",
     logKind: "all",
     logSort: "newest",
+    logRoute: "All routes",
+    logRouteChoices: [],
     hideLocations: null,
     hideSessions: null,
     logFilterChoices: { kinds: [], skills: [] },
@@ -159,11 +171,16 @@
     skillCategory: "All categories",
     skillSort: "skill",
     ...filterDefaults.pokemon,
+    ...filterDefaults.shunting,
+    ...filterDefaults.crafting,
     moveType: "All types",
     moveCategory: "All categories",
     moveSort: "name",
+    moveSortReverse: false,
     moveReview: false,
     moveWiki: false,
+    abilitySort: "name",
+    abilityEncounters: false,
     draftKind: "All drafts",
     draftSort: "title",
     setupGroup: "view",
@@ -171,15 +188,34 @@
     rows: [],
     catalog: [],
     catalogView: null,
+    browseCaches: {},
     browseRequest: 0,
     browseRevision: null,
     detailRequest: 0,
     selected: null,
     selectedLogId: null,
+    selectedLogIds: [],
+    logAnchorId: null,
+    lootNoticeShown: false,
+    tourNoticeDismissed: false,
     skillEditing: false,
     skillDetail: null,
     pokemonDetail: null,
+    pokemonSelectedLogId: null,
+    browseSortReady: false,
+    playerModeApplied: false,
     itemDetail: null,
+    itemLayoutReady: false,
+    itemSelectedLogId: null,
+    itemSelectedHarvestId: null,
+    itemWikiPages: [],
+    itemColumns: {},
+    itemFields: {},
+    itemSplit: 0,
+    itemDidDrag: false,
+    shuntDetail: null,
+    shuntIncrementSpecies: "",
+    shuntIncrementRoute: "",
     recentLogKey: "",
     setupStatusKey: "",
     draftTitle: "",
@@ -194,7 +230,8 @@
     check_updates: "Checking GitHub for a new version...",
     rescan_client: "Rescanning client files...",
     clean_up_battles: "Cleaning up battles...",
-    publish_selected: "Publishing wiki changes...",
+    publish_preview: "Checking pages ready to publish...",
+    publish_selected: "Publishing wiki item pages...",
     export_local_packs: "Writing local packs...",
   };
 
@@ -232,7 +269,7 @@
   function openLogs(status, kind) {
     state.logStatus = status || "all";
     state.logKind = kind || "all";
-    state.selectedLogId = null;
+    setLogSelection([]);
     showView("logs");
   }
 
@@ -286,6 +323,27 @@
     return text || "—";
   }
 
+  function yen(value) {
+    const text = String(value ?? "").trim();
+    if (!text || text === "—" || text === "?" || text.toLocaleLowerCase() === "varies") return text;
+    const bare = text.replace(/^¥/, "").replace(/,/g, "");
+    if (!/^\d+$/.test(bare)) return text;
+    return `¥${bare}`;
+  }
+
+  function yenShown(value) {
+    const text = shown(value);
+    return text === "—" ? text : (yen(text) || text);
+  }
+
+  function yenStores(value) {
+    return String(value || "").replace(/\((\d[\d,]*)\)/g, "(¥$1)");
+  }
+
+  function bareMoney(value) {
+    return String(value || "").replace(/[¥,\s]/g, "");
+  }
+
   function shortWhen(value) {
     return String(value || "")
       .replace("T", " ")
@@ -314,7 +372,7 @@
     const unlocks = detail.unlocks || [];
     const unlockList = unlocks.length
       ? `<table class="detail-table"><thead><tr><th>Level</th><th>Unlock</th><th>Kind</th></tr></thead><tbody>${
-          unlocks.map((row) => `<tr data-open-unlock-item="${escapeHtml(row.item)}"><td>${escapeHtml(shown(row.level))}</td><td>${escapeHtml(row.item)}</td><td>${escapeHtml(shown(row.kind))}</td></tr>`).join("")
+          unlocks.map((row) => `<tr data-open-unlock-item="${escapeHtml(row.item)}" data-unlock-skill="${escapeHtml(detail.skill)}" data-unlock-item="${escapeHtml(row.item)}" data-unlock-kind="${escapeHtml(row.kind || "")}" data-craft-id="${escapeHtml(row.craft_id || "")}"><td>${escapeHtml(shown(row.level))}</td><td>${escapeHtml(row.item)}</td><td>${escapeHtml(shown(row.kind))}</td></tr>`).join("")
         }</tbody></table>`
       : `<p class="muted">No unlocks saved.</p>`;
     const unlockEdit = unlocks.map((row) => `
@@ -365,11 +423,204 @@
     `;
   }
 
+  function renderCraftDetail(detail) {
+    const plant = detail.kind === "plant";
+    const materials = detail.materials || [];
+    const outputs = detail.outputs || [];
+    const related = detail.related || [];
+    const levelNote = detail.unlock_level && detail.level && String(detail.unlock_level) !== String(detail.level)
+      ? `<p class="body">Skills unlocks this at Level ${escapeHtml(detail.unlock_level)}. The journal lists Level ${escapeHtml(detail.level)}.</p>`
+      : "";
+    const materialTable = materials.length
+      ? `<table class="detail-table"><thead><tr><th>Qty</th><th>Item</th><th>Value</th></tr></thead><tbody>${
+          materials.map((row) => `<tr data-open-craft-item="${escapeHtml(row.item)}"><td>${escapeHtml(shown(row.qty))}</td><td>${escapeHtml(row.item)}</td><td>${escapeHtml(yenShown(row.value))}</td></tr>`).join("")
+        }</tbody></table>`
+      : `<p class="muted">${detail.journal === false ? "No journal materials saved for this unlock." : "No materials listed."}</p>`;
+    const outputTable = outputs.length > 1
+      ? `<h3>Outputs</h3><table class="detail-table"><thead><tr><th>Qty</th><th>Item</th></tr></thead><tbody>${
+          outputs.map((row) => `<tr data-open-craft-item="${escapeHtml(row.item)}"><td>${escapeHtml(shown(row.qty))}</td><td>${escapeHtml(row.item)}</td></tr>`).join("")
+        }</tbody></table>`
+      : "";
+    const relatedTable = related.length
+      ? `<h3>Other recipes</h3><table class="detail-table"><thead><tr><th>Recipe</th><th>Materials</th></tr></thead><tbody>${
+          related.map((row) => `<tr data-open-craft="${escapeHtml(row.id)}"><td>${escapeHtml(row.name)}</td><td>${escapeHtml((row.materials || []).join(", "))}</td></tr>`).join("")
+        }</tbody></table>`
+      : "";
+    if (plant) {
+      const values = detail.values || [];
+      els.browseDetail.innerHTML = `
+        <h2>${escapeHtml(detail.name)}</h2>
+        <p class="muted">${escapeHtml(detail.skill)} plant</p>
+        <div class="action-row">
+          <button type="button" data-open-craft-item="${escapeHtml(detail.item || detail.name)}">Open crop</button>
+          <button type="button" data-open-craft-skill="${escapeHtml(detail.skill)}">Open skill</button>
+        </div>
+        <dl class="dex-grid">
+          ${dexField("Req. Lv.", detail.level)}
+          ${dexField("Difficulty", detail.difficulty)}
+          ${dexField("Total growth", detail.growth)}
+          ${dexField("Stage / recovery", detail.stage)}
+          ${dexField("Can buy seed?", detail.seed)}
+          ${dexField("Yield", detail.yield)}
+          ${dexField("Exp. each", detail.xp)}
+          ${detail.tracked_xp ? dexField("Tracked XP each", detail.tracked_xp) : ""}
+          ${dexField("Value", yenShown(detail.value))}
+          ${detail.unlock_level ? dexField("Skills level", detail.unlock_level) : ""}
+        </dl>
+        ${levelNote}
+        <h3>Value by quality</h3>
+        <table class="detail-table"><thead><tr><th>None</th><th>Bronze</th><th>Silver</th><th>Gold</th></tr></thead><tbody>
+          <tr>${[0, 1, 2, 3].map((index) => `<td>${escapeHtml(yenShown(values[index]))}</td>`).join("")}</tr>
+        </tbody></table>
+        ${detail.skill === "Apricorn Farming" ? `<p class="body">Apricorn Farming uses the same growth stages as Berry Farming.</p>` : ""}
+        <h3>Growth stages</h3>
+        ${detailTable(["Stage", "Plant"], (detail.stages || []).map((row) => ({ cells: [row.stage, row.label] })))}
+      `;
+      return;
+    }
+    els.browseDetail.innerHTML = `
+      <h2>${escapeHtml(detail.name)}</h2>
+      <p class="muted">${escapeHtml(detail.skill)} ${escapeHtml((detail.unlock_kind || "recipe").toLocaleLowerCase())}</p>
+      <div class="action-row">
+        <button type="button" data-open-craft-item="${escapeHtml(detail.item || detail.name)}">Open product</button>
+        <button type="button" data-open-craft-skill="${escapeHtml(detail.skill)}">Open skill</button>
+      </div>
+      <dl class="dex-grid">
+        ${dexField("Journal level", detail.level)}
+        ${detail.unlock_level ? dexField("Skills level", detail.unlock_level) : ""}
+        ${dexField("XP", detail.xp)}
+        ${dexField("Value", yenShown(detail.value))}
+        ${detail.fuel ? dexField("Fuel", detail.fuel) : ""}
+        ${detail.type ? dexField("Type", detail.type) : ""}
+        ${detail.handle ? dexField("Handle", detail.handle) : ""}
+        ${dexField("Output", `${detail.qty || "1"} ${detail.item || detail.name}`)}
+      </dl>
+      ${levelNote}
+      ${detail.note ? `<p class="body">${escapeHtml(detail.note)}</p>` : ""}
+      <h3>Materials</h3>
+      ${materialTable}
+      ${outputTable}
+      ${relatedTable}
+    `;
+  }
+
+  function shuntRecentText(detail) {
+    const recent = detail.recent || [];
+    return recent.length ? recent.join(" · ") : "—";
+  }
+
+  function shuntRouteRows(rows) {
+    return (rows || []).map((row) => ({ route: row.route, cells: [row.route, row.count] }));
+  }
+
+  async function keepShuntSelection(species) {
+    const name = String(species || "").trim();
+    if (!name || state.view !== "shunting") return;
+    const card = Array.from(document.querySelectorAll("#browse-grid .card")).find((node) => node.dataset.name === name);
+    if (card) {
+      document.querySelectorAll(".card").forEach((node) => node.classList.remove("active"));
+      card.classList.add("active");
+      els.browseBody.classList.add("has-selection");
+    }
+    await openDetail("shunt", name);
+  }
+
+  function renderShuntDetail(detail) {
+    if (state.shuntIncrementSpecies !== detail.species) {
+      state.shuntIncrementSpecies = detail.species || "";
+      state.shuntIncrementRoute = "";
+    }
+    const routeFilter = state.shuntIncrementRoute || "";
+    const recentRows = (detail.recent_shunts || []).map((row) => ({
+      cells: [row.encounters, row.shinies, shortWhen(row.started_at), shortWhen(row.ended_at)],
+    }));
+    const incrementSource = (detail.increments || []).filter((row) => !routeFilter || String(row.location || "") === routeFilter);
+    const incrementRows = incrementSource.map((row) => ({
+      id: row.id,
+      cells: [row.count, row.location, row.lifetime, shortWhen(row.logged_at)],
+    }));
+    els.browseDetail.innerHTML = `
+      <h2>#${escapeHtml(detail.dex_number || "?")} ${escapeHtml(detail.species)}</h2>
+      <div class="shunt-stats">
+        <section><span>Lifetime:</span><strong>${escapeHtml(detail.lifetime || 0)}</strong><p>Total across the tracker</p></section>
+        <section><span>Recent:</span><strong>${escapeHtml(shuntRecentText(detail))}</strong><p>Up to 3 previous shunt totals</p></section>
+        <section><span>Now:</span><strong>${escapeHtml(detail.active ? detail.now : "—")}</strong><p>${detail.active ? "Current shunt after Start" : "Start the shunt to count"}</p></section>
+      </div>
+      <div class="action-row">
+        ${detail.active
+          ? `<button class="primary" type="button" data-stop-shunt="${escapeHtml(detail.species)}">Stop the shunt</button>`
+          : `<button class="primary" type="button" data-start-shunt="${escapeHtml(detail.species)}">Start the shunt</button>`}
+      </div>
+      <div class="shunt-stats">
+        <section><span>Current shiny odds</span><strong>${escapeHtml(detail.odds || "1 / 8192")}</strong><p>Base rate · Standard</p></section>
+        <section><span>Cumulative probability</span><strong>${escapeHtml(detail.active ? detail.now_chance : detail.lifetime_chance)}</strong><p>Chance of at least 1 shiny in ${detail.active ? "Now" : "Lifetime"}</p></section>
+        <section><span>Hunt pace & time</span><strong>${escapeHtml(detail.active ? detail.pace : "—")}</strong><p>${detail.active ? `Elapsed: ${escapeHtml(detail.elapsed || "")}` : "Starts after Start the shunt"}</p></section>
+      </div>
+      <p class="muted">Shinies: ${escapeHtml(detail.shinies || 0)} lifetime${detail.active ? ` · ${escapeHtml(detail.now_shinies || 0)} this shunt` : ""}. Tracker session ${escapeHtml(detail.session || 0)}, chain ${escapeHtml(detail.chain || 0)}.</p>
+      ${detail.active ? `
+        <div class="action-row">
+          <span class="muted">Adjust Now:</span>
+          <button type="button" data-adjust-shunt="${escapeHtml(detail.species)}" data-delta="-5">-5</button>
+          <button type="button" data-adjust-shunt="${escapeHtml(detail.species)}" data-delta="-1">-1</button>
+          <button type="button" data-adjust-shunt="${escapeHtml(detail.species)}" data-delta="1">+1</button>
+          <button type="button" data-adjust-shunt="${escapeHtml(detail.species)}" data-delta="5">+5</button>
+        </div>
+      ` : ""}
+      <h3>Encounters per route</h3>
+      ${detailTable(["Route", "Encounters"], shuntRouteRows(detail.route_counts), (row) => `data-shunt-route="${escapeHtml(row.route)}"`)}
+      ${detail.active ? `<h3>This shunt by route</h3>${detailTable(["Route", "Now"], shuntRouteRows(detail.now_routes), (row) => `data-shunt-route="${escapeHtml(row.route)}"`)}` : ""}
+      <h3>Previous shunts</h3>
+      ${recentRows.length ? detailTable(["Encounters", "Shinies", "Started", "Stopped"], recentRows) : `<p class="muted">No finished shunt saved yet.</p>`}
+      <h3>Tracker increments${routeFilter ? `: ${escapeHtml(routeFilter)}` : ""}</h3>
+      ${routeFilter ? `<p class="muted"><button type="button" data-shunt-route="">Show all routes</button></p>` : `<p class="muted">Click a route to show only that route. Click an increment to open its log entry.</p>`}
+      ${incrementRows.length ? detailTable(["Encounters", "Route", "Lifetime", "Logged at"], incrementRows, (row) => row.id ? `data-open-log="${escapeHtml(row.id)}"` : "") : `<p class="muted">${routeFilter ? "No encounter increase saved for this route." : "No encounter increase saved yet."}</p>`}
+    `;
+  }
+
+  function pokemonNoteRows(detail) {
+    const spawnRows = (detail.spawns || []).filter((row) => String(row.notes || "").trim()).map((row) => {
+      const label = [row.location, row.method].filter(Boolean).join(" · ");
+      return `
+        <div class="list-row">
+          <span>${escapeHtml(label)}: ${escapeHtml(row.notes)}</span>
+          <span class="action-row">
+            <button type="button" data-edit-pokemon-spawn-note="${escapeHtml(detail.species)}" data-location="${escapeHtml(row.location || "")}" data-method="${escapeHtml(row.method || "")}" data-note="${escapeHtml(row.notes || "")}">Edit</button>
+            <button type="button" data-delete-pokemon-spawn-note="${escapeHtml(detail.species)}" data-spawn-key="${escapeHtml(row.spawn_key || "")}">Delete</button>
+          </span>
+        </div>`;
+    });
+    const freeNotes = (detail.availability_notes || []).map((row) => `
+        <div class="list-row">
+          <span>${escapeHtml(row.note || "")}</span>
+          <span class="action-row">
+            <button type="button" data-edit-pokemon-note="${escapeHtml(String(row.id || ""))}" data-note="${escapeHtml(row.note || "")}">Edit</button>
+            <button type="button" data-delete-pokemon-note="${escapeHtml(String(row.id || ""))}">Delete</button>
+          </span>
+        </div>`);
+    const rows = [...spawnRows, ...freeNotes];
+    return rows.join("") || `<p class="muted">No local notes saved for this Pokémon.</p>`;
+  }
+
+  function paintPokemonChoice(name) {
+    const row = (state.rows || []).find((item) => item.species === name)
+      || (state.catalog || []).find((item) => item.species === name);
+    if (!row) {
+      els.browseDetail.innerHTML = `<h2>${escapeHtml(name)}</h2>`;
+      return;
+    }
+    const encounters = Number(row.encounters || 0);
+    const routes = row.routes || [];
+    els.browseDetail.innerHTML = `
+      <h2>#${escapeHtml(row.dex_number || "?")} ${escapeHtml(row.species)}</h2>
+      <p class="muted">${escapeHtml(row.species)}: ${encounters} lifetime encounter${encounters === 1 ? "" : "s"}, found at ${routes.length} route${routes.length === 1 ? "" : "s"}.</p>
+    `;
+  }
+
   function renderPokemonDetail(detail) {
     const editor = !(state.status && state.status.player_mode);
     const encounters = Number(detail.encounters || 0);
     const routes = detail.routes || [];
-    const review = (detail.review_flags || []).length ? ` Needs review: ${(detail.review_flags || []).join("; ")}.` : "";
+    const review = catalogReviewLine(detail);
     const moves = detail.moves || {};
     const levelMoves = (moves.level_up || []).filter((row) => row && String(row.move || "").trim()).map((row) => ({
       cells: [row.level, row.move, row.power, row.accuracy, row.pp],
@@ -385,7 +636,8 @@
     }));
     els.browseDetail.innerHTML = `
       <h2>#${escapeHtml(detail.dex_number || "?")} ${escapeHtml(detail.species)}</h2>
-      <p class="muted">${escapeHtml(detail.species)}: ${encounters} lifetime encounter${encounters === 1 ? "" : "s"}, found at ${routes.length} route${routes.length === 1 ? "" : "s"}.${escapeHtml(review)}</p>
+      <p class="muted">${escapeHtml(detail.species)}: ${encounters} lifetime encounter${encounters === 1 ? "" : "s"}, found at ${routes.length} route${routes.length === 1 ? "" : "s"}.</p>
+      <p id="pokemon-review">${escapeHtml(review)}</p>
       <h3>Pokédex</h3>
       ${detail.has_pokedex ? `
         <dl class="dex-grid">
@@ -420,14 +672,27 @@
       ` : `<p class="muted">No Pokédex scan saved yet.</p>`}
       <div class="action-row">
         ${editor ? `<button type="button" data-edit-pokedex="${escapeHtml(detail.species)}">Edit Pokédex</button>` : ""}
+        <button type="button" data-check-pokemon-errors="${escapeHtml(detail.species)}">Check for Errors</button>
+        <button type="button" data-show-declined="${escapeHtml(detail.species)}">Show Declined</button>
+        <button type="button" data-preview-pokemon="${escapeHtml(detail.species)}">Preview wiki draft</button>
+        ${editor ? `<button type="button" data-check-pokemon-wiki="${escapeHtml(detail.species)}">Check Wiki</button>` : ""}
+        ${editor ? `<button type="button" data-publish-pokemon="${escapeHtml(detail.species)}">Publish to wiki</button>` : ""}
         ${editor ? `<button type="button" data-delete-pokemon="${escapeHtml(detail.species)}">Delete</button>` : ""}
       </div>
-      <h3>Routes found</h3>
-      ${(routes.length ? routes : ["No area entry was logged before these tracker updates."]).map((place) => `<div class="list-row"><span>${escapeHtml(place)}</span></div>`).join("")}
+      <h3>Locations</h3>
+      <p class="muted">${detail.availability ? `${escapeHtml(detail.availability)}. ` : ""}(AJ) is The Adventurer's Journal. (FL) is Field Ledger play logs. M is Dawn and Morning, D is Day, and N is Dusk and Night.</p>
+      ${(detail.locations || []).length ? detailTable(["Location", "Method", "Time"], (detail.locations || []).map((row) => ({ cells: [row.label || row.location, row.method, row.time] }))) : `<p class="muted">No journal spawn list or logged route is saved for this Pokémon.</p>`}
+      <h3>Notes</h3>
+      <p class="muted">These notes stay on this computer. They are not added to wiki drafts, published, or shared.</p>
+      ${pokemonNoteRows(detail)}
+      <div class="action-row">
+        <button type="button" data-add-pokemon-note="${escapeHtml(detail.species)}">Add note</button>
+      </div>
       <div class="action-row">
         <button type="button" data-pokemon-tracker="1">Tracker updates (${(detail.sightings || []).length})</button>
         <button type="button" data-pokemon-battles="1">Wild battles (${(detail.battles || []).length})</button>
         <button type="button" data-pokemon-logs="1">Log entries (${(detail.log_entries || []).length})</button>
+        <button type="button" data-pokemon-edit-entry="1">Edit entry</button>
       </div>
       <h3>Battle items</h3>
       ${items.length ? detailTable(["Item", "How", "Route"], items) : `<p class="muted">No battle items logged yet.</p>`}
@@ -483,7 +748,8 @@
     }));
     showModal(`
       <h2>Log entries: ${escapeHtml(detail.species)}</h2>
-      ${rows.length ? detailTable(["Status", "Kind", "Summary"], rows, (row) => `data-open-log="${escapeHtml(row.id)}"`) : `<p class="muted">No log row recorded this Pokémon.</p>`}
+      ${rows.length ? detailTable(["Status", "Kind", "Summary"], rows, (row) => `data-select-pokemon-log="${escapeHtml(row.id)}"`) : `<p class="muted">No log row recorded this Pokémon.</p>`}
+      <div class="action-row"><button type="button" data-pokemon-edit-entry="1">Edit entry</button></div>
       <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
     `);
   }
@@ -492,8 +758,9 @@
     hideModal();
     state.logStatus = "all";
     state.logKind = "all";
+    state.logRoute = "All routes";
     state.tabSearch = "";
-    state.selectedLogId = id;
+    setLogSelection([id], id);
     await showView("logs", { keepSearch: true });
     const row = (state.rows || []).find((item) => String(item.id) === String(id));
     if (row) await openDetail("log", "", row.id);
@@ -504,8 +771,9 @@
     hideModal();
     state.logStatus = "all";
     state.logKind = "all";
+    state.logRoute = "All routes";
     state.tabSearch = item || "";
-    state.selectedLogId = eventId || null;
+    setLogSelection(eventId ? [eventId] : [], eventId || null);
     await showView("logs", { keepSearch: true });
     const row = eventId
       ? (state.rows || []).find((entry) => String(entry.id) === String(eventId))
@@ -529,6 +797,54 @@
         <button type="button" data-close-modal="1">Close</button>
       </div>
     `);
+  }
+
+  async function openCraft(craftId) {
+    const already = state.view === "crafting";
+    const keepSkill = state.craftSkill;
+    const keepKind = state.craftKind;
+    const keepSearch = state.tabSearch;
+    if (!already) await showView("crafting");
+    else if (state.catalogView !== "crafting") await loadBrowse("crafting");
+    if (already) {
+      state.craftSkill = keepSkill;
+      state.craftKind = keepKind;
+      state.tabSearch = keepSearch;
+      renderFilters("crafting");
+      renderCatalogRows("crafting");
+    }
+    let card = document.querySelector(`#browse-grid .card[data-name="${CSS.escape(craftId)}"]`);
+    if (!card) {
+      state.craftSkill = "All skills";
+      state.craftKind = "all";
+      state.tabSearch = "";
+      renderFilters("crafting");
+      renderCatalogRows("crafting");
+      card = document.querySelector(`#browse-grid .card[data-name="${CSS.escape(craftId)}"]`);
+    }
+    if (card) {
+      document.querySelectorAll(".card").forEach((node) => node.classList.remove("active"));
+      card.classList.add("active");
+      els.browseBody.classList.add("has-selection");
+      card.scrollIntoView({ block: "nearest" });
+    } else {
+      els.browseBody.classList.add("has-selection");
+    }
+    await openDetail("craft", craftId);
+  }
+
+  async function openSkill(name) {
+    await showView("skills");
+    const card = document.querySelector(`#browse-grid .card[data-name="${CSS.escape(name)}"]`);
+    if (card) {
+      document.querySelectorAll(".card").forEach((node) => node.classList.remove("active"));
+      card.classList.add("active");
+      els.browseBody.classList.add("has-selection");
+      card.scrollIntoView({ block: "nearest" });
+    } else {
+      els.browseBody.classList.add("has-selection");
+    }
+    await openDetail("skill", name);
   }
 
   async function openUnlockItem(name) {
@@ -630,7 +946,8 @@
     document.querySelectorAll("#setup-pills button").forEach((node) => {
       node.classList.toggle("active", node.dataset.setup === state.setupGroup);
     });
-    const items = SETUP_GROUPS[state.setupGroup] || [];
+    const player = Boolean(state.settings && state.settings.player_mode);
+    const items = (SETUP_GROUPS[state.setupGroup] || []).filter((item) => !(player && state.setupGroup === "wiki" && (item.id === "login" || item.id === "logout")));
     if (!state.setupItem || !items.some((item) => item.id === state.setupItem)) {
       state.setupItem = items[0] ? items[0].id : null;
     }
@@ -655,22 +972,54 @@
     `;
   }
 
+  function applySavedBrowseSort() {
+    if (state.browseSortReady || !state.settings) return;
+    state.pokemonSort = state.settings.pokemon_sort || "dex";
+    state.pokemonSortReverse = Boolean(state.settings.pokemon_sort_reverse);
+    state.moveSort = state.settings.move_sort || "name";
+    state.moveSortReverse = Boolean(state.settings.move_sort_reverse);
+    state.browseSortReady = true;
+  }
+
+  function saveBrowseSort(kind) {
+    const payload = kind === "pokemon"
+      ? { kind: "pokemon", sort: state.pokemonSort, reverse: state.pokemonSortReverse }
+      : { kind: "move", sort: state.moveSort, reverse: state.moveSortReverse };
+    GrabberApi.call("save_browse_sort", payload).catch(() => {});
+  }
+
   async function loadSetup() {
     state.settings = await GrabberApi.call("get_settings");
+    applySavedBrowseSort();
     renderSetup();
   }
 
   function renderStatus(status) {
     state.status = status;
+    const enteringPlayer = Boolean(status.player_mode) && !state.playerModeApplied;
+    if (enteringPlayer) state.logStatus = "all";
+    state.playerModeApplied = Boolean(status.player_mode);
+    if (state.settings) {
+      state.settings.player_mode = Boolean(status.player_mode);
+      if (status.app_mode) state.settings.app_mode = status.app_mode;
+    }
+    if (enteringPlayer && state.view === "logs") {
+      loadBrowse("logs").catch(() => {});
+    }
     setText("wiki-label", status.wiki_online ? "Wiki cache ready" : "Wiki cache empty");
     setText("wiki-meta", `Last cache ${status.wiki_updated}`);
     setText("side-pages", String(status.wiki_pages));
     setText("side-updated", status.wiki_updated);
-    setText("mode-pill", status.player_mode ? "Player" : "Editor");
+    const modePill = document.getElementById("mode-pill");
+    if (modePill) {
+      modePill.textContent = status.player_mode ? "Player" : "Editor";
+      modePill.title = status.player_mode ? "Player mode. Click to change mode." : "Editor mode. Click to change mode.";
+    }
     const spoilerPill = document.getElementById("spoiler-pill");
     if (spoilerPill) spoilerPill.textContent = status.hide_spoilers ? "Hide Spoilers on" : "Hide Spoilers off";
     const publishPill = document.getElementById("publish-pill");
     if (publishPill) publishPill.hidden = Boolean(status.player_mode);
+    renderTourNotice(status);
     const draftsNav = document.querySelector('#nav button[data-view="drafts"]');
     if (draftsNav) draftsNav.hidden = Boolean(status.player_mode);
     const watchPill = document.getElementById("watch-pill");
@@ -712,13 +1061,33 @@
     }
   }
 
+  function selectedLogIds() {
+    return (state.selectedLogIds || []).map((id) => String(id));
+  }
+
+  function logIsSelected(id) {
+    return selectedLogIds().includes(String(id));
+  }
+
+  function setLogSelection(ids, anchorId) {
+    const unique = [];
+    (ids || []).forEach((id) => {
+      const key = String(id);
+      if (!unique.includes(key)) unique.push(key);
+    });
+    state.selectedLogIds = unique;
+    state.selectedLogId = unique.length ? unique[unique.length - 1] : null;
+    if (anchorId != null) state.logAnchorId = anchorId;
+    else if (unique.length === 1) state.logAnchorId = unique[0];
+  }
+
   function renderLogs(rows, target, compact) {
     if (!rows.length) {
       target.innerHTML = `<p class="muted">No matching log rows.</p>`;
       return;
     }
     target.innerHTML = rows.map((row) => `
-      <article class="${compact ? "feed-card" : "card"}${String(row.id) === String(state.selectedLogId) ? " active" : ""}" data-kind="log" data-id="${row.id}">
+      <article class="${compact ? "feed-card" : "card"}${logIsSelected(row.id) || String(row.id) === String(state.selectedLogId) ? " active" : ""}${logIsSelected(row.id) && selectedLogIds().length > 1 ? " selected" : ""}" data-kind="log" data-id="${row.id}">
         <div>
           <h3>${escapeHtml(row.subject || row.kind)}</h3>
           <p>${escapeHtml(row.summary)}</p>
@@ -727,6 +1096,18 @@
         <span class="muted">${escapeHtml(row.ago)}</span>
       </article>
     `).join("");
+  }
+
+  function paintLogSelection() {
+    const selected = new Set(selectedLogIds());
+    const many = selected.size > 1;
+    const current = state.selectedLogId == null ? "" : String(state.selectedLogId);
+    els.browseGrid.querySelectorAll('[data-kind="log"]').forEach((node) => {
+      const id = String(node.dataset.id);
+      const on = selected.has(id) || id === current;
+      node.classList.toggle("active", on);
+      node.classList.toggle("selected", many && selected.has(id));
+    });
   }
 
   function pictureButtons(rowId, pictures) {
@@ -738,14 +1119,30 @@
   }
 
   async function showLogDetail(row) {
+    const ids = selectedLogIds();
+    if (ids.length > 1) {
+      const editor = !(state.status && state.status.player_mode);
+      els.browseDetail.innerHTML = `
+        <h2>${ids.length} log rows selected</h2>
+        <p class="muted">Confirm, Reject, Mark raw, Mark user, and Delete apply to every selected row.</p>
+        <div class="action-row">
+          ${editor ? `<button type="button" data-mark="confirmed">Confirm</button>
+          <button type="button" data-mark="rejected">Reject</button>
+          <button type="button" data-mark="raw">Mark raw</button>
+          <button type="button" data-mark="user">Mark user</button>` : ""}
+          <button type="button" data-log-delete="${escapeHtml(ids.join(","))}">Delete</button>
+        </div>
+      `;
+      return;
+    }
     if (!row) {
       els.browseDetail.innerHTML = `<p class="muted">Select a log to see the saved details.</p>`;
       return;
     }
-    state.selectedLogId = row.id;
+    setLogSelection([row.id], row.id);
     const editor = !(state.status && state.status.player_mode);
     const detail = await GrabberApi.call("get_event", { id: row.id });
-    if (state.view !== "logs" || state.selectedLogId !== row.id) return;
+    if (state.view !== "logs" || String(state.selectedLogId) !== String(row.id) || selectedLogIds().length > 1) return;
     const pictures = (detail && detail.pictures) || [];
     els.browseDetail.innerHTML = `
       <h2>${escapeHtml(row.subject || row.kind)}</h2>
@@ -765,9 +1162,35 @@
   }
 
   function openSelectedLog(rows) {
-    const selected = rows.find((row) => String(row.id) === String(state.selectedLogId)) || rows[0] || null;
+    const visible = new Set(rows.map((row) => String(row.id)));
+    const kept = selectedLogIds().filter((id) => visible.has(id));
+    if (kept.length) setLogSelection(kept, state.logAnchorId);
+    else if (rows[0]) setLogSelection([rows[0].id], rows[0].id);
+    else setLogSelection([]);
+    const selected = rows.find((row) => String(row.id) === String(state.selectedLogId)) || null;
     showLogDetail(selected);
     renderLogs(rows, els.browseGrid, false);
+  }
+
+  function chooseLogRow(id, event) {
+    const rows = state.rows || [];
+    const key = String(id);
+    if (event && event.shiftKey && state.logAnchorId != null) {
+      const start = rows.findIndex((row) => String(row.id) === String(state.logAnchorId));
+      const end = rows.findIndex((row) => String(row.id) === key);
+      if (start >= 0 && end >= 0) {
+        const [from, to] = start < end ? [start, end] : [end, start];
+        setLogSelection(rows.slice(from, to + 1).map((row) => row.id), state.logAnchorId);
+        return;
+      }
+    }
+    if (event && (event.ctrlKey || event.metaKey)) {
+      const current = selectedLogIds();
+      if (current.includes(key)) setLogSelection(current.filter((item) => item !== key), state.logAnchorId);
+      else setLogSelection(current.concat([key]), state.logAnchorId || key);
+      return;
+    }
+    setLogSelection([key], key);
   }
 
   function pokemonTypes(row) {
@@ -781,7 +1204,7 @@
         ${row.thumbnail_url ? `<img src="${escapeHtml(row.thumbnail_url)}" alt="">` : `<div class="skill-icon"></div>`}
         <h3>${escapeHtml(row.item)}</h3>
         <p>${escapeHtml(row.category || "No category yet")}</p>
-        <div class="meta">${row.sell_value != null ? pill("$" + row.sell_value + " value") : ""}${row.has_description ? pill("Described") : pill("Needs text")}${row.needs_review ? pill("Needs review") : ""}${row.wiki_status && row.wiki_status !== "matches" ? pill(row.wiki_status) : ""}</div>
+        <div class="meta">${row.sell_value != null ? pill(yen(row.sell_value) + " value") : ""}${row.has_description ? pill("Described") : pill("Needs text")}${row.needs_review ? pill("Needs review") : ""}${row.wiki_status && row.wiki_status !== "matches" ? pill(row.wiki_status) : ""}</div>
       </article>`;
     }
     if (view === "skills") {
@@ -792,6 +1215,16 @@
         <div class="meta">${pill(row.unlocks + " unlocks")}</div>
       </article>`;
     }
+    if (view === "crafting") {
+      const plant = row.kind === "plant";
+      return `<article class="card" data-kind="craft" data-name="${escapeHtml(row.id)}">
+        <h3>${escapeHtml(row.name)}</h3>
+        <p>${escapeHtml(row.skill || "Crafting")}</p>
+        <div class="meta">${plant
+          ? `${pill(row.growth || "Plant")}${row.xp ? pill(row.xp + " XP each") : ""}`
+          : `${row.level ? pill("Lv " + row.level) : ""}${row.xp ? pill(row.xp + " XP") : ""}${row.value ? pill(yen(row.value)) : ""}`}</div>
+      </article>`;
+    }
     if (view === "pokemon") {
       return `<article class="card" data-kind="pokemon" data-name="${escapeHtml(row.species)}">
         <div class="pokemon-heading">
@@ -800,14 +1233,34 @@
         </div>
         <h3>${escapeHtml(row.species)}</h3>
         <p>${escapeHtml(row.category || "Pokémon")}</p>
-        <div class="meta">${row.encounters ? pill(row.encounters + " encounters") : ""}${(row.routes || []).slice(0, 2).map(pill).join("")}</div>
+        <div class="meta">${row.encounters ? pill(row.encounters + " encounters") : ""}${(row.routes || []).slice(0, 2).map(pill).join("")}${row.wiki_status ? pill(row.wiki_status) : ""}</div>
+      </article>`;
+    }
+    if (view === "shunting") {
+      const recent = (row.recent || []).length ? (row.recent || []).join(" · ") : "—";
+      const routes = (row.route_counts || []).slice(0, 3).map((entry) => pill(`${entry.route}: ${entry.count}`));
+      return `<article class="card" data-kind="shunt" data-name="${escapeHtml(row.species)}">
+        <div class="pokemon-heading">
+          <span class="muted">#${escapeHtml(row.dex_number || "?")}</span>
+          <div class="pokemon-types">${pokemonTypes(row).map(pill).join("") || pill("Unknown")}</div>
+        </div>
+        <h3>${escapeHtml(row.species)}</h3>
+        <p>Lifetime: ${escapeHtml(row.lifetime || 0)} · Recent: ${escapeHtml(recent)} · Now: ${escapeHtml(row.active ? row.now : "—")}</p>
+        <div class="meta">${row.active ? pill("Shunting") : ""}${routes.join("")}</div>
       </article>`;
     }
     if (view === "moves") {
       return `<article class="card" data-kind="move" data-name="${escapeHtml(row.identifier || row.name)}">
         <h3>${escapeHtml(row.name)}</h3>
         <p>${escapeHtml(row.description || "No description saved")}</p>
-        <div class="meta">${pill(row.type || "Unknown")}${pill(row.category || "Move")}${row.power != null ? pill("Pow " + row.power) : ""}</div>
+        <div class="meta">${pill(row.type || "Unknown")}${pill(row.category || "Move")}${row.power != null ? pill("Pow " + row.power) : ""}${row.priority != null ? pill("Pri " + row.priority) : ""}${row.wiki_status ? pill(row.wiki_status) : ""}</div>
+      </article>`;
+    }
+    if (view === "abilities") {
+      return `<article class="card" data-kind="ability" data-name="${escapeHtml(row.name)}">
+        <h3>${escapeHtml(row.name)}</h3>
+        <p>${escapeHtml(row.description || "No Generation 7 description found")}</p>
+        <div class="meta">${pill((row.pokemon_count || 0) + " Pokémon")}</div>
       </article>`;
     }
     return `<article class="card" data-kind="draft" data-name="${escapeHtml(row.title)}" data-draft-kind="${escapeHtml(row.kind || "")}">
@@ -824,19 +1277,42 @@
       logs: ["Log", "Saved play notes from the local database"],
       items: ["Items", "Visible items from the grabber catalog"],
       skills: ["Skills", "Saved skills stay visible"],
+      crafting: ["Crafting", "Recipes, materials, XP, and plant growth"],
       pokemon: ["Pokémon", "Species saved in the local Pokédex"],
+      shunting: ["Shunting", "Shiny hunts you start yourself"],
       moves: ["Move Sets", "Saved moves from the game pack and edits"],
+      abilities: ["Abilities", "Ability names from the game pack and Pokédex"],
       drafts: ["Drafts", "Pages the grabber can already name"],
     };
     const [title, meta] = titles[view] || ["Browse", ""];
     els.browseTitle.textContent = title;
     if (!live) els.browseMeta.textContent = meta;
     els.browseBody.classList.toggle("logs-layout", view === "logs");
+    els.browseBody.classList.toggle("items-layout", view === "items");
+    if (view === "items") {
+      state.settings = await GrabberApi.call("get_settings");
+      applyItemLayout();
+    } else {
+      document.getElementById("item-split-handle")?.remove();
+      els.browseBody.style.removeProperty("--item-split");
+    }
     if (!live) {
       state.detailRequest++;
       state.browseRevision = null;
-      els.browseBody.classList.toggle("has-selection", view === "logs");
+      els.browseBody.classList.toggle("has-selection", view === "logs" || view === "items" || view === "shunting");
       els.browseDetail.innerHTML = `<p class="muted">Select a card to see the saved details.</p>`;
+      const cached = view === "logs" ? null : state.browseCaches[view];
+      if (cached && cached.revision === revision && Array.isArray(cached.catalog)) {
+        state.catalog = cached.catalog;
+        state.catalogView = view;
+        updateFilters(view, false);
+        renderCatalogRows(view);
+      } else {
+        state.catalog = [];
+        state.catalogView = null;
+        updateFilters(view, false);
+        els.browseGrid.innerHTML = `<p class="muted">Loading ${escapeHtml(title.toLocaleLowerCase())}…</p>`;
+      }
     }
     if (view === "logs") {
       if (state.hideLocations == null) state.hideLocations = Boolean(state.status && state.status.hide_locations);
@@ -849,7 +1325,6 @@
         status: state.logStatus,
         kind: state.logKind,
         search: state.tabSearch,
-        limit: 250,
         respect_hidden: state.logKind === "all",
         hide_locations: state.hideLocations,
         hide_sessions: state.hideSessions,
@@ -857,17 +1332,29 @@
       });
       if (request !== state.browseRequest) return;
       state.browseRevision = revision;
-      const ordered = state.logSort === "oldest" ? rows.slice().reverse() : rows;
+      state.logRouteChoices = uniqueSorted(rows.map(logRoute));
+      updateFilters(view, live);
+      const matched = state.logRoute === "All routes"
+        ? rows
+        : rows.filter((row) => logRoute(row).toLocaleLowerCase() === state.logRoute.toLocaleLowerCase());
+      const ordered = orderLogs(matched);
       state.rows = ordered;
       els.browseMeta.textContent = `${ordered.length} shown · Saved play notes from the local database`;
       openSelectedLog(ordered);
       return;
     }
+    if (!state.settings) {
+      state.settings = await GrabberApi.call("get_settings");
+      applySavedBrowseSort();
+    }
     const method = {
       items: "list_items",
       skills: "list_skills",
+      crafting: "list_crafts",
       pokemon: "list_pokemon",
+      shunting: "list_shunts",
       moves: "list_moves",
+      abilities: "list_abilities",
       drafts: "list_drafts",
     }[view];
     const catalog = await GrabberApi.call(method, { search: "" });
@@ -876,7 +1363,11 @@
       const active = els.browseGrid.querySelector(".card.active");
       if (active?.dataset.kind === "pokemon") {
         await openDetail("pokemon", active.dataset.name);
-      } else if (active && ["item", "move"].includes(active.dataset.kind)) {
+      } else if (active?.dataset.kind === "shunt") {
+        await openDetail("shunt", active.dataset.name);
+      } else if (active?.dataset.kind === "craft") {
+        await openDetail("craft", active.dataset.name);
+      } else if (active && ["item", "move", "ability"].includes(active.dataset.kind)) {
         const detail = await GrabberApi.call(`get_${active.dataset.kind}`, { name: active.dataset.name });
         if (request !== state.browseRequest) return;
         const stillSelected = active.matches(".active") && active.isConnected;
@@ -884,20 +1375,29 @@
           // Only update read-only data: the form may contain unsaved edits.
           state.itemDetail = detail;
           setText("item-xp-rate", itemXpRate(detail));
+          setText("item-stats", itemStatsLine(detail));
+          setText("item-review", itemReviewLine(detail));
           setText("item-log-count", `Log entries (${detail.log_entries.length})`);
           document.getElementById("item-locations").innerHTML = itemLocations(detail);
+          const harvests = document.getElementById("item-harvests");
+          if (harvests) harvests.innerHTML = itemHarvestTable(detail);
+          const unlocks = document.getElementById("item-unlocks");
+          if (unlocks) unlocks.textContent = detail.unlocked_by || "No skill unlock saved yet.";
         } else if (stillSelected && detail?.learners && document.getElementById("move-learners")) {
           document.getElementById("move-learners").innerHTML = moveLearners(detail);
+        } else if (stillSelected && detail?.holders && document.getElementById("ability-holders")) {
+          document.getElementById("ability-holders").innerHTML = abilityHolders(detail);
         }
       }
       if (request !== state.browseRequest) return;
     }
     state.browseRevision = revision;
-    if (live && state.catalogView === view && JSON.stringify(catalog) === JSON.stringify(state.catalog)) {
+    if (state.catalogView === view && JSON.stringify(catalog) === JSON.stringify(state.catalog)) {
       return;
     }
     state.catalog = catalog;
     state.catalogView = view;
+    state.browseCaches[view] = { revision, catalog };
     updateFilters(view, live);
     renderCatalogRows(view);
   }
@@ -918,7 +1418,7 @@
       ? rows.map((row) => cardHtml(view, row)).join("")
       : `<p class="muted">Nothing visible for this filter.</p>`;
     if (active) {
-      const match = Array.from(els.browseGrid.children).find(({ dataset }) =>
+      const match = Array.from(els.browseGrid.querySelectorAll(".card")).find(({ dataset }) =>
         dataset.kind === active.kind && dataset.name === active.name && dataset.draftKind === active.draftKind);
       match?.classList.add("active");
     }
@@ -948,6 +1448,17 @@
     return String(a || "").localeCompare(String(b || ""), undefined, { sensitivity: "base" });
   }
 
+  function logRoute(row) {
+    const saved = String(row.location || "").trim();
+    if (saved) return saved;
+    if (row.kind === "location") return String(row.subject || "").trim();
+    return "";
+  }
+
+  function orderLogs(rows) {
+    return state.logSort === "oldest" ? rows.slice().reverse() : rows;
+  }
+
   function applyBrowseFilters(view, catalog) {
     let rows = catalog.slice();
     if (view === "items") {
@@ -963,14 +1474,20 @@
           && (!state.itemWiki || row.wiki_status === "differs" || row.wiki_status === "missing")
           && matchesSearch(row, ["item", "category", "description", "wiki_page", "wiki_status"]);
       });
+      rows.sort((a, b) => itemSortCompare(a, b));
+      if (state.itemSortReverse) rows.reverse();
+    }
+    if (view === "crafting") {
+      rows = rows.filter((row) => (
+        (state.craftSkill === "All skills" || (row.skill || "") === state.craftSkill)
+        && (state.craftKind === "all" || (row.kind || "") === state.craftKind)
+        && matchesSearch(row, ["name", "skill", "kind", "growth", "materials", "handle", "unlock_kind"])
+      ));
       rows.sort((a, b) => {
-        if (state.itemSort === "category") return compareText(a.category, b.category) || compareText(a.item, b.item);
-        if (state.itemSort === "value") return ((b.sell_value ?? -1) - (a.sell_value ?? -1)) || compareText(a.item, b.item);
-        if (state.itemSort === "description") return Number(b.has_description) - Number(a.has_description) || compareText(a.item, b.item);
-        if (state.itemSort === "thumbnail") return Number(b.has_thumbnail) - Number(a.has_thumbnail) || compareText(a.item, b.item);
-        if (state.itemSort === "review") return Number(b.needs_review) - Number(a.needs_review) || compareText(a.item, b.item);
-        if (state.itemSort === "wiki") return compareText(a.wiki_status, b.wiki_status) || compareText(a.item, b.item);
-        return compareText(a.item, b.item);
+        if (state.craftSort === "skill") return compareText(a.skill, b.skill) || compareText(a.name, b.name);
+        if (state.craftSort === "level") return (Number.parseInt(a.level, 10) || 0) - (Number.parseInt(b.level, 10) || 0) || compareText(a.name, b.name);
+        if (state.craftSort === "xp") return (Number.parseInt(b.xp, 10) || 0) - (Number.parseInt(a.xp, 10) || 0) || compareText(a.name, b.name);
+        return compareText(a.name, b.name);
       });
     }
     if (view === "skills") {
@@ -984,15 +1501,30 @@
         return compareText(a.skill, b.skill);
       });
     }
+    if (view === "shunting") {
+      rows = rows.filter((row) => (
+        (state.shuntRoute === "All routes" || (row.routes || []).some((route) => route.toLocaleLowerCase() === state.shuntRoute.toLocaleLowerCase()))
+        && (!state.shuntActive || row.active)
+        && matchesSearch(row, ["species", "dex_number", "types", "category", "routes"])
+      ));
+      rows.sort((a, b) => {
+        if (state.shuntSort === "species") return compareText(a.species, b.species);
+        if (state.shuntSort === "lifetime") return (b.lifetime || 0) - (a.lifetime || 0) || compareText(a.species, b.species);
+        if (state.shuntSort === "now") return (b.now || 0) - (a.now || 0) || compareText(a.species, b.species);
+        const left = Number.parseInt(String(a.dex_number || "").replace(/\D/g, ""), 10);
+        const right = Number.parseInt(String(b.dex_number || "").replace(/\D/g, ""), 10);
+        return ((Number.isFinite(left) ? left : 9999) - (Number.isFinite(right) ? right : 9999)) || compareText(a.species, b.species);
+      });
+    }
     if (view === "pokemon") {
       const selectedTypes = [state.pokemonType1, state.pokemonType2].filter((type) => type !== "All types");
       rows = rows.filter((row) => (
-        (state.pokemonRoute === "All routes" || (row.routes || []).some((route) => route.toLocaleLowerCase() === state.pokemonRoute.toLocaleLowerCase()))
+        (state.pokemonRoute === "All routes" || [...(row.routes || []), ...(row.availability_places || [])].some((route) => route.toLocaleLowerCase() === state.pokemonRoute.toLocaleLowerCase()))
         && selectedTypes.every((type) => pokemonTypes(row).includes(type))
         && (state.pokemonLoot === "All Pokémon" || (state.pokemonLoot === "Stolen items" && row.has_stolen))
         && (!state.pokemonReview || row.needs_review)
         && (!state.pokemonWiki || row.wiki_status === "differs" || row.wiki_status === "missing")
-        && matchesSearch(row, ["species", "dex_number", "types", "category", "description"])
+        && matchesSearch(row, ["species", "dex_number", "types", "category", "description", "routes", "availability_places", "availability_search", "notes_search", "wiki_status", "review_text"])
       ));
       rows.sort((a, b) => {
         if (state.pokemonSort === "species") return compareText(a.species, b.species);
@@ -1005,6 +1537,7 @@
         const right = Number.parseInt(String(b.dex_number || "").replace(/\D/g, ""), 10);
         return ((Number.isFinite(left) ? left : 9999) - (Number.isFinite(right) ? right : 9999)) || compareText(a.species, b.species);
       });
+      if (state.pokemonSortReverse) rows.reverse();
     }
     if (view === "moves") {
       rows = rows.filter((row) => (
@@ -1012,7 +1545,7 @@
         && (state.moveCategory === "All categories" || (row.category || "") === state.moveCategory)
         && (!state.moveReview || row.needs_review)
         && (!state.moveWiki || row.wiki_status === "differs" || row.wiki_status === "missing")
-        && matchesSearch(row, ["name", "type", "category", "description"])
+        && matchesSearch(row, ["name", "identifier", "type", "category", "description", "wiki_page", "wiki_status", "review_text"])
       ));
       rows.sort((a, b) => {
         if (state.moveSort === "type") return compareText(a.type, b.type) || compareText(a.name, b.name);
@@ -1023,6 +1556,17 @@
         if (state.moveSort === "priority") return ((b.priority ?? -99) - (a.priority ?? -99)) || compareText(a.name, b.name);
         if (state.moveSort === "review") return Number(b.needs_review) - Number(a.needs_review) || compareText(a.name, b.name);
         if (state.moveSort === "wiki") return compareText(a.wiki_status, b.wiki_status) || compareText(a.name, b.name);
+        return compareText(a.name, b.name);
+      });
+      if (state.moveSortReverse) rows.reverse();
+    }
+    if (view === "abilities") {
+      rows = rows.filter((row) => (
+        (!state.abilityEncounters || row.boosts_encounters)
+        && matchesSearch(row, ["name", "description", "effect"])
+      ));
+      rows.sort((a, b) => {
+        if (state.abilitySort === "pokemon") return ((b.pokemon_count || 0) - (a.pokemon_count || 0)) || compareText(a.name, b.name);
         return compareText(a.name, b.name);
       });
     }
@@ -1047,15 +1591,25 @@
       item: "Item",
       category: "Category",
       value: "Value",
+      buy: "Buy",
+      stores: "Stores",
+      harvests: "Harvests",
+      average: "Average XP",
       thumbnail: "Thumbnail",
       description: "Description",
       review: "Needs review",
-      wiki: "Wiki status",
+      wiki: "Wiki page",
+      wiki_status: "Wiki status",
       skill: "Skill",
       unlocks: "Unlocks",
+      name: "Name",
+      level: "Level",
+      xp: "XP",
       dex: "No.",
       species: "Pokémon",
       encounters: "Encounters",
+      lifetime: "Lifetime",
+      now: "Now",
       routes: "Routes found",
       name: "Move",
       type: "Type",
@@ -1100,6 +1654,7 @@
     if (view === "logs") {
       const statuses = ["all", "raw", "confirmed", "user", "rejected"];
       const kinds = ["all", ...(state.logFilterChoices.kinds || []), ...(state.logFilterChoices.skills || [])];
+      const routes = ["All routes", ...uniqueSorted([...(state.logRouteChoices || []), state.logRoute === "All routes" ? "" : state.logRoute])];
       target.innerHTML = `
         <label class="filter-field">
           <span>Status</span>
@@ -1108,6 +1663,10 @@
         <label class="filter-field">
           <span>Filter</span>
           <select id="log-kind">${optionList(kinds, state.logKind)}</select>
+        </label>
+        <label class="filter-field">
+          <span>Route</span>
+          <select id="log-route">${optionList(routes, state.logRoute)}</select>
         </label>
         <label class="filter-field">
           <span>Sort</span>
@@ -1131,14 +1690,16 @@
         </label>
         <label class="filter-field">
           <span>Sort</span>
-          <select id="item-sort">${optionList(["item", "category", "value", "thumbnail", "description", "review", "wiki"], state.itemSort)}</select>
+          <select id="item-sort">${optionList(["item", "category", "value", "buy", "stores", "harvests", "average", "thumbnail", "description", "review", "wiki", "wiki_status"], state.itemSort)}</select>
         </label>
+        ${checkField("item-sort-reverse", "Reverse sort", state.itemSortReverse)}
         ${searchField()}
         ${checkField("item-missing", "Missing thumbnail or description", state.itemMissing)}
         ${checkField("item-review", "Needs review", state.itemReview)}
         ${checkField("item-wiki", "Wiki differs", state.itemWiki)}
         <button type="button" data-clear-filters>Clear filters</button>
         <button type="button" data-scan="item">${state.status && state.status.item_scan ? "Stop item scan" : "Item scan"}</button>
+        <button type="button" data-add-seller-dialog="1">Add seller</button>
       `;
       return;
     }
@@ -1158,8 +1719,59 @@
       `;
       return;
     }
-    if (view === "pokemon") {
+    if (view === "crafting") {
+      const skills = ["All skills", ...uniqueSorted((state.catalog || []).map((row) => row.skill))];
+      target.innerHTML = `
+        <label class="filter-field">
+          <span>Skill</span>
+          <select id="craft-skill">${optionList(skills, state.craftSkill)}</select>
+        </label>
+        <label class="filter-field">
+          <span>Show</span>
+          <select id="craft-kind">
+            <option value="all"${state.craftKind === "all" ? " selected" : ""}>Recipes and plants</option>
+            <option value="recipe"${state.craftKind === "recipe" ? " selected" : ""}>Recipes</option>
+            <option value="plant"${state.craftKind === "plant" ? " selected" : ""}>Plants</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>Sort</span>
+          <select id="craft-sort">
+            <option value="name"${state.craftSort === "name" ? " selected" : ""}>Name</option>
+            <option value="skill"${state.craftSort === "skill" ? " selected" : ""}>Skill</option>
+            <option value="level"${state.craftSort === "level" ? " selected" : ""}>Level</option>
+            <option value="xp"${state.craftSort === "xp" ? " selected" : ""}>XP</option>
+          </select>
+        </label>
+        ${searchField()}
+        <button type="button" data-clear-filters>Clear filters</button>
+      `;
+      return;
+    }
+    if (view === "shunting") {
       const routes = ["All routes", ...uniqueSorted((state.catalog || []).flatMap((row) => row.routes || []))];
+      target.innerHTML = `
+        <label class="filter-field">
+          <span>Route</span>
+          <select id="shunt-route">${optionList(routes, state.shuntRoute)}</select>
+        </label>
+        <label class="filter-field">
+          <span>Sort</span>
+          <select id="shunt-sort">${optionList(["dex", "species", "lifetime", "now"], state.shuntSort)}</select>
+        </label>
+        ${searchField()}
+        ${checkField("shunt-active", "Active shunts", state.shuntActive)}
+        <button type="button" data-clear-filters>Clear filters</button>
+        <label class="filter-field">
+          <span>Add target</span>
+          <input id="shunt-target" type="text" placeholder="Pokémon name">
+        </label>
+        <button type="button" data-start-shunt-named="1">Start the shunt</button>
+      `;
+      return;
+    }
+    if (view === "pokemon") {
+      const routes = ["All routes", ...uniqueSorted((state.catalog || []).flatMap((row) => [...(row.routes || []), ...(row.availability_places || [])]))];
       const types = ["All types", ...uniqueSorted(state.catalog.flatMap(pokemonTypes))];
       target.innerHTML = `
         <label class="filter-field">
@@ -1183,9 +1795,12 @@
           <select id="pokemon-sort">${optionList(["dex", "species", "type", "encounters", "routes", "review", "wiki"], state.pokemonSort)}</select>
         </label>
         ${searchField()}
+        ${checkField("pokemon-sort-reverse", "Reverse sort", state.pokemonSortReverse)}
         ${checkField("pokemon-review", "Needs review", state.pokemonReview)}
         ${checkField("pokemon-wiki", "Wiki differs", state.pokemonWiki)}
         <button type="button" data-clear-filters>Clear filters</button>
+        <button type="button" data-check-all-pokemon="1">Check all</button>
+        <button type="button" data-check-all-pokemon-wiki="1">Check Wiki</button>
         <button type="button" data-scan="pokedex">${state.status && state.status.pokedex_scan ? "Stop Pokédex scan" : "Pokédex scan"}</button>
       `;
       return;
@@ -1207,8 +1822,22 @@
           <select id="move-sort">${optionList(["name", "type", "category", "power", "accuracy", "pp", "priority", "review", "wiki"], state.moveSort)}</select>
         </label>
         ${searchField()}
+        ${checkField("move-sort-reverse", "Reverse sort", state.moveSortReverse)}
         ${checkField("move-review", "Needs review", state.moveReview)}
         ${checkField("move-wiki", "Wiki differs", state.moveWiki)}
+        <button type="button" data-check-all-moves="1">Check all</button>
+      `;
+      return;
+    }
+    if (view === "abilities") {
+      target.innerHTML = `
+        <label class="filter-field">
+          <span>Sort</span>
+          <select id="ability-sort">${optionList(["name", "pokemon"], state.abilitySort)}</select>
+        </label>
+        ${searchField()}
+        ${checkField("ability-encounters", "Boost encounters", state.abilityEncounters)}
+        <button type="button" data-clear-filters>Clear filters</button>
       `;
       return;
     }
@@ -1234,10 +1863,324 @@
       || `<p class="muted">No harvest location logged yet.</p>`;
   }
 
+  const ITEM_COLUMNS = [
+    ["item", "Item", 160],
+    ["category", "Category", 140],
+    ["value", "Value", 72],
+    ["buy", "Buy", 80],
+    ["stores", "Stores", 360],
+    ["harvests", "Harvests", 70],
+    ["average", "Average XP", 80],
+    ["thumbnail", "Thumbnail", 80],
+    ["description", "Description", 90],
+    ["review", "Review", 90],
+    ["wiki", "Wiki page", 140],
+    ["wiki_status", "Wiki status", 90],
+  ];
+
+  function itemColumnWidth(key, fallback) {
+    const saved = Number((state.itemColumns || {})[key]);
+    return Number.isFinite(saved) && saved >= 36 ? saved : fallback;
+  }
+
+  function itemFieldHeight(key, fallback) {
+    const saved = Number((state.itemFields || {})[key]);
+    return Number.isFinite(saved) && saved >= 48 ? saved : fallback;
+  }
+
+  function itemSortCompare(a, b) {
+    if (state.itemSort === "category") return compareText(a.category, b.category) || compareText(a.item, b.item);
+    if (state.itemSort === "value") return ((a.sell_value ?? -1) - (b.sell_value ?? -1)) || compareText(a.item, b.item);
+    if (state.itemSort === "buy") return itemBuySort(a) - itemBuySort(b) || compareText(a.item, b.item);
+    if (state.itemSort === "stores") return compareText(a.stores, b.stores) || compareText(a.item, b.item);
+    if (state.itemSort === "harvests") return ((a.harvest_count || 0) - (b.harvest_count || 0)) || compareText(a.item, b.item);
+    if (state.itemSort === "average") {
+      const left = Number(a.average_xp);
+      const right = Number(b.average_xp);
+      return ((Number.isFinite(left) ? left : -1) - (Number.isFinite(right) ? right : -1)) || compareText(a.item, b.item);
+    }
+    if (state.itemSort === "description") return Number(a.has_description) - Number(b.has_description) || compareText(a.item, b.item);
+    if (state.itemSort === "thumbnail") return Number(a.has_thumbnail) - Number(b.has_thumbnail) || compareText(a.item, b.item);
+    if (state.itemSort === "review") return Number(a.needs_review) - Number(b.needs_review) || compareText(a.item, b.item);
+    if (state.itemSort === "wiki") return compareText(a.wiki_page, b.wiki_page) || compareText(a.item, b.item);
+    if (state.itemSort === "wiki_status") return compareText(a.wiki_status, b.wiki_status) || compareText(a.item, b.item);
+    return compareText(a.item, b.item);
+  }
+
+  function itemBuySort(row) {
+    const buy = row.buy_cost;
+    if (typeof buy === "number") return buy;
+    if (String(buy) === "varies") return 10 ** 9;
+    if (String(buy || "").match(/^\d+$/)) return Number(buy);
+    return -1;
+  }
+
+  function itemCell(row, key) {
+    if (key === "item") return escapeHtml(row.item);
+    if (key === "category") return escapeHtml(row.category || "");
+    if (key === "value") return row.sell_value == null ? "" : escapeHtml(yen(row.sell_value));
+    if (key === "buy") return escapeHtml(yen(row.buy_cost || ""));
+    if (key === "stores") return escapeHtml(yenStores(row.stores || ""));
+    if (key === "harvests") return escapeHtml(row.harvest_count || 0);
+    if (key === "average") return escapeHtml(row.average_xp === "" || row.average_xp == null ? "" : row.average_xp);
+    if (key === "thumbnail") return row.has_thumbnail ? "yes" : "no";
+    if (key === "description") return row.has_description ? "yes" : "no";
+    if (key === "review") return row.needs_review ? "yes" : "no";
+    if (key === "wiki") return escapeHtml(row.wiki_page || "");
+    if (key === "wiki_status") return escapeHtml(row.wiki_status || "unchecked");
+    return "";
+  }
+
+  function itemTableHtml(rows) {
+    if (!rows.length) return `<p class="muted">Nothing visible for this filter.</p>`;
+    const head = ITEM_COLUMNS.map(([key, label, width]) => {
+      const mark = state.itemSort === key ? (state.itemSortReverse ? " ▼" : " ▲") : "";
+      return `<th data-item-sort="${key}" style="width:${itemColumnWidth(key, width)}px;min-width:${itemColumnWidth(key, width)}px">${escapeHtml(label + mark)}<span class="col-resize" data-item-col="${key}"></span></th>`;
+    }).join("");
+    const body = rows.map((row) => `<tr class="card${state.selected === row.item ? " active" : ""}" data-kind="item" data-name="${escapeHtml(row.item)}">${
+      ITEM_COLUMNS.map(([key]) => `<td>${itemCell(row, key)}</td>`).join("")
+    }</tr>`).join("");
+    return `<table class="item-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  function itemStatsLine(detail) {
+    const average = detail.average_xp === "" || detail.average_xp == null ? "n/a" : detail.average_xp;
+    const hourly = detail.average_xp_hour === "" || detail.average_xp_hour == null ? "n/a" : detail.average_xp_hour;
+    return `${detail.harvest_count || 0} harvests  ·  total XP ${detail.total_xp || 0}  ·  average XP ${average}  ·  skill ${detail.skill || "Scan"}  ·  Average Xp/Hr: ${hourly}`;
+  }
+
+  function catalogReviewLine(detail) {
+    const flags = detail.review_flags || [];
+    const wikiStatus = detail.wiki_status || "unchecked";
+    const wikiDiff = detail.wiki_diff || [];
+    const parts = [flags.length ? "Needs review: " + flags.join("; ") : "Review looks clear."];
+    if (wikiStatus === "unchecked") parts.push("Wiki text has not been checked yet. Use Wiki → Update wiki pages.");
+    else if (wikiStatus === "matches") parts.push("Wiki page matches the grabber.");
+    else if (wikiStatus === "custom") parts.push("Wiki page is a custom article and will be left unchanged.");
+    else if (wikiDiff.length) parts.push("Wiki: " + wikiDiff.join("; "));
+    else parts.push("Wiki status: " + wikiStatus + ".");
+    return parts.join(" ");
+  }
+
+  function itemReviewLine(detail) {
+    const flags = detail.review_flags || [];
+    const wikiStatus = detail.wiki_status || "unchecked";
+    const wikiDiff = detail.wiki_diff || [];
+    const parts = [flags.length ? "Needs review: " + flags.join("; ") : "Review looks clear."];
+    if (wikiStatus === "unchecked") parts.push("Wiki text has not been checked yet. Use Wiki → Update wiki pages.");
+    else if (wikiStatus === "matches") parts.push("Wiki page matches the grabber.");
+    else if (wikiStatus === "custom") parts.push("Wiki page is a custom article and will be left unchanged.");
+    else if (wikiDiff.length) parts.push("Wiki: " + wikiDiff.join("; "));
+    else parts.push("Wiki status: " + wikiStatus + ".");
+    return parts.join(" ");
+  }
+
+  function itemHarvestTable(detail) {
+    const rows = (detail.harvests || []).map((row) => `
+      <tr data-item-harvest="${escapeHtml(row.event_id)}" class="${String(state.itemSelectedHarvestId) === String(row.event_id) ? "active" : ""}">
+        <td>${escapeHtml(row.xp ?? "")}</td>
+        <td>${escapeHtml(row.quantity ?? "")}</td>
+        <td>${escapeHtml(row.location || "")}</td>
+        <td>${escapeHtml(shortWhen(row.harvested_at))}</td>
+      </tr>`);
+    return `<table class="detail-table"><thead><tr><th>XP</th><th>Quantity</th><th>Location</th><th>Harvested at</th></tr></thead><tbody>${
+      rows.join("") || `<tr><td colspan="4">No harvests saved.</td></tr>`
+    }</tbody></table>`;
+  }
+
+  function itemLogTable(detail) {
+    const rows = (detail.log_entries || []).map((row) => `
+      <tr data-item-log="${escapeHtml(row.event_id)}" class="${String(state.itemSelectedLogId) === String(row.event_id) ? "active" : ""}">
+        <td>${escapeHtml(row.status === "user" ? "User" : row.status)}</td>
+        <td>${escapeHtml(row.kind)}</td>
+        <td>${escapeHtml(row.summary)}</td>
+      </tr>`);
+    return `<table class="detail-table"><thead><tr><th>Status</th><th>Kind</th><th>Summary</th></tr></thead><tbody>${
+      rows.join("") || `<tr><td colspan="3">No log row recorded this item.</td></tr>`
+    }</tbody></table>`;
+  }
+
+  function resizeBox(key, fallback, inner) {
+    return `<div class="resize-box" data-item-field="${key}" style="height:${itemFieldHeight(key, fallback)}px">${inner}</div><div class="resize-bar" data-item-resize="${key}"></div>`;
+  }
+
+  function applyItemLayout() {
+    const layout = (state.settings && state.settings.item_layout) || {};
+    if (!state.itemLayoutReady) {
+      state.itemCategory = layout.category || state.itemCategory;
+      state.itemSort = layout.sort || state.itemSort;
+      state.itemSortReverse = Boolean(layout.reverse);
+      state.itemColumns = layout.columns || {};
+      state.itemFields = layout.fields || {};
+      state.itemSplit = Number(layout.split) || 0;
+      state.itemLayoutReady = true;
+    }
+    if (state.itemSplit) {
+      const available = els.browseBody.getBoundingClientRect().width;
+      const maxSplit = Math.max(240, available - 288);
+      els.browseBody.style.setProperty("--item-split", `${Math.min(state.itemSplit, maxSplit)}px`);
+    }
+    if (!document.getElementById("item-split-handle") && els.browseBody.classList.contains("items-layout")) {
+      const handle = document.createElement("div");
+      handle.id = "item-split-handle";
+      handle.className = "item-split-handle";
+      els.browseBody.insertBefore(handle, els.browseDetail);
+    }
+  }
+
+  function saveItemLayout(extra) {
+    const payload = {
+      category: state.itemCategory,
+      sort: state.itemSort,
+      reverse: state.itemSortReverse,
+      split: state.itemSplit,
+      columns: state.itemColumns,
+      fields: state.itemFields,
+      ...(extra || {}),
+    };
+    GrabberApi.call("save_item_layout", payload).then((result) => {
+      if (state.settings) state.settings.item_layout = { ...(state.settings.item_layout || {}), ...payload };
+      if (result && result.ok === false) setText("footer-status", result.message || "Could not save the Items layout");
+    }).catch((error) => setText("footer-status", error.message));
+  }
+
+  async function copyShareEmail() {
+    const email = (state.settings && state.settings.share_email) || "BarronDevWorks@gmail.com";
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(email);
+      else throw new Error("clipboard");
+    } catch (_error) {
+      const box = document.createElement("textarea");
+      box.value = email;
+      document.body.appendChild(box);
+      box.select();
+      document.execCommand("copy");
+      box.remove();
+    }
+    setText("footer-status", `Copied ${email}.`);
+  }
+
+  function showShareReady(result) {
+    showModal(`
+      <h2>Send confirmed logs</h2>
+      <p>${escapeHtml(result.message || "The confirmed logs zip is ready.")}</p>
+      <div class="action-row">
+        <button type="button" data-copy-email="1">Copy email</button>
+        <button type="button" data-close-modal="1">OK</button>
+      </div>
+    `);
+  }
+
+  function showWikiPreview(result, title) {
+    showModal(`
+      <h2>Wiki preview: ${escapeHtml(result.title || title)}</h2>
+      <div class="compare-grid">
+        <section><h3>Grabber draft</h3><pre>${escapeHtml(result.proposed || "")}</pre></section>
+        <section><h3>Current wiki text</h3><pre>${escapeHtml(result.current || "")}</pre></section>
+      </div>
+      <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+    `);
+  }
+
+  function showPokemonMoveFixes(result) {
+    const issues = result.issues || [];
+    showModal(`
+      <h2>Check for Errors</h2>
+      <p>Accept a suggestion, decline it, or type the correct move.</p>
+      ${issues.map((issue) => `
+        <div class="form-grid" data-pokemon-issue="${escapeHtml(issue.word)}">
+          <p>Scanned move: ${escapeHtml(issue.word)}</p>
+          <p class="muted">${(issue.suggestions || []).length ? "Suggestions: " + escapeHtml((issue.suggestions || []).join(", ")) : "No close match. Type the correct move."}</p>
+          <label>Correct move<input value="${escapeHtml(issue.suggestion || issue.word || "")}"></label>
+          <div class="action-row">
+            <button type="button" data-accept-pokemon-fix="${escapeHtml(result.species)}">Accept</button>
+            <button type="button" data-decline-pokemon-fix="${escapeHtml(result.species)}">Decline</button>
+          </div>
+        </div>
+      `).join("")}
+      <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+    `);
+  }
+
+  function showCheckAllResults(title, results, labelKey) {
+    showModal(`
+      <h2>${escapeHtml(title)}</h2>
+      ${(results || []).length ? (results || []).map((row) => `
+        <p><strong>${escapeHtml(row[labelKey] || row.species || row.name || "")}</strong> ${escapeHtml((row.flags || []).join("; ") || ((row.issues || []).map((issue) => issue.word).join(", ")))}</p>
+      `).join("") : `<p>No errors found.</p>`}
+      <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+    `);
+  }
+
+  function openUnlockEditor(item) {
+    const detail = state.skillDetail;
+    const row = ((detail && detail.unlocks) || []).find((entry) => entry.item === item);
+    if (!detail || !row) return;
+    showModal(`
+      <h2>Edit unlock</h2>
+      <div class="form-grid" data-unlock="${escapeHtml(row.item)}">
+        <label>Unlock<input class="unlock-item" value="${escapeHtml(row.item)}"></label>
+        <label>Level<input class="unlock-level" value="${escapeHtml(row.level ?? "")}"></label>
+        <label>Kind<input class="unlock-kind" value="${escapeHtml(row.kind || "")}"></label>
+        <label>Description<textarea class="unlock-description">${escapeHtml(row.description || "")}</textarea></label>
+      </div>
+      <div class="action-row">
+        <button class="primary" type="button" data-save-unlock="${escapeHtml(detail.skill)}" data-old-item="${escapeHtml(row.item)}">Save unlock</button>
+        <button type="button" data-close-modal="1">Cancel</button>
+      </div>
+    `);
+  }
+
+  function showItemMoveFixes(result) {
+    const issues = result.issues || [];
+    showModal(`
+      <h2>Check for Errors</h2>
+      <p>Accept a suggestion, decline it, or type the correct move.</p>
+      ${issues.map((issue) => `
+        <div class="form-grid" data-move-issue="${escapeHtml(issue.word)}">
+          <p>Scanned move: ${escapeHtml(issue.word)}</p>
+          <p class="muted">${(issue.suggestions || []).length ? "Suggestions: " + escapeHtml((issue.suggestions || []).join(", ")) : "No close match. Type the correct move."}</p>
+          <label>Correct move<input value="${escapeHtml(issue.suggestion || issue.word || "")}"></label>
+          <div class="action-row">
+            <button type="button" data-accept-move-fix="${escapeHtml(result.item)}">Accept</button>
+            <button type="button" data-decline-move-fix="${escapeHtml(result.item)}">Decline</button>
+          </div>
+        </div>
+      `).join("")}
+      <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+    `);
+  }
+
+  function openSellerDialog(itemName) {
+    showModal(`
+      <h2>Add seller</h2>
+      <div class="form-grid">
+        <label>Item<input id="seller-item" value="${escapeHtml(itemName || "")}"></label>
+        <label>Seller<input id="seller-name"></label>
+        <label>Buy cost<input id="seller-cost" placeholder="¥"></label>
+        <label class="filter-check"><input id="seller-service" type="checkbox"> Not an inventory item</label>
+      </div>
+      <p class="muted">Use this for an NPC seller that has no shop window.</p>
+      <div class="action-row">
+        <button class="primary" type="button" data-save-seller="1">Save</button>
+        <button type="button" data-close-modal="1">Cancel</button>
+      </div>
+    `);
+  }
+
   function moveLearners(detail) {
     const rows = (detail.learners || []).map(({ species, method }) => ({ cells: [species, method] }));
     return `<h3>Pokémon that can learn this move (${rows.length})</h3>` +
       (rows.length ? detailTable(["Pokémon", "How to learn"], rows)
+        : `<p class="muted">No matching Pokémon in the visible Pokédex.</p>`);
+  }
+
+  function abilityHolders(detail) {
+    const rows = (detail.holders || []).map(({ species, method, dex_number }) => ({
+      cells: [dex_number ? `#${dex_number} ${species}` : species, method || "Ability"],
+    }));
+    return `<h3>Pokémon with this ability (${rows.length})</h3>` +
+      (rows.length ? detailTable(["Pokémon", "Slot"], rows)
         : `<p class="muted">No matching Pokémon in the visible Pokédex.</p>`);
   }
 
@@ -1248,7 +2191,7 @@
       const row = (state.rows || []).find((item) => String(item.id) === String(id))
         || (state.status.recent_logs || []).find((item) => String(item.id) === String(id));
       if (!row) return;
-      state.selectedLogId = row.id;
+      setLogSelection([row.id], row.id);
       if (state.view === "dashboard") {
         showView("logs");
         return;
@@ -1262,8 +2205,11 @@
     const getters = {
       item: "get_item",
       skill: "get_skill",
+      craft: "get_craft",
       pokemon: "get_pokemon",
+      shunt: "get_shunt",
       move: "get_move",
+      ability: "get_ability",
     };
     if (kind === "draft") {
       const activeDraft = document.querySelector("#browse-grid .card.active");
@@ -1284,6 +2230,9 @@
       state.draftText = (draft && draft.text) || "";
       return;
     }
+    if (kind === "pokemon" && (!state.pokemonDetail || state.pokemonDetail.species !== name)) {
+      paintPokemonChoice(name);
+    }
     const detail = await GrabberApi.call(getters[kind], { name });
     if (request !== state.detailRequest || view !== state.view) return;
     if (!detail || !Object.keys(detail).length) {
@@ -1292,7 +2241,11 @@
     }
     if (kind === "item") {
       state.itemDetail = detail;
-      const shops = (detail.shops || []).map((shop) => `<div class="action-row"><span>${escapeHtml(shop.store || "")}${shop.cost != null ? " · " + shop.cost : ""}</span><button type="button" data-remove-seller="${escapeHtml(shop.store || "")}">Remove</button></div>`).join("");
+      state.selected = detail.item;
+      if (!(detail.log_entries || []).some((row) => String(row.event_id) === String(state.itemSelectedLogId))) {
+        state.itemSelectedLogId = (detail.log_entries || []).length === 1 ? detail.log_entries[0].event_id : null;
+      }
+      const shops = (detail.shops || []).map((shop) => `<div class="action-row"><span>${escapeHtml(shop.store || "")}${shop.cost != null ? " · " + yen(shop.cost) : ""}</span><button type="button" data-remove-seller="${escapeHtml(shop.store || "")}">Remove</button></div>`).join("");
       const licenseChoices = detail.media_license_choices && detail.media_license_choices.length
         ? detail.media_license_choices
         : ["Screenshot", "Fair use", "Copyright", "CC0", "CC-BY-SA", "Wikimedia"];
@@ -1301,36 +2254,70 @@
         const selected = String(label) === String(license) ? " selected" : "";
         return `<option value="${escapeHtml(label)}"${selected}>${escapeHtml(label)}</option>`;
       }).join("");
+      const wikiOptions = ["Match name", ...(state.itemWikiPages || [])].map((title) => `<option value="${escapeHtml(title)}"></option>`).join("");
+      const editor = !(state.status && state.status.player_mode);
+      const logHint = (detail.log_entries || []).length
+        ? "Select a log entry, then edit it or show it on the Log tab."
+        : "No log row recorded this item. It was saved from an item scan. Rename it here if the scan cut off the name.";
       els.browseDetail.innerHTML = `
         ${detail.thumbnail_url ? `<img src="${escapeHtml(detail.thumbnail_url)}" alt="">` : ""}
         <h2>${escapeHtml(detail.item)}</h2>
         <p id="item-xp-rate">${escapeHtml(itemXpRate(detail))}</p>
+        <p id="item-stats">${escapeHtml(itemStatsLine(detail))}</p>
+        <div class="action-row">
+          <label class="filter-check">Set picture<input id="item-picture" type="file" accept="image/*"></label>
+          <button type="button" data-clear-picture="${escapeHtml(detail.item)}">Clear picture</button>
+          <button type="button" data-item-show-log="${escapeHtml(detail.item)}">Show in log</button>
+          <button type="button" data-item-edit-entry="1">Edit entry</button>
+          <button type="button" data-preview-item="${escapeHtml(detail.item)}">Preview wiki page</button>
+          <button type="button" data-check-item-errors="${escapeHtml(detail.item)}">Check for Errors</button>
+          <button type="button" data-check-item-wiki="${escapeHtml(detail.item)}">Check Wiki</button>
+          ${editor ? `<button type="button" data-publish-item="${escapeHtml(detail.item)}">Publish to wiki</button>` : ""}
+        </div>
         <div class="form-grid">
           <label>Item name<input id="item-name" value="${escapeHtml(detail.item)}"></label>
           <label>Category<input id="item-category-edit" value="${escapeHtml(detail.category || "")}"></label>
-          <label>Value<input id="item-value" value="${escapeHtml(detail.sell_value ?? "")}"></label>
-          <label>Wiki page<input id="item-wiki-page" value="${escapeHtml(detail.wiki_page || "")}"></label>
+          <label>Value<input id="item-value" value="${escapeHtml(detail.sell_value == null ? "" : yen(detail.sell_value))}"></label>
+          <label>Wiki page<input id="item-wiki-page" list="item-wiki-pages" value="${escapeHtml(detail.wiki_page || "")}"><datalist id="item-wiki-pages">${wikiOptions}</datalist></label>
           <label>Media license<select id="item-license">${licenseOptions}</select></label>
-          <label>Description<textarea id="item-description">${escapeHtml(detail.description || "")}</textarea></label>
         </div>
+        <p class="muted" id="item-wiki-hint">${escapeHtml(detail.wiki_hint || "")}</p>
+        <div class="action-row"><button type="button" data-match-wiki="${escapeHtml(detail.item)}">Match name</button></div>
+        <h3>Description</h3>
+        ${resizeBox("description", 96, `<textarea id="item-description">${escapeHtml(detail.description || "")}</textarea>`)}
+        <p id="item-review">${escapeHtml(itemReviewLine(detail))}</p>
         <div class="action-row">
           <button class="primary" type="button" data-save-item="${escapeHtml(detail.item)}">Save description</button>
           <button type="button" data-rename-item="${escapeHtml(detail.item)}">Rename</button>
           <button type="button" data-delete-item="${escapeHtml(detail.item)}">Delete</button>
-          <label class="filter-check">Set picture<input id="item-picture" type="file" accept="image/*"></label>
-          <button type="button" data-clear-picture="${escapeHtml(detail.item)}">Clear picture</button>
-          <button type="button" id="item-log-count" data-item-logs="1">Log entries (${(detail.log_entries || []).length})</button>
-          <button type="button" data-item-show-log="${escapeHtml(detail.item)}">Show in log</button>
         </div>
+        <h3>Sold at</h3>
+        ${resizeBox("shops", 110, shops || `<p class="muted">No sellers saved.</p>`)}
+        <div class="action-row"><button type="button" data-add-seller-dialog="${escapeHtml(detail.item)}">Add seller</button></div>
         <h3>Locations found</h3>
-        <div id="item-locations">${itemLocations(detail)}</div>
-        <div class="form-grid">
-          <label>Seller<input id="seller-name" placeholder="Shop or NPC"></label>
-          <label>Buy cost<input id="seller-cost" placeholder="Optional"></label>
-        </div>
-        <div class="action-row"><button type="button" data-add-seller="${escapeHtml(detail.item)}">Add seller</button></div>
-        ${shops || `<p class="muted">No sellers saved.</p>`}
+        ${resizeBox("locations", 90, `<div id="item-locations">${itemLocations(detail)}</div>`)}
+        <h3>Unlocked by</h3>
+        ${resizeBox("skills", 64, `<p id="item-unlocks" class="pre-wrap">${escapeHtml(detail.unlocked_by || "No skill unlock saved yet.")}</p>`)}
+        <h3>Harvest XP</h3>
+        ${resizeBox("harvests", 168, `<div id="item-harvests">${itemHarvestTable(detail)}</div>`)}
+        <h3>Log entries</h3>
+        <span id="item-log-count" hidden>Log entries (${(detail.log_entries || []).length})</span>
+        ${resizeBox("logs", 132, itemLogTable(detail))}
+        <p class="muted">${escapeHtml(logHint)}</p>
       `;
+      if (!state.itemWikiPages.length) {
+        GrabberApi.call("wiki_pages").then((pages) => {
+          state.itemWikiPages = pages || [];
+          const list = document.getElementById("item-wiki-pages");
+          if (list) list.innerHTML = ["Match name", ...state.itemWikiPages].map((title) => `<option value="${escapeHtml(title)}"></option>`).join("");
+        }).catch(() => {});
+      }
+      return;
+    }
+    if (kind === "craft") {
+      state.craftDetail = detail;
+      state.selected = detail.id;
+      renderCraftDetail(detail);
       return;
     }
     if (kind === "skill") {
@@ -1346,16 +2333,41 @@
       renderPokemonDetail(detail);
       return;
     }
+    if (kind === "shunt") {
+      state.shuntDetail = detail;
+      state.selected = detail.species;
+      renderShuntDetail(detail);
+      return;
+    }
+    if (kind === "ability") {
+      els.browseDetail.innerHTML = `
+        <h2>${escapeHtml(detail.name)}</h2>
+        <div class="meta">${pill((detail.pokemon_count || 0) + " Pokémon")}${pill("Generation 7")}</div>
+        <p>${escapeHtml(detail.description || "No Generation 7 description was found for this ability.")}</p>
+        ${detail.effect ? `<p>${escapeHtml(detail.effect)}</p>` : ""}
+        <div id="ability-holders">${abilityHolders(detail)}</div>
+      `;
+      return;
+    }
+    const editor = !(state.status && state.status.player_mode);
+    const contact = detail.contact === true ? "Yes" : detail.contact === false ? "No" : "—";
+    const pack = (detail.pack_diff || []).length ? ` Game pack differs: ${(detail.pack_diff || []).join(", ")}.` : "";
     els.browseDetail.innerHTML = `
       <h2>${escapeHtml(detail.name)}</h2>
       <div class="meta">${pill(detail.type || "Unknown")}${pill(detail.category || "Move")}</div>
-      <p>Power ${escapeHtml(detail.power ?? "—")} · Accuracy ${escapeHtml(detail.accuracy ?? "—")} · PP ${escapeHtml(detail.pp ?? "—")}</p>
+      <p>Power ${escapeHtml(detail.power ?? "—")} · Accuracy ${escapeHtml(detail.accuracy ?? "—")} · PP ${escapeHtml(detail.pp ?? "—")} · Priority ${escapeHtml(detail.priority ?? "—")} · Contact ${escapeHtml(contact)} · Target ${escapeHtml(detail.target || "—")}</p>
+      <p class="muted">Wiki: ${escapeHtml(detail.wiki_page || detail.name)} (${escapeHtml(detail.wiki_status || "unchecked")}).${escapeHtml(pack)}</p>
+      <p id="move-review">${escapeHtml(catalogReviewLine(detail))}</p>
       <div class="form-grid">
         <label>Description<textarea id="move-description">${escapeHtml(detail.description || "")}</textarea></label>
       </div>
       <div class="action-row">
         <button class="primary" type="button" data-save-move="${escapeHtml(detail.identifier || detail.name)}">Save description</button>
         <button type="button" data-edit-move="${escapeHtml(detail.identifier || detail.name)}">Edit move</button>
+        <button type="button" data-preview-move="${escapeHtml(detail.identifier || detail.name)}">Preview</button>
+        <button type="button" data-check-move-errors="${escapeHtml(detail.identifier || detail.name)}">Check for Errors</button>
+        <button type="button" data-check-move-wiki="${escapeHtml(detail.wiki_page || detail.name)}">Check Wiki</button>
+        ${editor ? `<button type="button" data-publish-move="${escapeHtml(detail.identifier || detail.name)}">Publish</button>` : ""}
         <button type="button" data-delete-move="${escapeHtml(detail.identifier || detail.name)}">Delete</button>
       </div>
       <div id="move-learners">${moveLearners(detail)}</div>
@@ -1397,9 +2409,56 @@
     if (compared && compared.proposed) state.draftText = compared.proposed;
   }
 
+  function maybeShowLootNotice(status) {
+    if (!status || !status.live || !status.loot_notice || state.lootNoticeShown) return;
+    if (document.getElementById("modal") && !document.getElementById("modal").hidden) return;
+    state.lootNoticeShown = true;
+    showModal(`
+      <h2>Loot popup duration</h2>
+      <p>Set the in-game loot popup fade time before you start watching play.</p>
+      <p>Open Settings in the game, choose Gameplay, and set Loot popup duration to about 1.7 seconds. A time from 1.5 to 2 seconds lets the grabber read the loot and keeps it from being saved with the next action. The game default is 9.2 seconds.</p>
+      <div class="action-row"><button class="primary" type="button" data-dismiss-loot="1">OK</button></div>
+    `);
+  }
+
+  function renderTourNotice(status) {
+    const notice = document.getElementById("tour-notice");
+    if (!notice) return;
+    const show = Boolean(status && status.tour_notice) && !state.tourNoticeDismissed;
+    notice.hidden = !show;
+  }
+
+  async function dismissTourNotice() {
+    state.tourNoticeDismissed = true;
+    renderTourNotice(state.status);
+    if (state.status) state.status.tour_notice = false;
+    await GrabberApi.call("dismiss_tour_notice");
+  }
+
+  async function startTour() {
+    if (!window.GrabberTour) return;
+    if (state.status && state.status.tour_notice && !state.tourNoticeDismissed) {
+      dismissTourNotice().catch(() => {});
+    }
+    await GrabberTour.start({
+      playerMode: () => Boolean(state.status && state.status.player_mode),
+      prepare: async (step) => {
+        if (step.view && state.view !== step.view) await showView(step.view);
+        else if (step.view && step.view !== "dashboard") await loadBrowse(step.view, true);
+        if (step.setup) {
+          if (state.view !== "dashboard") await showView("dashboard");
+          state.setupGroup = step.setup;
+          state.setupItem = step.setupItem || null;
+          await loadSetup();
+        }
+      },
+    });
+  }
+
   async function refresh() {
     const status = await GrabberApi.call("get_status");
     renderStatus(status);
+    maybeShowLootNotice(status);
     if (state.view === "dashboard") {
       await loadSetup();
       return;
@@ -1412,7 +2471,7 @@
   function setupAction(group, id, settings) {
     if (!settings) return "";
     const live = Boolean(settings.live);
-    if (!live && !(group === "wiki" && id === "import") && !(group === "view" && (id === "mode" || id === "player"))) {
+    if (!live && !(group === "wiki" && (id === "import" || id === "login" || id === "send" || id === "logout")) && !(group === "view" && (id === "mode" || id === "player"))) {
       return `<p class="muted">Preview can browse. Actions run in the grabber window.</p>`;
     }
     if (group === "file" && id === "data") return actionButton("open_data_folder", "Open data folder");
@@ -1460,13 +2519,14 @@
     }
     if (group === "wiki" && id === "publish") return settings.player_mode ? `<p class="muted">Publish is available in Editor mode.</p>` : actionButton("publish_preview", "Publish wiki changes");
     if (group === "wiki" && id === "send") {
-      return settings.player_mode ? `<p class="muted">Send confirmed logs is available in Editor mode.</p>` : `<div class="setup-actions"><label>Name on the email<input id="share-name"></label>${actionButton("send_confirmed", "Send confirmed logs")}</div>`;
+      return settings.player_mode ? `<p class="muted">Send confirmed logs is available in Editor mode.</p>` : `<div class="setup-actions"><label>Name on the email<input id="share-name"></label>${live ? actionButton("send_confirmed", "Send confirmed logs") : `<button type="button" disabled>Send confirmed logs</button>`}<button type="button" data-copy-email="1">Copy email</button></div>`;
     }
     if (group === "wiki" && id === "login") {
       return `<div class="setup-actions">
         <label>Bot username<input id="wiki-user" value="${escapeHtml(settings.wiki_username || "")}"></label>
         <label>Bot password<input id="wiki-pass" type="password"></label>
-        <button type="button" data-wiki-login="1">Sign in</button>
+        <button type="button" data-wiki-login="1"${live ? "" : " disabled"}>Sign in</button>
+        <button type="button" data-open-bot-passwords="1">Open bot passwords</button>
       </div>`;
     }
     if (group === "wiki" && id === "logout") return actionButton("wiki_logout", "Wiki logout");
@@ -1508,10 +2568,20 @@
         showPublishModal(result);
         return result;
       }
+      if (method === "send_confirmed" && result && result.ok !== false) {
+        showShareReady(result);
+      }
       if (method === "check_updates" && result && result.update) {
         showModal(`<h2>Update available</h2><p>${escapeHtml(result.update.notes || result.message)}</p><div class="action-row"><button type="button" data-run="open_update" data-payload="${escapeHtml(JSON.stringify({ url: result.update.installer || result.update.page }))}">Download</button><button type="button" data-close-modal="1">Later</button></div>`);
       }
+      if (method === "set_app_mode") {
+        hideModal();
+        state.settings = await GrabberApi.call("get_settings");
+      }
       await refresh();
+      if (method === "set_app_mode" && state.status && state.status.player_mode && state.view === "drafts") {
+        await showView("dashboard");
+      }
       if (result && result.message) setText("footer-status", result.message);
       return result;
     } finally {
@@ -1525,8 +2595,37 @@
     modal.hidden = false;
   }
 
+  async function showModeModal() {
+    if (!state.settings) state.settings = await GrabberApi.call("get_settings");
+    const live = Boolean((state.status && state.status.live) || (state.settings && state.settings.live));
+    const player = Boolean(state.status && state.status.player_mode);
+    const wiki = (state.settings && state.settings.player_view) === "wiki";
+    const disabled = live ? "" : " disabled";
+    const choice = (label, note, payload, current) => `
+      <button type="button" class="${current ? "primary" : ""}" data-run="set_app_mode" data-payload="${escapeHtml(JSON.stringify(payload))}"${disabled}>
+        <strong>${escapeHtml(label)}</strong>
+        <span class="muted">${escapeHtml(note)}</span>
+      </button>`;
+    showModal(`
+      <h2>Player and Editor mode</h2>
+      <p>The choice is remembered. Switch here without opening View on the Dashboard.</p>
+      ${live ? "" : `<p class="muted">Preview can browse. Actions run in the grabber window.</p>`}
+      <div class="mode-choice">
+        ${choice("Editor Mode", "Confirm, Reject, Drafts, and Publish wiki changes.", { mode: "editor" }, !player)}
+        ${choice("Journal Mode", "Player mode. Shows only items, Pokémon, and moves you have encountered.", { mode: "player", player_view: "journal" }, player && !wiki)}
+        ${choice("Wiki Mode", "Player mode. Can show starter, pack, and wiki data you have never seen.", { mode: "player", player_view: "wiki" }, player && wiki)}
+      </div>
+      <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+    `);
+  }
+
   function hideModal() {
     document.getElementById("modal").hidden = true;
+  }
+
+  async function reopenPokemonDetail(species) {
+    hideModal();
+    if (species) await openDetail("pokemon", species);
   }
 
   function hideMenu() {
@@ -1611,6 +2710,7 @@
       <div class="action-row">
         <button type="button" data-publish-all="1">Select all</button>
         <button type="button" data-publish-none="1">Select none</button>
+        <button type="button" data-publish-view="1">View checked pages</button>
         <button class="primary" type="button" data-publish-selected="1">Publish checked pages</button>
         <button type="button" data-close-modal="1">Cancel</button>
       </div>
@@ -1641,6 +2741,7 @@
       skips: result.skips || [],
       chosen,
       open: {},
+      overrides: {},
     };
     renderPublishModal();
   }
@@ -1657,6 +2758,111 @@
 
   function setPublishAll(value) {
     PUBLISH_CATEGORIES.forEach(([label]) => setPublishCategory(label, value));
+  }
+
+  function checkedPublishPages() {
+    const pages = [];
+    PUBLISH_CATEGORIES.forEach(([, keys]) => {
+      categoryPages(keys).forEach(([key, name]) => {
+        if (state.publish && state.publish.chosen.has(publishPageId(key, name))) pages.push([key, name]);
+      });
+    });
+    return pages;
+  }
+
+  async function showPublishPreview(index) {
+    const pages = checkedPublishPages();
+    if (!pages.length) {
+      setText("footer-status", "Check at least one page to view.");
+      return;
+    }
+    const current = Math.max(0, Math.min(index || 0, pages.length - 1));
+    const [key, title] = pages[current];
+    state.publish.previewIndex = current;
+    state.publish.previewPage = { key, title, proposed: "", current: "", merge: [] };
+    showModal(`
+      <h2>About to publish</h2>
+      <p class="muted">${escapeHtml(title)} · ${current + 1} of ${pages.length}</p>
+      <div class="publish-preview">
+        <div class="publish-preview-list">
+          ${pages.map(([pageKey, name], pageIndex) => `
+            <button type="button" class="publish-preview-page${pageIndex === current ? " active" : ""}" data-publish-preview-index="${pageIndex}">${escapeHtml(name)}</button>
+          `).join("")}
+        </div>
+        <div class="compare-grid">
+          <section>
+            <h3>About to publish</h3>
+            <textarea id="publish-preview-edit" class="publish-preview-edit">Loading page…</textarea>
+          </section>
+          <section>
+            <h3>Current wiki text</h3>
+            <pre id="publish-preview-current">Loading page…</pre>
+          </section>
+        </div>
+      </div>
+      <div id="publish-merge"></div>
+      <div class="action-row">
+        <button type="button" data-publish-use-grabber="1">Use grabber text</button>
+        <button type="button" data-publish-use-wiki="1">Use wiki text</button>
+        ${key === "creates" || key === "updates" ? `<button type="button" data-publish-merge="1">Merge sections</button>` : ""}
+        <button type="button" data-publish-keep-text="1">Keep this text</button>
+        <button type="button" data-publish-preview-step="-1"${current === 0 ? " disabled" : ""}>Previous</button>
+        <button type="button" data-publish-preview-step="1"${current === pages.length - 1 ? " disabled" : ""}>Next</button>
+        <button type="button" data-publish-back="1">Back to publish list</button>
+        <button type="button" data-close-modal="1">Cancel</button>
+      </div>
+    `);
+    const preview = await GrabberApi.call("preview_publish_page", { key, title });
+    if (!state.publish || state.publish.previewIndex !== current) return;
+    if (preview && preview.ok === false) throw new Error(preview.message || preview.error || "Could not load that page");
+    const override = (state.publish.overrides || {})[publishPageId(key, title)];
+    state.publish.previewPage = {
+      key,
+      title,
+      proposed: (preview && preview.proposed) || "",
+      current: (preview && preview.current) || "",
+      merge: (preview && preview.merge) || [],
+    };
+    const edit = document.getElementById("publish-preview-edit");
+    if (edit) edit.value = override || state.publish.previewPage.proposed || "No publish text to show.";
+    setText("publish-preview-current", state.publish.previewPage.current || "No current wiki text to show.");
+  }
+
+  function savePublishPreviewText() {
+    const page = state.publish && state.publish.previewPage;
+    const edit = document.getElementById("publish-preview-edit");
+    if (!page || !edit) return;
+    state.publish.overrides = state.publish.overrides || {};
+    const id = publishPageId(page.key, page.title);
+    if (edit.value && edit.value !== page.proposed) state.publish.overrides[id] = edit.value;
+    else delete state.publish.overrides[id];
+  }
+
+  function renderPublishMerge() {
+    const page = state.publish && state.publish.previewPage;
+    const box = document.getElementById("publish-merge");
+    if (!page || !box) return;
+    if (!(page.merge || []).length) {
+      box.innerHTML = `<p class="muted">This page has no item sections to merge. Edit the publish text, or use the wiki text as it is.</p>`;
+      return;
+    }
+    box.innerHTML = `
+      <h3>Keep or remove</h3>
+      ${page.merge.map((row) => {
+        const preferWiki = Boolean(row.wiki) && !row.grabber;
+        return `
+        <div class="publish-merge-row">
+          <strong>${escapeHtml(row.label)}</strong>
+          <label class="filter-check"><input type="radio" name="merge-${escapeHtml(row.id)}" value="grabber"${preferWiki ? "" : " checked"}${row.grabber ? "" : " disabled"}> Grabber</label>
+          <label class="filter-check"><input type="radio" name="merge-${escapeHtml(row.id)}" value="wiki"${preferWiki ? " checked" : ""}${row.wiki ? "" : " disabled"}> Wiki</label>
+          <label class="filter-check"><input type="radio" name="merge-${escapeHtml(row.id)}" value="omit"> Remove</label>
+          <p class="muted">Wiki: ${escapeHtml(row.wiki || "none")}</p>
+          <p class="muted">Grabber: ${escapeHtml(row.grabber || "none")}</p>
+        </div>
+      `;
+      }).join("")}
+      <div class="action-row"><button type="button" data-publish-apply-merge="1">Apply merge</button></div>
+    `;
   }
 
   async function openNoteForm() {
@@ -1759,6 +2965,10 @@
       toggleXp().catch((error) => setText("footer-status", error.message || "Could not change XP reading"));
       return;
     }
+    if (event.target.closest("#mode-pill")) {
+      showModeModal().catch((error) => setText("footer-status", error.message || "Could not open mode choices"));
+      return;
+    }
     if (event.target.closest("#spoiler-pill")) {
       runAction("set_hide_spoilers", { enabled: !(state.status && state.status.hide_spoilers) }).catch((error) => setText("footer-status", error.message));
       return;
@@ -1784,6 +2994,14 @@
       runAction("import_wiki", { kinds }).catch((error) => setText("footer-status", error.message));
       return;
     }
+    if (event.target.closest("[data-copy-email]")) {
+      copyShareEmail().catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-open-bot-passwords]")) {
+      runAction("open_bot_passwords").catch((error) => setText("footer-status", error.message));
+      return;
+    }
     if (event.target.closest("[data-wiki-login]")) {
       runAction("wiki_login", {
         username: (document.getElementById("wiki-user") || {}).value || "",
@@ -1797,11 +3015,101 @@
       return;
     }
     if (event.target.closest("[data-start-tour]")) {
-      showModal(`<h2>Grabber tour</h2><p>Watch while playing records the game while this window stays open. Use Log to confirm, edit, or add notes. Items, Skills, Pokémon, and Move Sets hold the catalogs. Drafts shows wiki text you can copy.</p><div class="action-row"><button type="button" data-close-modal="1">Close</button></div>`);
+      startTour().catch((error) => setText("footer-status", error.message || "Could not start the tour"));
+      return;
+    }
+    if (event.target.closest("[data-dismiss-tour]")) {
+      dismissTourNotice().catch((error) => setText("footer-status", error.message || "Could not dismiss the tour message"));
+      return;
+    }
+    if (event.target.closest("[data-dismiss-loot]")) {
+      hideModal();
+      GrabberApi.call("dismiss_loot_notice").catch((error) => setText("footer-status", error.message));
       return;
     }
     if (event.target.closest("[data-open-note]")) {
       openNoteForm().catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const addPokemonNote = event.target.closest("[data-add-pokemon-note]");
+    if (addPokemonNote) {
+      showModal(`
+        <h2>Add a local note</h2>
+        <p class="muted">This note stays on this computer.</p>
+        <label>Note<textarea id="pokemon-note-text"></textarea></label>
+        <div class="action-row">
+          <button class="primary" type="button" data-save-pokemon-note-new="${escapeHtml(addPokemonNote.dataset.addPokemonNote)}">Save</button>
+          <button type="button" data-close-modal="1">Cancel</button>
+        </div>
+      `);
+      return;
+    }
+    const editSpawnNote = event.target.closest("[data-edit-pokemon-spawn-note]");
+    if (editSpawnNote) {
+      showModal(`
+        <h2>Edit local note</h2>
+        <p class="muted">${escapeHtml([editSpawnNote.dataset.location, editSpawnNote.dataset.method].filter(Boolean).join(" · "))}</p>
+        <label>Note<textarea id="pokemon-note-text">${escapeHtml(editSpawnNote.dataset.note || "")}</textarea></label>
+        <div class="action-row">
+          <button class="primary" type="button" data-save-pokemon-spawn-note="${escapeHtml(editSpawnNote.dataset.editPokemonSpawnNote)}" data-location="${escapeHtml(editSpawnNote.dataset.location || "")}" data-method="${escapeHtml(editSpawnNote.dataset.method || "")}">Save</button>
+          <button type="button" data-close-modal="1">Cancel</button>
+        </div>
+      `);
+      return;
+    }
+    const editPokemonNote = event.target.closest("[data-edit-pokemon-note]");
+    if (editPokemonNote) {
+      showModal(`
+        <h2>Edit local note</h2>
+        <label>Note<textarea id="pokemon-note-text">${escapeHtml(editPokemonNote.dataset.note || "")}</textarea></label>
+        <div class="action-row">
+          <button class="primary" type="button" data-save-pokemon-note="${escapeHtml(editPokemonNote.dataset.editPokemonNote)}">Save</button>
+          <button type="button" data-close-modal="1">Cancel</button>
+        </div>
+      `);
+      return;
+    }
+    const saveSpawnNote = event.target.closest("[data-save-pokemon-spawn-note]");
+    if (saveSpawnNote) {
+      runAction("save_pokemon_spawn_note", {
+        species: saveSpawnNote.dataset.savePokemonSpawnNote,
+        location: saveSpawnNote.dataset.location || "",
+        method: saveSpawnNote.dataset.method || "",
+        note: (document.getElementById("pokemon-note-text") || {}).value || "",
+      }).then(() => reopenPokemonDetail(saveSpawnNote.dataset.savePokemonSpawnNote)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const saveNewPokemonNote = event.target.closest("[data-save-pokemon-note-new]");
+    if (saveNewPokemonNote) {
+      runAction("add_pokemon_note", {
+        species: saveNewPokemonNote.dataset.savePokemonNoteNew,
+        note: (document.getElementById("pokemon-note-text") || {}).value || "",
+      }).then(() => reopenPokemonDetail(saveNewPokemonNote.dataset.savePokemonNoteNew)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const savePokemonNote = event.target.closest("[data-save-pokemon-note]");
+    if (savePokemonNote) {
+      const species = (els.browseGrid.querySelector(".card.active") || {}).dataset?.name || "";
+      runAction("save_pokemon_note", {
+        id: savePokemonNote.dataset.savePokemonNote,
+        note: (document.getElementById("pokemon-note-text") || {}).value || "",
+      }).then(() => reopenPokemonDetail(species)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const deleteSpawnNote = event.target.closest("[data-delete-pokemon-spawn-note]");
+    if (deleteSpawnNote) {
+      if (!window.confirm("Delete this local note?")) return;
+      runAction("delete_pokemon_note", {
+        species: deleteSpawnNote.dataset.deletePokemonSpawnNote,
+        spawn_key: deleteSpawnNote.dataset.spawnKey || "",
+      }).then(() => reopenPokemonDetail(deleteSpawnNote.dataset.deletePokemonSpawnNote)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const deletePokemonNote = event.target.closest("[data-delete-pokemon-note]");
+    if (deletePokemonNote) {
+      if (!window.confirm("Delete this local note?")) return;
+      const species = (els.browseGrid.querySelector(".card.active") || {}).dataset?.name || "";
+      runAction("delete_pokemon_note", { id: deletePokemonNote.dataset.deletePokemonNote }).then(() => reopenPokemonDetail(species)).catch((error) => setText("footer-status", error.message));
       return;
     }
     if (event.target.closest("[data-save-note]")) {
@@ -1821,7 +3129,7 @@
     }
     const mark = event.target.closest("[data-mark]");
     if (mark && state.selectedLogId) {
-      runAction("mark_events", { ids: [state.selectedLogId], status: mark.dataset.mark }).catch((error) => setText("footer-status", error.message));
+      runAction("mark_events", { ids: selectedLogIds(), status: mark.dataset.mark }).catch((error) => setText("footer-status", error.message));
       return;
     }
     const editLog = event.target.closest("[data-log-edit]");
@@ -1830,8 +3138,9 @@
       return;
     }
     const deleteLog = event.target.closest("[data-log-delete]");
-    if (deleteLog && window.confirm("Delete this event?")) {
-      runAction("delete_log_events", { ids: [deleteLog.dataset.logDelete] }).catch((error) => setText("footer-status", error.message));
+    if (deleteLog && window.confirm(selectedLogIds().length > 1 ? "Delete these events?" : "Delete this event?")) {
+      const ids = selectedLogIds().length ? selectedLogIds() : [deleteLog.dataset.logDelete];
+      runAction("delete_log_events", { ids }).catch((error) => setText("footer-status", error.message));
       return;
     }
     const openPicture = event.target.closest("[data-open-picture]");
@@ -1895,7 +3204,7 @@
       runAction("save_item", {
         item: saveItem.dataset.saveItem,
         category: (document.getElementById("item-category-edit") || {}).value || "",
-        sell_value: (document.getElementById("item-value") || {}).value || "",
+        sell_value: bareMoney((document.getElementById("item-value") || {}).value || ""),
         wiki_page: (document.getElementById("item-wiki-page") || {}).value || "",
         media_license: (document.getElementById("item-license") || {}).value || "",
         description: (document.getElementById("item-description") || {}).value || "",
@@ -1917,13 +3226,348 @@
       runAction("clear_item_picture", { item: clearPicture.dataset.clearPicture }).catch((error) => setText("footer-status", error.message));
       return;
     }
-    const addSeller = event.target.closest("[data-add-seller]");
-    if (addSeller) {
+    const addSellerDialog = event.target.closest("[data-add-seller-dialog]");
+    if (addSellerDialog) {
+      openSellerDialog(addSellerDialog.dataset.addSellerDialog === "1" ? (state.itemDetail && state.itemDetail.item) || "" : addSellerDialog.dataset.addSellerDialog);
+      return;
+    }
+    if (event.target.closest("[data-save-seller]")) {
       runAction("add_seller", {
-        item: addSeller.dataset.addSeller,
+        item: (document.getElementById("seller-item") || {}).value || "",
         store: (document.getElementById("seller-name") || {}).value || "",
-        cost: (document.getElementById("seller-cost") || {}).value || "",
+        cost: bareMoney((document.getElementById("seller-cost") || {}).value || ""),
+        service: Boolean((document.getElementById("seller-service") || {}).checked),
+      }).then(() => hideModal()).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const selectPokemonLog = event.target.closest("[data-select-pokemon-log]");
+    if (selectPokemonLog) {
+      state.pokemonSelectedLogId = selectPokemonLog.dataset.selectPokemonLog;
+      document.querySelectorAll("[data-select-pokemon-log]").forEach((node) => node.classList.toggle("active", node === selectPokemonLog));
+      return;
+    }
+    if (event.target.closest("[data-pokemon-edit-entry]")) {
+      const entries = (state.pokemonDetail && state.pokemonDetail.log_entries) || [];
+      const eventId = state.pokemonSelectedLogId || (entries.length === 1 ? entries[0].event_id : null);
+      if (!eventId) {
+        setText("footer-status", "Choose a log entry first.");
+        return;
+      }
+      openLogEditor(eventId).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const previewPokemon = event.target.closest("[data-preview-pokemon]");
+    if (previewPokemon) {
+      GrabberApi.call("preview_pokemon_wiki", { species: previewPokemon.dataset.previewPokemon }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not preview that Pokémon");
+        showWikiPreview(result, previewPokemon.dataset.previewPokemon);
       }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const previewMove = event.target.closest("[data-preview-move]");
+    if (previewMove) {
+      GrabberApi.call("preview_move_wiki", { move: previewMove.dataset.previewMove }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not preview that move");
+        showWikiPreview(result, previewMove.dataset.previewMove);
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const checkPokemonErrors = event.target.closest("[data-check-pokemon-errors]");
+    if (checkPokemonErrors) {
+      GrabberApi.call("check_pokemon_errors", { species: checkPokemonErrors.dataset.checkPokemonErrors }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not check that Pokémon");
+        setText("footer-status", result.message || "No errors found.");
+        return refresh().then(() => {
+          if ((result.issues || []).length) showPokemonMoveFixes(result);
+        });
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const checkMoveErrors = event.target.closest("[data-check-move-errors]");
+    if (checkMoveErrors) {
+      GrabberApi.call("check_move_errors", { move: checkMoveErrors.dataset.checkMoveErrors }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not check that move");
+        setText("footer-status", result.message || "No errors found.");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-check-all-pokemon]")) {
+      GrabberApi.call("check_all_pokemon_errors").then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not check Pokémon");
+        setText("footer-status", result.message || "No errors found.");
+        showCheckAllResults("Check all entries for errors", result.results || [], "species");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-check-all-pokemon-wiki]")) {
+      GrabberApi.call("check_all_pokemon_wiki").then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not check Pokémon wiki pages");
+        setText("footer-status", result.message || "Checked the cached wiki pages.");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-check-all-moves]")) {
+      GrabberApi.call("check_all_move_errors").then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not check moves");
+        setText("footer-status", result.message || "No errors found.");
+        showCheckAllResults("Check all entries for errors", result.results || [], "name");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const acceptPokemonFix = event.target.closest("[data-accept-pokemon-fix]");
+    if (acceptPokemonFix) {
+      const box = acceptPokemonFix.closest("[data-pokemon-issue]");
+      GrabberApi.call("accept_pokemon_move_fix", {
+        species: acceptPokemonFix.dataset.acceptPokemonFix,
+        word: box && box.dataset.pokemonIssue,
+        replacement: (box && box.querySelector("input") && box.querySelector("input").value) || "",
+      }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not save that move");
+        setText("footer-status", result.message || "Saved.");
+        if ((result.issues || []).length) showPokemonMoveFixes(result);
+        else hideModal();
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const declinePokemonFix = event.target.closest("[data-decline-pokemon-fix]");
+    if (declinePokemonFix) {
+      const box = declinePokemonFix.closest("[data-pokemon-issue]");
+      GrabberApi.call("decline_pokemon_move_fix", {
+        species: declinePokemonFix.dataset.declinePokemonFix,
+        word: box && box.dataset.pokemonIssue,
+      }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not keep that spelling");
+        setText("footer-status", result.message || "Kept.");
+        if ((result.issues || []).length) showPokemonMoveFixes(result);
+        else hideModal();
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const showDeclined = event.target.closest("[data-show-declined]");
+    if (showDeclined) {
+      GrabberApi.call("declined_pokemon_moves", { species: showDeclined.dataset.showDeclined }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not read declined moves");
+        const words = result.words || [];
+        if (!words.length) {
+          setText("footer-status", `No declined moves for ${result.species}.`);
+          return;
+        }
+        showModal(`
+          <h2>Show Declined</h2>
+          <p>Declined move spellings for ${escapeHtml(result.species)}. Undo puts that word back into Check for Errors.</p>
+          ${words.map((word) => `<div class="action-row"><span>${escapeHtml(word)}</span><button type="button" data-undo-declined="${escapeHtml(result.species)}" data-word="${escapeHtml(word)}">Undo</button></div>`).join("")}
+          <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+        `);
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const undoDeclined = event.target.closest("[data-undo-declined]");
+    if (undoDeclined) {
+      GrabberApi.call("undo_declined_pokemon_move", { species: undoDeclined.dataset.undoDeclined, word: undoDeclined.dataset.word }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not undo that decline");
+        const words = result.words || [];
+        if (!words.length) {
+          hideModal();
+          setText("footer-status", `No declined moves left for ${result.species}.`);
+        } else {
+          showDeclined.click();
+        }
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const checkPokemonWiki = event.target.closest("[data-check-pokemon-wiki]");
+    if (checkPokemonWiki) {
+      runAction("check_catalog_wiki", { title: checkPokemonWiki.dataset.checkPokemonWiki }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const checkMoveWiki = event.target.closest("[data-check-move-wiki]");
+    if (checkMoveWiki) {
+      const title = (state.catalog || []).find((row) => row.identifier === checkMoveWiki.dataset.checkMoveWiki || row.name === checkMoveWiki.dataset.checkMoveWiki);
+      runAction("check_catalog_wiki", { title: (title && title.wiki_page) || checkMoveWiki.dataset.checkMoveWiki }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const publishPokemon = event.target.closest("[data-publish-pokemon]");
+    if (publishPokemon) {
+      GrabberApi.call("publish_catalog_page", { kind: "pokemon", name: publishPokemon.dataset.publishPokemon }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not publish that Pokémon");
+        if (result.needs_confirm) {
+          if (!window.confirm(result.message)) return null;
+          return GrabberApi.call("publish_catalog_page", { kind: "pokemon", name: publishPokemon.dataset.publishPokemon, confirm: true });
+        }
+        return result;
+      }).then((result) => {
+        if (!result) return;
+        if (result.ok === false) throw new Error(result.message || "Could not publish that Pokémon");
+        setText("footer-status", result.message || "Published.");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const publishMove = event.target.closest("[data-publish-move]");
+    if (publishMove) {
+      GrabberApi.call("publish_catalog_page", { kind: "move", name: publishMove.dataset.publishMove }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not publish that move");
+        if (result.needs_confirm) {
+          if (!window.confirm(result.message)) return null;
+          return GrabberApi.call("publish_catalog_page", { kind: "move", name: publishMove.dataset.publishMove, confirm: true });
+        }
+        return result;
+      }).then((result) => {
+        if (!result) return;
+        if (result.ok === false) throw new Error(result.message || "Could not publish that move");
+        setText("footer-status", result.message || "Published.");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const addUnlockMenu = event.target.closest("[data-add-unlock-menu]");
+    if (addUnlockMenu && state.skillDetail) {
+      state.skillEditing = true;
+      renderSkillDetail(state.skillDetail);
+      hideMenu();
+      return;
+    }
+    const editUnlock = event.target.closest("[data-edit-unlock]");
+    if (editUnlock) {
+      openUnlockEditor(editUnlock.dataset.editUnlock);
+      return;
+    }
+    const previewItem = event.target.closest("[data-preview-item]");
+    if (previewItem) {
+      GrabberApi.call("preview_item_wiki", { item: previewItem.dataset.previewItem }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not preview that item");
+        showModal(`
+          <h2>Wiki preview: ${escapeHtml(result.title || previewItem.dataset.previewItem)}</h2>
+          <div class="compare-grid">
+            <section><h3>Grabber draft</h3><pre>${escapeHtml(result.proposed || "")}</pre></section>
+            <section><h3>Current wiki text</h3><pre>${escapeHtml(result.current || "")}</pre></section>
+          </div>
+          <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
+        `);
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const checkItemErrors = event.target.closest("[data-check-item-errors]");
+    if (checkItemErrors) {
+      GrabberApi.call("check_item_errors", { item: checkItemErrors.dataset.checkItemErrors }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not check that item");
+        setText("footer-status", result.message || "No errors found.");
+        return refresh().then(() => {
+          if ((result.issues || []).length) showItemMoveFixes(result);
+        });
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const acceptFix = event.target.closest("[data-accept-move-fix]");
+    if (acceptFix) {
+      const box = acceptFix.closest("[data-move-issue]");
+      GrabberApi.call("accept_item_move_fix", {
+        item: acceptFix.dataset.acceptMoveFix,
+        word: box && box.dataset.moveIssue,
+        replacement: (box && box.querySelector("input") && box.querySelector("input").value) || "",
+      }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not save that move");
+        setText("footer-status", result.message || "Saved.");
+        if ((result.issues || []).length) showItemMoveFixes(result);
+        else hideModal();
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const declineFix = event.target.closest("[data-decline-move-fix]");
+    if (declineFix) {
+      const box = declineFix.closest("[data-move-issue]");
+      GrabberApi.call("decline_item_move_fix", {
+        item: declineFix.dataset.declineMoveFix,
+        word: box && box.dataset.moveIssue,
+      }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not keep that spelling");
+        setText("footer-status", result.message || "Kept.");
+        if ((result.issues || []).length) showItemMoveFixes(result);
+        else hideModal();
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const checkItemWiki = event.target.closest("[data-check-item-wiki]");
+    if (checkItemWiki) {
+      runAction("check_item_wiki", { item: checkItemWiki.dataset.checkItemWiki }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const publishItem = event.target.closest("[data-publish-item]");
+    if (publishItem) {
+      GrabberApi.call("publish_item", { item: publishItem.dataset.publishItem }).then((result) => {
+        if (!result || result.ok === false) throw new Error((result && result.message) || "Could not publish that item");
+        if (result.needs_confirm) {
+          if (!window.confirm(result.message)) return null;
+          return GrabberApi.call("publish_item", { item: publishItem.dataset.publishItem, confirm: true });
+        }
+        return result;
+      }).then((result) => {
+        if (!result) return;
+        if (result.ok === false) throw new Error(result.message || "Could not publish that item");
+        setText("footer-status", result.message || "Published.");
+        return refresh();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const matchWiki = event.target.closest("[data-match-wiki]");
+    if (matchWiki) {
+      GrabberApi.call("wiki_page_hint", { item: matchWiki.dataset.matchWiki, title: "Match name" }).then((result) => {
+        const input = document.getElementById("item-wiki-page");
+        if (input) input.value = (result && result.title) || matchWiki.dataset.matchWiki;
+        setText("item-wiki-hint", (result && result.hint) || "");
+        return runAction("save_item", {
+          item: matchWiki.dataset.matchWiki,
+          category: (document.getElementById("item-category-edit") || {}).value || "",
+          sell_value: bareMoney((document.getElementById("item-value") || {}).value || ""),
+          wiki_page: (document.getElementById("item-wiki-page") || {}).value || "",
+          media_license: (document.getElementById("item-license") || {}).value || "",
+          description: (document.getElementById("item-description") || {}).value || "",
+        });
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-item-edit-entry]")) {
+      const entries = (state.itemDetail && state.itemDetail.log_entries) || [];
+      const eventId = state.itemSelectedLogId || state.itemSelectedHarvestId || (entries.length === 1 ? entries[0].event_id : null);
+      if (!eventId) {
+        setText("footer-status", "Choose a log entry first.");
+        return;
+      }
+      openLogEditor(eventId).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const harvestRow = event.target.closest("[data-item-harvest]");
+    if (harvestRow) {
+      state.itemSelectedHarvestId = harvestRow.dataset.itemHarvest;
+      document.querySelectorAll("[data-item-harvest]").forEach((node) => node.classList.toggle("active", node === harvestRow));
+      return;
+    }
+    const itemLogRow = event.target.closest("[data-item-log]");
+    if (itemLogRow) {
+      state.itemSelectedLogId = itemLogRow.dataset.itemLog;
+      document.querySelectorAll("[data-item-log]").forEach((node) => node.classList.toggle("active", node === itemLogRow));
+      return;
+    }
+    const sortHead = event.target.closest("[data-item-sort]");
+    if (sortHead && !event.target.closest("[data-item-col]") && !state.itemDidDrag) {
+      const column = sortHead.dataset.itemSort;
+      if (state.itemSort === column) state.itemSortReverse = !state.itemSortReverse;
+      else {
+        state.itemSort = column;
+        state.itemSortReverse = false;
+      }
+      saveItemLayout();
+      renderFilters("items");
+      renderCatalogRows("items");
       return;
     }
     const removeSeller = event.target.closest("[data-remove-seller]");
@@ -1946,7 +3590,44 @@
     }
     const unlockItem = event.target.closest("[data-open-unlock-item]");
     if (unlockItem && !state.skillEditing) {
-      openUnlockItem(unlockItem.dataset.openUnlockItem).catch((error) => setText("footer-status", error.message));
+      if (unlockItem.dataset.craftId) openCraft(unlockItem.dataset.craftId).catch((error) => setText("footer-status", error.message));
+      else openUnlockItem(unlockItem.dataset.openUnlockItem).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const craftItem = event.target.closest("[data-open-craft-item]");
+    if (craftItem) {
+      openUnlockItem(craftItem.dataset.openCraftItem).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const craftSkill = event.target.closest("[data-open-craft-skill]");
+    if (craftSkill) {
+      openSkill(craftSkill.dataset.openCraftSkill).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const relatedCraft = event.target.closest("[data-open-craft]");
+    if (relatedCraft) {
+      openCraft(relatedCraft.dataset.openCraft).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const startShunt = event.target.closest("[data-start-shunt]");
+    if (startShunt) {
+      runAction("start_shunt", { species: startShunt.dataset.startShunt }).then((result) => keepShuntSelection(result && result.species)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const startNamed = event.target.closest("[data-start-shunt-named]");
+    if (startNamed) {
+      const species = (document.getElementById("shunt-target") || {}).value || (state.shuntDetail && state.shuntDetail.species) || "";
+      runAction("start_shunt", { species }).then((result) => keepShuntSelection((result && result.species) || species)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const stopShunt = event.target.closest("[data-stop-shunt]");
+    if (stopShunt) {
+      runAction("stop_shunt", { species: stopShunt.dataset.stopShunt }).then((result) => keepShuntSelection(result && result.species)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const adjustShunt = event.target.closest("[data-adjust-shunt]");
+    if (adjustShunt) {
+      runAction("adjust_shunt", { species: adjustShunt.dataset.adjustShunt, delta: Number(adjustShunt.dataset.delta) || 0 }).then((result) => keepShuntSelection(result && result.species)).catch((error) => setText("footer-status", error.message));
       return;
     }
     const pokemonTracker = event.target.closest("[data-pokemon-tracker]");
@@ -1972,6 +3653,13 @@
     const pokemonBattles = event.target.closest("[data-pokemon-battles]");
     if (pokemonBattles) {
       openPokemonBattles();
+      return;
+    }
+    const shuntRoute = event.target.closest("[data-shunt-route]");
+    if (shuntRoute && state.view === "shunting") {
+      const route = shuntRoute.dataset.shuntRoute || "";
+      state.shuntIncrementRoute = route && state.shuntIncrementRoute === route ? "" : route;
+      if (state.shuntDetail) renderShuntDetail(state.shuntDetail);
       return;
     }
     const openLog = event.target.closest("[data-open-log]");
@@ -2015,7 +3703,7 @@
         level: box.querySelector(".unlock-level").value,
         kind: box.querySelector(".unlock-kind").value,
         description: box.querySelector(".unlock-description").value,
-      }).catch((error) => setText("footer-status", error.message));
+      }).then(() => hideModal()).catch((error) => setText("footer-status", error.message));
       return;
     }
     const deleteUnlock = event.target.closest("[data-delete-unlock]");
@@ -2097,6 +3785,62 @@
       renderPublishModal();
       return;
     }
+    if (event.target.closest("[data-publish-view]") && state.publish) {
+      showPublishPreview(0).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const previewPage = event.target.closest("[data-publish-preview-index]");
+    if (previewPage && state.publish) {
+      savePublishPreviewText();
+      showPublishPreview(Number(previewPage.dataset.publishPreviewIndex) || 0).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const previewStep = event.target.closest("[data-publish-preview-step]");
+    if (previewStep && state.publish) {
+      savePublishPreviewText();
+      showPublishPreview((state.publish.previewIndex || 0) + Number(previewStep.dataset.publishPreviewStep || 0)).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-publish-use-grabber]") && state.publish && state.publish.previewPage) {
+      const edit = document.getElementById("publish-preview-edit");
+      if (edit) edit.value = state.publish.previewPage.proposed || "";
+      return;
+    }
+    if (event.target.closest("[data-publish-use-wiki]") && state.publish && state.publish.previewPage) {
+      const edit = document.getElementById("publish-preview-edit");
+      const current = state.publish.previewPage.current || "";
+      if (edit && current && !current.startsWith("No current wiki") && !current.startsWith("Wiki text has not")) edit.value = current;
+      return;
+    }
+    if (event.target.closest("[data-publish-merge]") && state.publish) {
+      renderPublishMerge();
+      return;
+    }
+    if (event.target.closest("[data-publish-apply-merge]") && state.publish && state.publish.previewPage) {
+      const page = state.publish.previewPage;
+      const choices = {};
+      (page.merge || []).forEach((row) => {
+        const picked = document.querySelector(`input[name="merge-${CSS.escape(row.id)}"]:checked`);
+        choices[row.id] = picked ? picked.value : "grabber";
+      });
+      GrabberApi.call("merge_publish_page", { key: page.key, title: page.title, choices }).then((result) => {
+        if (result && result.ok === false) throw new Error(result.message || result.error || "Could not merge that page");
+        const edit = document.getElementById("publish-preview-edit");
+        if (edit) edit.value = (result && result.text) || edit.value;
+        savePublishPreviewText();
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    if (event.target.closest("[data-publish-keep-text]") && state.publish) {
+      savePublishPreviewText();
+      setText("footer-status", "Kept the edited publish text for this page.");
+      return;
+    }
+    if (event.target.closest("[data-publish-back]") && state.publish) {
+      savePublishPreviewText();
+      renderPublishModal();
+      return;
+    }
     if (event.target.closest("[data-publish-selected]")) {
       const chosen = {};
       ((state.publish && state.publish.chosen) || []).forEach((id) => {
@@ -2107,6 +3851,7 @@
         chosen[key].push(name);
       });
       chosen.hold_spoilers = Boolean(state.publish && state.publish.hold);
+      chosen.overrides = (state.publish && state.publish.overrides) || {};
       runAction("publish_selected", chosen).then(() => hideModal()).catch((error) => setText("footer-status", error.message));
       return;
     }
@@ -2130,6 +3875,14 @@
     }
     const card = event.target.closest("[data-kind]");
     if (card) {
+      if (card.dataset.kind === "log" && state.view === "logs") {
+        chooseLogRow(card.dataset.id, event);
+        els.browseBody.classList.add("has-selection");
+        paintLogSelection();
+        const selected = (state.rows || []).find((row) => String(row.id) === String(state.selectedLogId)) || null;
+        showLogDetail(selected);
+        return;
+      }
       document.querySelectorAll(".card").forEach((node) => node.classList.remove("active"));
       card.classList.add("active");
       els.browseBody.classList.add("has-selection");
@@ -2174,39 +3927,92 @@
   });
 
   document.body.addEventListener("contextmenu", async (event) => {
+    const unlockRow = event.target.closest("[data-unlock-item]");
+    if (unlockRow) {
+      event.preventDefault();
+      const menu = document.getElementById("context-menu");
+      const editor = !(state.status && state.status.player_mode);
+      const skill = unlockRow.dataset.unlockSkill || "";
+      const item = unlockRow.dataset.unlockItem || "";
+      const items = [
+        ...(editor ? [["Add unlock", `data-add-unlock-menu="${escapeHtml(skill)}"`]] : []),
+        ...(editor ? [["Edit", `data-edit-unlock="${escapeHtml(item)}"`]] : []),
+        unlockRow.dataset.craftId
+          ? ["Open recipe", `data-open-unlock-item="${escapeHtml(item)}" data-craft-id="${escapeHtml(unlockRow.dataset.craftId)}"`]
+          : ["Open item", `data-open-unlock-item="${escapeHtml(item)}"`],
+        ...(editor ? [["Delete", `data-delete-unlock="${escapeHtml(skill)}" data-item="${escapeHtml(item)}"`]] : []),
+      ];
+      menu.innerHTML = items.map(([label, attrs]) => `<button type="button" ${attrs}>${label}</button>`).join("");
+      menu.style.left = `${event.clientX}px`;
+      menu.style.top = `${event.clientY}px`;
+      menu.hidden = false;
+      return;
+    }
     const card = event.target.closest("[data-kind]");
     if (!card) return;
     event.preventDefault();
     document.querySelectorAll(".card").forEach((node) => node.classList.remove("active"));
     card.classList.add("active");
     els.browseBody.classList.add("has-selection");
-    await openDetail(card.dataset.kind, card.dataset.name, card.dataset.id);
+    if (card.dataset.kind === "log") {
+      if (!logIsSelected(card.dataset.id)) setLogSelection([card.dataset.id], card.dataset.id);
+      paintLogSelection();
+      const selected = (state.rows || []).find((row) => String(row.id) === String(state.selectedLogId)) || null;
+      await showLogDetail(selected);
+    } else {
+      await openDetail(card.dataset.kind, card.dataset.name, card.dataset.id);
+    }
     const menu = document.getElementById("context-menu");
     const editor = !(state.status && state.status.player_mode);
     let items = [];
     if (card.dataset.kind === "log") {
-      const detail = await GrabberApi.call("get_event", { id: card.dataset.id });
+      const many = selectedLogIds().length > 1;
+      const detail = many ? null : await GrabberApi.call("get_event", { id: card.dataset.id });
       const pictures = (detail && detail.pictures) || [];
-      const pictureItems = pictures.length > 1
+      const pictureItems = many ? [] : pictures.length > 1
         ? pictures.map((picture) => [`Open ${picture.label}`, `data-open-picture="${escapeHtml(picture.path)}"`])
         : pictures.length === 1
           ? [["Open picture", `data-open-picture="${escapeHtml(pictures[0].path)}"`]]
           : [["Open picture", `data-log-picture="${card.dataset.id}"`]];
       items = [
         ...pictureItems,
-        ["Edit", `data-log-edit="${card.dataset.id}"`],
-        ...(editor ? [["Confirm", `data-mark="confirmed"`], ["Mark raw", `data-mark="raw"`], ["Mark user", `data-mark="user"`]] : []),
+        ...(many ? [] : [["Edit", `data-log-edit="${card.dataset.id}"`]]),
+        ...(editor ? [["Confirm", `data-mark="confirmed"`], ["Reject", `data-mark="rejected"`], ["Mark raw", `data-mark="raw"`], ["Mark user", `data-mark="user"`]] : []),
         ["Delete", `data-log-delete="${card.dataset.id}"`],
       ];
-      state.selectedLogId = card.dataset.id;
     } else if (card.dataset.kind === "item") {
-      items = [["Delete", `data-delete-item="${card.dataset.name}"`]];
+      items = [
+        ["Add seller", `data-add-seller-dialog="${escapeHtml(card.dataset.name)}"`],
+        ["Show in log", `data-item-show-log="${escapeHtml(card.dataset.name)}"`],
+        ["Preview wiki page", `data-preview-item="${escapeHtml(card.dataset.name)}"`],
+        ["Check for errors", `data-check-item-errors="${escapeHtml(card.dataset.name)}"`],
+        ["Check Wiki", `data-check-item-wiki="${escapeHtml(card.dataset.name)}"`],
+        ...(editor ? [["Publish to wiki", `data-publish-item="${escapeHtml(card.dataset.name)}"`]] : []),
+        ["Delete", `data-delete-item="${escapeHtml(card.dataset.name)}"`],
+      ];
     } else if (card.dataset.kind === "pokemon") {
-      items = [["Edit Pokédex", `data-edit-pokedex="${card.dataset.name}"`], ["Delete", `data-delete-pokemon="${card.dataset.name}"`]];
+      items = [
+        ...(editor ? [["Edit Pokédex", `data-edit-pokedex="${card.dataset.name}"`]] : []),
+        ["Check for errors", `data-check-pokemon-errors="${card.dataset.name}"`],
+        ["Check Wiki", `data-check-pokemon-wiki="${card.dataset.name}"`],
+        ...(editor ? [["Publish to wiki", `data-publish-pokemon="${card.dataset.name}"`]] : []),
+        ...(editor ? [["Delete", `data-delete-pokemon="${card.dataset.name}"`]] : []),
+      ];
     } else if (card.dataset.kind === "move") {
-      items = [["Edit move", `data-edit-move="${card.dataset.name}"`], ["Delete", `data-delete-move="${card.dataset.name}"`]];
+      items = [
+        ["Edit move", `data-edit-move="${card.dataset.name}"`],
+        ["Preview wiki page", `data-preview-move="${card.dataset.name}"`],
+        ["Check for errors", `data-check-move-errors="${card.dataset.name}"`],
+        ["Check Wiki", `data-check-move-wiki="${card.dataset.name}"`],
+        ...(editor ? [["Publish to wiki", `data-publish-move="${card.dataset.name}"`]] : []),
+        ["Delete", `data-delete-move="${card.dataset.name}"`],
+      ];
     } else if (card.dataset.kind === "skill") {
-      items = [["Delete skill", `data-delete-skill="${card.dataset.name}"`]];
+      items = editor ? [
+        ["Edit general info", `data-edit-skill="1"`],
+        ["Add unlock", `data-add-unlock-menu="${escapeHtml(card.dataset.name)}"`],
+        ["Delete skill", `data-delete-skill="${card.dataset.name}"`],
+      ] : [];
     } else if (card.dataset.kind === "draft") {
       items = [
         ["Copy draft", `data-copy-draft="1"`],
@@ -2214,6 +4020,7 @@
         ["Open wiki page", `data-open-draft="${card.dataset.name}"`],
       ];
     }
+    if (!items.length) return;
     menu.innerHTML = items.map(([label, attrs]) => `<button type="button" ${attrs}>${label}</button>`).join("");
     menu.style.left = `${event.clientX}px`;
     menu.style.top = `${event.clientY}px`;
@@ -2221,12 +4028,13 @@
   });
 
   document.addEventListener("keydown", (event) => {
+    if (window.GrabberTour && GrabberTour.active()) return;
     if (event.key === "Escape") {
       hideModal();
       hideMenu();
     }
-    if (event.key === "Delete" && state.view === "logs" && state.selectedLogId && window.confirm("Delete this event?")) {
-      runAction("delete_log_events", { ids: [state.selectedLogId] }).catch((error) => setText("footer-status", error.message));
+    if (event.key === "Delete" && state.view === "logs" && selectedLogIds().length && window.confirm(selectedLogIds().length > 1 ? "Delete these events?" : "Delete this event?")) {
+      runAction("delete_log_events", { ids: selectedLogIds() }).catch((error) => setText("footer-status", error.message));
     }
   });
 
@@ -2236,46 +4044,172 @@
     if (id === "tab-search") state.tabSearch = event.target.value;
     if (id === "log-status") state.logStatus = event.target.value;
     if (id === "log-kind") state.logKind = event.target.value;
+    if (id === "log-route") state.logRoute = event.target.value;
     if (id === "log-sort") state.logSort = event.target.value;
     if (id === "log-hide-locations") state.hideLocations = event.target.checked;
     if (id === "log-hide-sessions") state.hideSessions = event.target.checked;
     if (id === "item-category") state.itemCategory = event.target.value;
     if (id === "item-sort") state.itemSort = event.target.value;
+    if (id === "item-sort-reverse") state.itemSortReverse = event.target.checked;
     if (id === "item-missing") state.itemMissing = event.target.checked;
     if (id === "item-review") state.itemReview = event.target.checked;
     if (id === "item-wiki") state.itemWiki = event.target.checked;
     if (id === "skill-category") state.skillCategory = event.target.value;
     if (id === "skill-sort") state.skillSort = event.target.value;
+    if (id === "craft-skill") state.craftSkill = event.target.value;
+    if (id === "craft-kind") state.craftKind = event.target.value;
+    if (id === "craft-sort") state.craftSort = event.target.value;
     if (id === "pokemon-route") state.pokemonRoute = event.target.value;
     if (id === "pokemon-type-1") state.pokemonType1 = event.target.value;
     if (id === "pokemon-type-2") state.pokemonType2 = event.target.value;
     if (id === "pokemon-loot") state.pokemonLoot = event.target.value;
-    if (id === "pokemon-sort") state.pokemonSort = event.target.value;
+    if (id === "pokemon-sort") {
+      state.pokemonSort = event.target.value;
+      saveBrowseSort("pokemon");
+    }
+    if (id === "pokemon-sort-reverse") {
+      state.pokemonSortReverse = event.target.checked;
+      saveBrowseSort("pokemon");
+    }
     if (id === "pokemon-review") state.pokemonReview = event.target.checked;
     if (id === "pokemon-wiki") state.pokemonWiki = event.target.checked;
+    if (id === "shunt-route") state.shuntRoute = event.target.value;
+    if (id === "shunt-sort") state.shuntSort = event.target.value;
+    if (id === "shunt-active") state.shuntActive = event.target.checked;
     if (id === "move-type") state.moveType = event.target.value;
     if (id === "move-category") state.moveCategory = event.target.value;
-    if (id === "move-sort") state.moveSort = event.target.value;
+    if (id === "move-sort") {
+      state.moveSort = event.target.value;
+      saveBrowseSort("move");
+    }
+    if (id === "move-sort-reverse") {
+      state.moveSortReverse = event.target.checked;
+      saveBrowseSort("move");
+    }
     if (id === "move-review") state.moveReview = event.target.checked;
     if (id === "move-wiki") state.moveWiki = event.target.checked;
+    if (id === "ability-sort") state.abilitySort = event.target.value;
+    if (id === "ability-encounters") state.abilityEncounters = event.target.checked;
     if (id === "draft-kind") state.draftKind = event.target.value;
     if (id === "draft-sort") state.draftSort = event.target.value;
     if (state.view === "dashboard") return;
     if (state.view === "logs") {
-      loadBrowse(state.view);
+      loadBrowse(state.view, id === "tab-search");
       return;
     }
+    if (state.view === "items" && (id === "item-category" || id === "item-sort" || id === "item-sort-reverse")) saveItemLayout();
     renderCatalogRows(state.view);
   }
 
   els.browseFilters.addEventListener("click", (event) => {
     if (!event.target.closest("[data-clear-filters]")) return;
     Object.assign(state, filterDefaults[state.view], { tabSearch: "" });
+    if (state.view === "items") saveItemLayout();
+    if (state.view === "pokemon") saveBrowseSort("pokemon");
+    if (state.view === "moves") saveBrowseSort("move");
     renderFilters(state.view);
     renderCatalogRows(state.view);
     els.browseGrid.scrollTop = 0;
   });
   els.browseFilters.addEventListener("change", applyFilterEvent);
+  document.body.addEventListener("dblclick", (event) => {
+    const harvestRow = event.target.closest("[data-item-harvest]");
+    if (harvestRow) {
+      openLogEditor(harvestRow.dataset.itemHarvest).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    const itemLogRow = event.target.closest("[data-item-log]");
+    if (itemLogRow) openLogEditor(itemLogRow.dataset.itemLog).catch((error) => setText("footer-status", error.message));
+  });
+  function updateItemWikiHint(title) {
+    if (!state.itemDetail) return;
+    const typed = String(title || "");
+    const list = document.getElementById("item-wiki-pages");
+    if (list) {
+      const needle = typed.trim().toLocaleLowerCase();
+      const pages = (!needle || needle === "match name")
+        ? (state.itemWikiPages || [])
+        : (state.itemWikiPages || []).filter((page) => page.toLocaleLowerCase().includes(needle));
+      list.innerHTML = ["Match name", ...pages].map((page) => `<option value="${escapeHtml(page)}"></option>`).join("");
+    }
+    GrabberApi.call("wiki_page_hint", { title: typed, item: state.itemDetail.item }).then((result) => {
+      setText("item-wiki-hint", (result && result.hint) || "");
+    }).catch(() => {});
+  }
+  document.body.addEventListener("input", (event) => {
+    if (event.target.id !== "item-wiki-page" || !state.itemDetail) return;
+    updateItemWikiHint(event.target.value);
+  });
+  document.body.addEventListener("change", (event) => {
+    if (event.target.id !== "item-wiki-page" || !state.itemDetail) return;
+    if (String(event.target.value || "").trim().toLocaleLowerCase() === "match name") {
+      GrabberApi.call("wiki_page_hint", { title: "Match name", item: state.itemDetail.item }).then((result) => {
+        event.target.value = (result && result.title) || state.itemDetail.item;
+        setText("item-wiki-hint", (result && result.hint) || "");
+        return runAction("save_item", {
+          item: state.itemDetail.item,
+          category: (document.getElementById("item-category-edit") || {}).value || "",
+          sell_value: bareMoney((document.getElementById("item-value") || {}).value || ""),
+          wiki_page: event.target.value,
+          media_license: (document.getElementById("item-license") || {}).value || "",
+          description: (document.getElementById("item-description") || {}).value || "",
+        });
+      }).catch((error) => setText("footer-status", error.message));
+      return;
+    }
+    updateItemWikiHint(event.target.value);
+  });
+  let itemDrag = null;
+  document.body.addEventListener("mousedown", (event) => {
+    const col = event.target.closest("[data-item-col]");
+    if (col) {
+      event.preventDefault();
+      const key = col.dataset.itemCol;
+      itemDrag = { kind: "col", key, start: event.clientX, width: itemColumnWidth(key, 80), moved: false };
+      return;
+    }
+    if (event.target.id === "item-split-handle") {
+      event.preventDefault();
+      itemDrag = { kind: "split", start: event.clientX, width: els.browseGrid.getBoundingClientRect().width, moved: false };
+      return;
+    }
+    const bar = event.target.closest("[data-item-resize]");
+    if (bar) {
+      event.preventDefault();
+      const key = bar.dataset.itemResize;
+      const box = document.querySelector(`[data-item-field="${key}"]`);
+      itemDrag = { kind: "field", key, start: event.clientY, height: box ? box.getBoundingClientRect().height : 96, moved: false };
+    }
+  });
+  document.body.addEventListener("mousemove", (event) => {
+    if (!itemDrag) return;
+    itemDrag.moved = true;
+    if (itemDrag.kind === "col") {
+      const width = Math.max(36, Math.round(itemDrag.width + event.clientX - itemDrag.start));
+      state.itemColumns[itemDrag.key] = width;
+      els.browseGrid.querySelectorAll(`[data-item-sort="${itemDrag.key}"]`).forEach((head) => {
+        head.style.width = `${width}px`;
+        head.style.minWidth = `${width}px`;
+      });
+    } else if (itemDrag.kind === "split") {
+      const available = els.browseBody.getBoundingClientRect().width;
+      const maxSplit = Math.max(240, available - 288);
+      state.itemSplit = Math.max(240, Math.min(maxSplit, Math.round(itemDrag.width + event.clientX - itemDrag.start)));
+      els.browseBody.style.setProperty("--item-split", `${state.itemSplit}px`);
+    } else if (itemDrag.kind === "field") {
+      const height = Math.max(48, Math.min(480, Math.round(itemDrag.height + event.clientY - itemDrag.start)));
+      state.itemFields[itemDrag.key] = height;
+      const box = document.querySelector(`[data-item-field="${itemDrag.key}"]`);
+      if (box) box.style.height = `${height}px`;
+    }
+  });
+  document.body.addEventListener("mouseup", () => {
+    if (!itemDrag) return;
+    state.itemDidDrag = Boolean(itemDrag.moved);
+    itemDrag = null;
+    saveItemLayout();
+    setTimeout(() => { state.itemDidDrag = false; }, 0);
+  });
   els.browseFilters.addEventListener("input", (event) => {
     if (event.target.id === "tab-search") applyFilterEvent(event);
   });
@@ -2291,15 +4225,21 @@
       renderFooterStatus();
     }, 1000);
     let polling = false;
+    setInterval(() => {
+      if (state.busy || state.view !== "items" || state.itemCategory !== "New") return;
+      loadBrowse("items", true).catch((error) => setText("footer-status", error.message || "Could not refresh new items"));
+    }, 30 * 60 * 1000);
     setInterval(async () => {
       if (polling) return;
       polling = true;
       try {
         const status = await GrabberApi.call("get_status");
         renderStatus(status);
+        maybeShowLootNotice(status);
         if (!state.busy && state.view !== "dashboard" && state.browseRevision !== null && state.browseRevision !== status.revision) {
           await loadBrowse(state.view, true);
         }
+        if (window.GrabberTour) GrabberTour.refresh();
       } catch (error) {
         setText("footer-status", error.message || "Could not refresh live data");
       } finally {

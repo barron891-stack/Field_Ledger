@@ -11,7 +11,7 @@
       if (method === "get_status" || method === "get_settings" || method === "list_log_filters") {
         return api[method]();
       }
-      if (["get_item", "get_skill", "get_pokemon", "get_move"].includes(method)) {
+      if (["get_item", "get_skill", "get_craft", "get_pokemon", "get_move", "get_ability", "get_shunt"].includes(method)) {
         return api[method](payload && payload.name ? payload.name : "");
       }
       if (method === "search_all") {

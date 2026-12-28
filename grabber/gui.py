@@ -57,7 +57,7 @@ from grabber.wiki_publish import (
     publish_total,
     resolve_media_license,
 )
-from grabber.wiki_text import classify, item_image_name, item_page_text, move_page_text
+from grabber.wiki_text import item_image_name, item_page_text, keep_wiki_item_extras, move_page_text, publish_item_types
 
 MATCH_NAME_CHOICE = "Match name"
 from grabber.items import (
@@ -239,6 +239,8 @@ class GrabberApp:
         self.client = client_root(client)
         self.conn = connect(db_path)
         self.watching = StringVar(value="1")
+        self._watch_caught_up = False
+        self._watch_armed = False
         saved_status = get_setting(self.conn, "status_filter", "")
         if saved_status not in {"all", "confirmed", "raw", "rejected", "user"}:
             has_raw = self.conn.execute("SELECT 1 FROM events WHERE status = 'raw' LIMIT 1").fetchone()
@@ -342,7 +344,6 @@ class GrabberApp:
         drop_johto_tracker_rows(self.conn)
         reject_settlement_pokemon_rows(self.conn)
         drop_unreferenced_pictures(self.conn, self.db_path.parent / "screenshots")
-        keep_item_thumbnails(self.conn, self.db_path)
         backfill_loot_thumbnails(self.conn, self.db_path)
         keep_item_thumbnails(self.conn, self.db_path)
         fill_base_thumbnails_from_quality(self.conn, self.db_path)
@@ -5295,7 +5296,12 @@ class GrabberApp:
     def _arm_watch(self) -> None:
         self._sync_xp_watch()
         if self.watching.get() == "1":
+            if not self._watch_armed:
+                self._watch_caught_up = False
+            self._watch_armed = True
             self.root.after(1500, self._poll)
+        else:
+            self._watch_armed = False
 
     def _poll(self) -> None:
         if self.watching.get() != "1":
@@ -5338,8 +5344,11 @@ class GrabberApp:
                     continue
                 if kind == "battle":
                     events, shot = payload
-                    if store_battles(self.conn, events, shot, folder, self.index):
-                        refresh_battles(self.conn)
+                    saved_ids = store_battles(self.conn, events, shot, folder, self.index)
+                    if saved_ids:
+                        from grabber.battles import refresh_saved_battles
+
+                        refresh_saved_battles(self.conn, saved_ids)
                         reject_settlement_pokemon_rows(self.conn)
                         xp_notes.extend(event["summary"] for event in events)
                         self._refresh_items_tab_if_idle()
@@ -5348,9 +5357,21 @@ class GrabberApp:
                     continue
                 if kind == "battle_loot":
                     drops, shot, species = payload
+                    before = self.conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
                     stored = store_battle_loot(self.conn, drops, shot, folder, species, self.index)
                     if stored:
-                        refresh_battles(self.conn)
+                        from grabber.battles import refresh_saved_battles
+
+                        refresh_saved_battles(
+                            self.conn,
+                            [
+                                int(row["id"])
+                                for row in self.conn.execute(
+                                    "SELECT id FROM events WHERE kind = 'battle' AND id > ?",
+                                    (before,),
+                                )
+                            ],
+                        )
                         reject_settlement_pokemon_rows(self.conn)
                         xp_notes.extend(stored)
                         self._refresh_items_tab_if_idle()
@@ -5373,11 +5394,17 @@ class GrabberApp:
             self.root.after(2000, self._poll)
             return
         if new_ids:
-            stamp_new_tracker_locations(self.conn, new_ids)
+            if self._watch_caught_up:
+                stamp_new_tracker_locations(self.conn, new_ids)
+            else:
+                from grabber.pokemon import mark_unobserved_tracker_locations
+
+                mark_unobserved_tracker_locations(self.conn, new_ids)
             drop_johto_tracker_rows(self.conn)
             reject_settlement_pokemon_rows(self.conn)
             if self.notebook.tab(self.notebook.select(), "text") == "Pokémon":
                 self._refresh_pokemon_tab()
+        self._watch_caught_up = True
         if new_ids or taken or error or xp_notes:
             self.refresh()
             message = f"Watch added {len(new_ids)} facts."
@@ -6273,7 +6300,11 @@ class GrabberApp:
         if row is None:
             return
         record = item_record(self.conn, row["item"])
-        item_type, wiki_category = classify(record["category"])
+        snapshot = cached_item(self.conn, row["item"])
+        current = ""
+        if snapshot and snapshot.get("wikitext"):
+            current = snapshot["wikitext"]
+        item_type, wiki_category = publish_item_types(record["category"], current)
         proposed = item_page_text(
             row["item"],
             clean_description(record["description"]),
@@ -6286,10 +6317,8 @@ class GrabberApp:
             row.get("battle_loot") or [],
             item_skill_unlocks(self.conn, row["item"]),
         )
-        snapshot = cached_item(self.conn, row["item"])
-        current = ""
-        if snapshot and snapshot.get("wikitext"):
-            current = snapshot["wikitext"]
+        if current:
+            proposed = keep_wiki_item_extras(proposed, current)
         elif snapshot and snapshot.get("missing"):
             current = "This page is not on the wiki yet."
         else:

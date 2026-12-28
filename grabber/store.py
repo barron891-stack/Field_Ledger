@@ -96,8 +96,13 @@ def connect(db_path: Path, *, prepare: bool = True, check_same_thread: bool = Tr
 
     apply_starter(conn, db_path)
     from grabber.spoilers import backfill_encountered, backfill_spoilers, ensure_spoiler_tables
+    from grabber.shunting import ensure_shunt_tables
 
     ensure_spoiler_tables(conn)
+    ensure_shunt_tables(conn)
+    from grabber.pokemon_notes import ensure_pokemon_note_tables
+
+    ensure_pokemon_note_tables(conn)
     _ensure_lookup_indexes(conn)
     backfill_encountered(conn)
     backfill_spoilers(conn)

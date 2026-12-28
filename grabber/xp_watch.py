@@ -1253,11 +1253,11 @@ def _battle_row_for_key(conn, battle_key: str):
 
 
 def store_battles(conn, events: list[dict], image: Path | None, folder: Path, index: dict[str, str],
-                  *, zone_verified: bool = True) -> bool:
+                  *, zone_verified: bool = True) -> list[int]:
     """Save new catch, battle-XP, and battle-item lines from the combat log."""
     if not events:
         _discard([image])
-        return False
+        return []
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     saved = None
     if image is not None and image.is_file():
@@ -1267,7 +1267,7 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
         saved = str(dest)
     elif image is not None:
         image.unlink(missing_ok=True)
-    stored_any = False
+    saved_ids: list[int] = []
     stale_shots: set[str] = set()
     for event in events:
         correct_catch_event(conn, event)
@@ -1300,7 +1300,7 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
                 fields=fields,
                 evidence=saved,
             )
-            stored_any = True
+            saved_ids.append(int(existing["id"]))
             continue
         stored = insert_event(
             conn,
@@ -1313,8 +1313,16 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
             evidence=saved,
             fingerprint=f"battle:{battle_key}",
         )
-        stored_any = stored_any or bool(stored)
-    if stored_any:
+        if stored:
+            saved_ids.append(int(stored))
+        else:
+            row = conn.execute(
+                "SELECT id FROM events WHERE fingerprint = ?",
+                (f"battle:{battle_key}",),
+            ).fetchone()
+            if row is not None:
+                saved_ids.append(int(row["id"]))
+    if saved_ids:
         conn.commit()
         kept = set()
         for row in conn.execute("SELECT fields_json, evidence FROM events WHERE kind = 'battle'"):
@@ -1329,10 +1337,10 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
         for shot in stale_shots:
             if shot and shot not in kept:
                 Path(shot).unlink(missing_ok=True)
-        return True
+        return saved_ids
     if saved:
         Path(saved).unlink(missing_ok=True)
-    return False
+    return []
 
 
 def store_area(conn, parsed: dict, image: Path | None, folder: Path, index: dict[str, str]) -> bool:

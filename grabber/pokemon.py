@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import re
 
-from grabber.items import location_before, named_place
+from grabber.availability import normalize_place
+from grabber.items import is_pokemon_center, location_before, named_place
 from grabber.store import delete_events, set_status
 
 _FOUND_AT = re.compile(r"\s*Found at [^.]*\.", re.IGNORECASE)
@@ -42,12 +43,17 @@ def is_shop(location: str) -> bool:
     return place.endswith(_SHOP_ENDINGS) or " department store" in place
 
 
+def no_pokemon_spawn(location: str) -> bool:
+    """Cities, towns, shops, and Pokémon Centers cannot hold a wild encounter."""
+    return is_settlement(location) or is_shop(location) or is_pokemon_center(location)
+
+
 def usable_route(location: str) -> str:
-    """Return a spawn route. Johto map loads, cities, towns, and shops are not routes."""
+    """Return a spawn route. Johto map loads, cities, towns, shops, and Pokémon Centers are not routes."""
     place = named_place(location)
-    if not place or is_settlement(place) or is_shop(place):
+    if not place or no_pokemon_spawn(place):
         return ""
-    return place
+    return normalize_place(place)
 
 
 def latest_area(conn) -> str:
@@ -91,6 +97,15 @@ def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> 
     fields = _fields(row)
     if not _is_species_row(row, fields):
         return ""
+    if fields.get("location_unobserved"):
+        summary = tracker_summary_with_route(row["summary"] or "", "")
+        if fields.get("location") or summary != (row["summary"] or ""):
+            fields.pop("location", None)
+            conn.execute(
+                "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
+                (summary, json.dumps(fields, ensure_ascii=False), event_id),
+            )
+        return ""
     place = named_place(location or "") or named_place(location_before(conn, event_id))
     summary = tracker_summary_with_route(row["summary"] or "", place)
     if not place:
@@ -111,11 +126,40 @@ def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> 
     return place
 
 
+def mark_unobserved_tracker_locations(conn, event_ids: list[int]) -> int:
+    """Keep encounter counts, but do not give a route to tracker rows the grabber did not watch."""
+    updated = 0
+    for event_id in event_ids:
+        row = conn.execute(
+            "SELECT id, kind, subject, summary, fields_json FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        if row is None:
+            continue
+        fields = _fields(row)
+        if not _is_species_row(row, fields):
+            continue
+        fields["location_unobserved"] = True
+        fields.pop("location", None)
+        summary = tracker_summary_with_route(row["summary"] or "", "")
+        conn.execute(
+            "UPDATE events SET summary = ?, fields_json = ? WHERE id = ?",
+            (summary, json.dumps(fields, ensure_ascii=False), event_id),
+        )
+        updated += 1
+    if updated:
+        conn.commit()
+    return updated
+
+
 def stamp_new_tracker_locations(conn, event_ids: list[int], *, zone_verified: bool = True) -> int:
     """Stamp tracker rows from this watch pass with the area the player is in now."""
     place = latest_area(conn)
     updated = 0
     for event_id in event_ids:
+        row = conn.execute("SELECT kind, subject, fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
+        if row is not None and _fields(row).get("location_unobserved"):
+            continue
         if not zone_verified:
             row = conn.execute("SELECT kind, subject, fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
             if row is not None and _is_species_row(row, fields := _fields(row)):
@@ -144,6 +188,17 @@ def backfill_tracker_locations(conn) -> int:
             continue
         saved = named_place(str(fields.get("location") or "").strip())
         summary = row["summary"] or ""
+        if fields.get("location_unobserved"):
+            if saved or "Found at " in summary:
+                stamp_tracker_location(conn, int(row["id"]), location="")
+                fields = _fields(conn.execute("SELECT fields_json FROM events WHERE id = ?", (row["id"],)).fetchone())
+                fields["location_unobserved"] = True
+                conn.execute(
+                    "UPDATE events SET fields_json = ? WHERE id = ?",
+                    (json.dumps(fields, ensure_ascii=False), row["id"]),
+                )
+                updated += 1
+            continue
         if saved:
             wanted = tracker_summary_with_route(summary, saved)
             if str(fields.get("location") or "").strip() != saved or summary != wanted:
@@ -192,7 +247,7 @@ def _battle_names_pokemon(row, fields: dict) -> bool:
 
 
 def reject_settlement_pokemon_rows(conn) -> int:
-    """Reject tracker and battle rows that attribute a Pokémon to a city, town, or shop."""
+    """Reject tracker and battle rows that attribute a Pokémon to a city, town, shop, or Pokémon Center."""
     doomed: list[int] = []
     for row in conn.execute(
         """
@@ -206,7 +261,7 @@ def reject_settlement_pokemon_rows(conn) -> int:
         place = named_place(str(fields.get("location") or "").strip()) or named_place(
             location_before(conn, int(row["id"]))
         )
-        if not is_settlement(place) and not is_shop(place):
+        if not no_pokemon_spawn(place):
             continue
         if row["kind"] == "tracker" and _is_species_row(row, fields):
             doomed.append(int(row["id"]))
@@ -218,17 +273,25 @@ def reject_settlement_pokemon_rows(conn) -> int:
     return len(doomed)
 
 
-def pokemon_catalog(conn) -> list[dict]:
+def pokemon_catalog(conn, only: str | None = None) -> list[dict]:
     """Group species tracker rows by Pokémon and the routes they were found at."""
+    wanted = " ".join((only or "").split()).casefold()
+
+    def keep(name: str) -> bool:
+        return not wanted or name.casefold() == wanted
+
     grouped: dict[str, dict] = {}
-    for row in conn.execute(
-        """
+    tracker_sql = """
         SELECT id, kind, subject, summary, fields_json, created_at, status
         FROM events
         WHERE kind = 'tracker' AND status IN ('raw', 'confirmed')
-        ORDER BY id
-        """
-    ):
+    """
+    tracker_args: list[object] = []
+    if wanted:
+        tracker_sql += " AND subject = ? COLLATE NOCASE"
+        tracker_args.append(" ".join((only or "").split()))
+    tracker_sql += " ORDER BY id"
+    for row in conn.execute(tracker_sql, tracker_args):
         fields = _fields(row)
         if not _is_species_row(row, fields):
             continue
@@ -236,9 +299,9 @@ def pokemon_catalog(conn) -> list[dict]:
         if lifetime <= 0:
             continue
         name = (row["subject"] or "").strip()
-        location = usable_route(str(fields.get("location") or "").strip() or location_before(conn, int(row["id"])))
-        if not location:
+        if not keep(name):
             continue
+        location = usable_route(str(fields.get("location") or "").strip() or location_before(conn, int(row["id"])))
         entry = grouped.setdefault(
             name,
             {
@@ -278,6 +341,8 @@ def pokemon_catalog(conn) -> list[dict]:
         wild = [name for name in (fields.get("wild_species") or fields.get("wild_seen") or []) if name]
         if fields.get("item"):
             species = str(fields.get("species") or row["subject"] or "").strip()
+            if not keep(species):
+                continue
             entry = grouped.get(species)
             if entry is None:
                 continue
@@ -296,6 +361,8 @@ def pokemon_catalog(conn) -> list[dict]:
         if fields.get("amount") is None:
             continue
         for species in wild:
+            if not keep(species):
+                continue
             entry = grouped.get(species)
             if entry is None:
                 continue
@@ -317,6 +384,8 @@ def pokemon_catalog(conn) -> list[dict]:
 
     for sample in starter_pokemon_rows(conn):
         name = sample["species"]
+        if not keep(name):
+            continue
         routes = [usable_route(place) for place in sample["routes"] if usable_route(place)]
         if not name or not routes:
             continue
@@ -354,9 +423,21 @@ def pokemon_catalog(conn) -> list[dict]:
                 }
             )
             seen_items.add(key)
-    for record in pokedex_catalog(conn):
-        name = record.get("species") or ""
-        if not name:
+    if wanted:
+        from grabber.pokedex import ensure_pokedex_tables
+
+        ensure_pokedex_tables(conn)
+        pokedex_names = [
+            str(row["species"] or "")
+            for row in conn.execute(
+                "SELECT species FROM pokedex_info WHERE species = ? COLLATE NOCASE",
+                (" ".join((only or "").split()),),
+            )
+        ]
+    else:
+        pokedex_names = [record.get("species") or "" for record in pokedex_catalog(conn)]
+    for name in pokedex_names:
+        if not name or not keep(name):
             continue
         grouped.setdefault(
             name,
@@ -398,9 +479,14 @@ def pokemon_log_entries(conn, species: str) -> list[dict]:
         """
         SELECT id, status, kind, subject, summary, fields_json, created_at
         FROM events
-        WHERE kind IN ('tracker', 'battle') AND status IN ('raw', 'confirmed', 'user')
+        WHERE status IN ('raw', 'confirmed', 'user')
+          AND (
+            kind = 'battle'
+            OR (kind = 'tracker' AND subject = ? COLLATE NOCASE)
+          )
         ORDER BY id
-        """
+        """,
+        (name,),
     ):
         fields = _fields(row)
         event_id = int(row["id"])
@@ -465,5 +551,11 @@ def delete_pokemon(conn, species: str) -> int:
     ensure_starter_tables(conn)
     conn.execute("DELETE FROM pokedex_info WHERE species = ? COLLATE NOCASE", (name,))
     conn.execute("DELETE FROM starter_pokemon WHERE species = ? COLLATE NOCASE", (name,))
+    from grabber.pokemon_notes import ensure_pokemon_note_tables
+
+    ensure_pokemon_note_tables(conn)
+    conn.execute("DELETE FROM pokemon_spawn_notes WHERE species = ? COLLATE NOCASE", (name,))
+    conn.execute("DELETE FROM pokemon_free_notes WHERE species = ? COLLATE NOCASE", (name,))
+    conn.execute("DELETE FROM pokemon_notes_seeded WHERE species = ? COLLATE NOCASE", (name,))
     conn.commit()
     return len(ids)

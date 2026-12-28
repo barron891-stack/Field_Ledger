@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> None:
             store_battles,
             store_xp,
         )
-        from grabber.battles import store_battle_loot
+        from grabber.battles import refresh_saved_battles, store_battle_loot
         from grabber.wiki_index import place_title
 
         print(f"Watching {client}. Stop with Ctrl+C.")
@@ -184,6 +184,7 @@ def main(argv: list[str] | None = None) -> None:
             backfill_tracker_locations,
             drop_johto_tracker_rows,
             reject_settlement_pokemon_rows,
+            mark_unobserved_tracker_locations,
             stamp_new_tracker_locations,
         )
 
@@ -200,6 +201,7 @@ def main(argv: list[str] | None = None) -> None:
 
         load_known_skills()
         _index, tracker.area = _wiki_places()
+        watch_caught_up = False
         try:
             while True:
                 new_ids = watch_once(conn, client)
@@ -229,10 +231,11 @@ def main(argv: list[str] | None = None) -> None:
                     fresh_battle, battle_shot = tracker.take_battle(
                         parse_battle(battle_lines), battle_lines, battle_image
                     )
-                    if fresh_battle and store_battles(
+                    saved_ids = store_battles(
                         conn, fresh_battle, battle_shot, db_path.parent / "screenshots", title_index(conn)
-                    ):
-                        refresh_battles(conn)
+                    ) if fresh_battle else []
+                    if saved_ids:
+                        refresh_saved_battles(conn, saved_ids)
                         reject_settlement_pokemon_rows(conn)
                         for event in fresh_battle:
                             print(event["summary"])
@@ -244,6 +247,7 @@ def main(argv: list[str] | None = None) -> None:
                         if len(images) > 2 and images[2] is loot_image:
                             images[2] = None
                         if battle_loot[0] or battle_loot[1] is not None:
+                            before = conn.execute("SELECT MAX(id) FROM events").fetchone()[0] or 0
                             stored = store_battle_loot(
                                 conn,
                                 battle_loot[0],
@@ -253,7 +257,16 @@ def main(argv: list[str] | None = None) -> None:
                                 title_index(conn),
                             )
                             if stored:
-                                refresh_battles(conn)
+                                refresh_saved_battles(
+                                    conn,
+                                    [
+                                        int(row["id"])
+                                        for row in conn.execute(
+                                            "SELECT id FROM events WHERE kind = 'battle' AND id > ?",
+                                            (before,),
+                                        )
+                                    ],
+                                )
                                 reject_settlement_pokemon_rows(conn)
                                 for summary in stored:
                                     print(summary)
@@ -275,7 +288,10 @@ def main(argv: list[str] | None = None) -> None:
                 except RuntimeError as exc:
                     print(f"XP read error: {exc}")
                 if new_ids:
-                    stamp_new_tracker_locations(conn, new_ids)
+                    if watch_caught_up:
+                        stamp_new_tracker_locations(conn, new_ids)
+                    else:
+                        mark_unobserved_tracker_locations(conn, new_ids)
                     drop_johto_tracker_rows(conn)
                     reject_settlement_pokemon_rows(conn)
                     from grabber.screenshot import capture_for_events
@@ -287,6 +303,7 @@ def main(argv: list[str] | None = None) -> None:
                     if error:
                         message += f" ({error})"
                     print(message)
+                watch_caught_up = True
                 time.sleep(2)
         except KeyboardInterrupt:
             print("Stopped.")

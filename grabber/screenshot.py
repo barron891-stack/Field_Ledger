@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -444,27 +445,30 @@ def _parse_created(value: str | None) -> datetime | None:
 
 def drop_unreferenced_pictures(conn, folder: Path) -> int:
     """Delete screenshot files that no remaining row still points at."""
-    folder = folder.resolve()
     db_path = folder.parent / "grabber.sqlite"
     if not folder.is_dir():
         return 0
-    kept: set[Path] = set()
+    kept: set[str] = set()
     for row in conn.execute("SELECT evidence, fields_json FROM events"):
         for path in _picture_paths(row["evidence"], _fields(row["fields_json"])):
-            try:
-                kept.add(path.resolve())
-            except OSError:
-                kept.add(path)
+            kept.add(_picture_key(path))
     deleted = 0
-    for path in folder.glob("*.png"):
-        try:
-            resolved = path.resolve()
-        except OSError:
+    try:
+        entries = list(folder.glob("*.png"))
+    except OSError:
+        return 0
+    for path in entries:
+        if _picture_key(path) in kept:
             continue
-        if resolved in kept:
-            continue
-        if is_item_thumbnail(resolved, db_path):
+        if is_item_thumbnail(path, db_path):
             continue
         path.unlink(missing_ok=True)
         deleted += 1
     return deleted
+
+
+def _picture_key(path: Path) -> str:
+    try:
+        return os.path.normcase(os.path.abspath(path))
+    except OSError:
+        return os.path.normcase(str(path))
