@@ -260,7 +260,17 @@ def ingest_tracker(conn, root: Path, index: dict[str, str] | None = None, new_id
         ).fetchone()
         if previous and previous["snapshot_json"] == canonical:
             continue
-        added += _store_tracker_snapshot(conn, path, snapshot, index or {}, new_ids)
+        if not isinstance(snapshot, dict):
+            continue
+        before = {}
+        if previous:
+            try:
+                before = json.loads(previous["snapshot_json"] or "{}")
+            except json.JSONDecodeError:
+                before = {}
+        added += _store_tracker_snapshot(
+            conn, path, snapshot, index or {}, new_ids, before if isinstance(before, dict) else {}
+        )
         conn.execute(
             """
             INSERT INTO tracker_state (path, snapshot_json, updated_at)
@@ -274,16 +284,36 @@ def ingest_tracker(conn, root: Path, index: dict[str, str] | None = None, new_id
     return added
 
 
+def _tracker_counts(row: dict) -> tuple[int, int, int, int]:
+    return tuple(
+        int(row.get(key) or 0)
+        for key in ("lifetime_encounters", "session_encounters", "active_chain", "shinies_found")
+    )
+
+
 def _store_tracker_snapshot(
-    conn, path: Path, snapshot: dict, index: dict[str, str], new_ids: list[int] | None = None
+    conn,
+    path: Path,
+    snapshot: dict,
+    index: dict[str, str],
+    new_ids: list[int] | None = None,
+    previous: dict | None = None,
 ) -> int:
     character = path.stem.replace("encounter_tracker_", "")
     added = 0
     tracking = snapshot.get("tracking_db") or {}
     if not isinstance(tracking, dict):
         return 0
+    previous = previous or {}
+    seen = previous.get("tracking_db")
+    seen = seen if isinstance(seen, dict) else {}
     for species_id, row in tracking.items():
         if not isinstance(row, dict):
+            continue
+        # Unchanged counts were already logged. Recreating one the user
+        # deleted would stamp an old encounter with the current route.
+        old = seen.get(species_id)
+        if isinstance(old, dict) and _tracker_counts(old) == _tracker_counts(row):
             continue
         name = canonical_title(str(row.get("species_name") or f"Species {species_id}"), index)
         lifetime = int(row.get("lifetime_encounters") or 0)
@@ -292,7 +322,9 @@ def _store_tracker_snapshot(
         shinies = int(row.get("shinies_found") or 0)
         summary = (
             f"Shiny tracker for {name}: lifetime {lifetime}, "
-            f"this session {session}, chain {chain}, shinies {shinies}."
+            # The game usually repeats the lifetime count as the session count.
+            + (f"this session {session}, " if session != lifetime else "")
+            + f"chain {chain}, shinies {shinies}."
         )
         fingerprint = f"tracker:{character}:{species_id}:{lifetime}:{session}:{chain}:{shinies}"
         stored = insert_event(
@@ -320,8 +352,12 @@ def _store_tracker_snapshot(
             if new_ids is not None:
                 new_ids.append(stored)
     shiny_log = snapshot.get("shiny_log") or []
+    old_shiny = previous.get("shiny_log")
+    old_shiny = old_shiny if isinstance(old_shiny, list) else []
     if isinstance(shiny_log, list):
         for index, entry in enumerate(shiny_log):
+            if index < len(old_shiny) and old_shiny[index] == entry:
+                continue
             payload = entry if isinstance(entry, str) else json.dumps(entry, ensure_ascii=False)
             stored = insert_event(
                 conn,

@@ -1045,17 +1045,34 @@ def ocr_saved_image(path: Path, timeout: float | None = None) -> list[str]:
     """Read text from a saved combat-log crop."""
     if not path.is_file():
         return []
+    ocr_path = path
+    temp_png = None
+    if path.suffix.lower() != ".png":
+        try:
+            from PIL import Image
+
+            temp_png = _temp_png("grabber-ocr-")
+            with Image.open(path) as image:
+                image.convert("RGB").save(temp_png, "PNG")
+            ocr_path = temp_png
+        except OSError:
+            if temp_png is not None:
+                temp_png.unlink(missing_ok=True)
+            return []
     try:
         completed = subprocess.run(
             ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", _OCR_FILE_SCRIPT],
             capture_output=True,
-            env={**dict(**os.environ), "OCR_PATH": str(path)},
+            env={**dict(**os.environ), "OCR_PATH": str(ocr_path)},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=timeout,
             check=False,
         )
     except subprocess.TimeoutExpired:
         return []
+    finally:
+        if temp_png is not None:
+            temp_png.unlink(missing_ok=True)
     if completed.returncode != 0:
         return []
     stdout = decode_powershell(completed.stdout)
@@ -1233,6 +1250,9 @@ def store_xp(conn, parsed: dict, images: list[Path | None], folder: Path, index:
         stamp_harvest_location(conn, stored)
         stamp_harvest_items(conn, stored)
         remember_loot_icons(conn, folder.parent / "grabber.sqlite", stored)
+        from grabber.screenshot import compress_event_pictures
+
+        compress_event_pictures(conn, [stored])
         conn.commit()
         return True
     _discard([Path(path) for path in saved if path])
@@ -1289,6 +1309,13 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
         if old_fields.get("location_unverified") or (existing is None and not zone_verified):
             fields["location_unverified"] = True
         if existing is not None and existing["status"] == "raw":
+            summary = event["summary"]
+            if old_fields.get("summary_edited"):
+                fields["summary_edited"] = True
+                summary = existing["summary"]
+            if old_fields.get("subject_edited"):
+                fields["subject_edited"] = True
+                subject = existing["subject"]
             old_shot = str(old_fields.get("screenshot") or existing["evidence"] or "")
             if old_shot and saved and old_shot != saved:
                 stale_shots.add(old_shot)
@@ -1296,7 +1323,7 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
                 conn,
                 int(existing["id"]),
                 subject=subject,
-                summary=event["summary"],
+                summary=summary,
                 fields=fields,
                 evidence=saved,
             )
@@ -1324,6 +1351,9 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
                 saved_ids.append(int(row["id"]))
     if saved_ids:
         conn.commit()
+        from grabber.screenshot import compress_event_pictures
+
+        compress_event_pictures(conn, saved_ids)
         kept = set()
         for row in conn.execute("SELECT fields_json, evidence FROM events WHERE kind = 'battle'"):
             try:
@@ -1335,8 +1365,12 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
             elif row["evidence"]:
                 kept.add(str(row["evidence"]))
         for shot in stale_shots:
-            if shot and shot not in kept:
-                Path(shot).unlink(missing_ok=True)
+            if not shot:
+                continue
+            shot_path = Path(shot)
+            for candidate in (shot_path, shot_path.with_suffix(".webp"), shot_path.with_suffix(".png")):
+                if str(candidate) not in kept:
+                    candidate.unlink(missing_ok=True)
         return saved_ids
     if saved:
         Path(saved).unlink(missing_ok=True)
@@ -1475,6 +1509,9 @@ def attach_loot(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
         Path(loot_shot).unlink(missing_ok=True)
     else:
         remember_loot_icons(conn, db_path, int(match["id"]))
+        from grabber.screenshot import compress_event_pictures
+
+        compress_event_pictures(conn, [int(match["id"])])
     conn.commit()
     parsed["summary"] = summary
     return True
@@ -1541,6 +1578,9 @@ def attach_note(conn, parsed: dict, images: list[Path | None], folder: Path) -> 
         Path(loot_shot).unlink(missing_ok=True)
     else:
         remember_loot_icons(conn, db_path, int(match["id"]))
+        from grabber.screenshot import compress_event_pictures
+
+        compress_event_pictures(conn, [int(match["id"])])
     conn.commit()
     parsed["summary"] = summary
     return True
@@ -1715,7 +1755,8 @@ class XpTracker:
         self.loot_misses = 0
         self.seen_battle: set[str] = set()
         self.battle_misses = 0
-        self.battle_serial = 0
+        # Start from the clock so keys never repeat those of an earlier session.
+        self.battle_serial = int(time.time() * 1000)
         self.battle_open = False
         self.battle_signature = ""
         self.battle_image: Path | None = None
@@ -1742,7 +1783,8 @@ class XpTracker:
             if wild:
                 self.last_battle_species = wild[-1]
                 return
-            if event.get("species"):
+            # XP lines name the player's own Pokémon, which never drops loot.
+            if event.get("species") and event.get("item"):
                 self.last_battle_species = str(event["species"])
                 return
 

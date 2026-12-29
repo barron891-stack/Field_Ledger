@@ -1,0 +1,132 @@
+:root {
+  --wheel-bg: #070d16;
+  --wheel-text: #e8eef7;
+  --wheel-muted: #8ea0b8;
+  --wheel-green: #3ddc84;
+  --wheel-gold: #e0b44a;
+  --wheel-blue: #5aa7ff;
+  --wheel-purple: #b48cff;
+}
+
+html, body.wheel-page {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+.wheel-page #compact-wheel,
+#compact-wheel-layer #compact-wheel {
+  width: 100%;
+  height: 100%;
+}
+
+.compact-wheel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  opacity: 0.5;
+  background: transparent;
+  transition: opacity 140ms ease;
+}
+
+.compact-wheel:hover,
+.compact-wheel.wheel-hot,
+body.wheel-hot .compact-wheel {
+  opacity: 1;
+}
+
+.compact-wheel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wheel-slice {
+  cursor: pointer;
+}
+
+.wheel-slice path {
+  stroke: rgba(7, 13, 22, 0.85);
+  stroke-width: 2;
+  transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.wheel-slice:hover path,
+.wheel-slice:focus path {
+  filter: brightness(1.18);
+}
+
+.wheel-slice text {
+  display: none;
+}
+
+.wheel-slice.wheel-off .wheel-icon {
+  display: none;
+}
+
+.wheel-slice.wheel-off text {
+  display: block;
+  fill: #f4efe4;
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.wheel-slice .wheel-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.wheel-dot {
+  pointer-events: none;
+}
+
+.wheel-confirm-off {
+  cursor: pointer;
+}
+
+.wheel-confirm-off rect {
+  fill: #8a3030;
+  stroke: #f4efe4;
+  stroke-width: 3;
+}
+
+.wheel-confirm-off text {
+  fill: #f4efe4;
+  font-size: 36px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.wheel-slice.wheel-off-armed path {
+  filter: brightness(1.22);
+  stroke: #f4efe4;
+}
+
+.wheel-center {
+  cursor: grab;
+}
+
+.wheel-center:active {
+  cursor: grabbing;
+}
+
+.wheel-center image,
+.wheel-center .wheel-logo {
+  pointer-events: none;
+}
+
+.wheel-drag {
+  fill: transparent;
+  cursor: grab;
+}

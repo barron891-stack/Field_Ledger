@@ -19,6 +19,77 @@ from grabber.store import (
 )
 
 _SHOT_KEYS = ("screenshot", "action_screenshot", "loot_screenshot")
+LOG_PICTURE_SUFFIXES = (".png", ".webp")
+WEBP_QUALITY = 80
+
+
+def is_log_picture(value: str | None) -> bool:
+    return str(value or "").lower().endswith(LOG_PICTURE_SUFFIXES)
+
+
+def keep_log_picture(path: Path) -> Path:
+    """Save a log picture as WebP when that file is smaller than the PNG."""
+    path = Path(path)
+    webp = path.with_suffix(".webp")
+    if path.suffix.lower() == ".webp":
+        return path
+    if not path.is_file():
+        return webp if webp.is_file() else path
+    if path.suffix.lower() != ".png":
+        return path
+    try:
+        from PIL import Image
+
+        with Image.open(path) as image:
+            image.convert("RGB").save(webp, "WEBP", quality=WEBP_QUALITY, method=4)
+    except OSError:
+        webp.unlink(missing_ok=True)
+        return path
+    if not webp.is_file() or webp.stat().st_size <= 0 or webp.stat().st_size >= path.stat().st_size:
+        webp.unlink(missing_ok=True)
+        return path
+    path.unlink(missing_ok=True)
+    return webp
+
+
+def compress_event_pictures(conn, event_ids: list[int] | None = None) -> int:
+    """Rewrite saved log pictures to WebP after the row and any item crop are stored."""
+    if event_ids is not None and not event_ids:
+        return 0
+    sql = "SELECT id, evidence, fields_json FROM events"
+    args: list[object] = []
+    if event_ids is not None:
+        sql += f" WHERE id IN ({','.join('?' for _ in event_ids)})"
+        args = [int(event_id) for event_id in event_ids]
+    changed = 0
+    for row in conn.execute(sql, args):
+        fields = _fields(row["fields_json"])
+        evidence = row["evidence"]
+        updated = False
+        kept_paths: dict[str, str] = {}
+        for key in _SHOT_KEYS:
+            value = fields.get(key)
+            if not value:
+                continue
+            kept = keep_log_picture(Path(value))
+            kept_paths[str(value)] = str(kept)
+            if str(kept) != str(value):
+                fields[key] = str(kept)
+                updated = True
+        if evidence and is_log_picture(evidence):
+            kept = kept_paths.get(str(evidence)) or str(keep_log_picture(Path(evidence)))
+            if kept != str(evidence):
+                evidence = kept
+                updated = True
+        if updated:
+            conn.execute(
+                "UPDATE events SET fields_json = ?, evidence = ? WHERE id = ?",
+                (json.dumps(fields, ensure_ascii=False), evidence, row["id"]),
+            )
+            changed += 1
+    if changed:
+        conn.commit()
+    return changed
 
 
 def capture(dest: Path) -> Path:
@@ -143,6 +214,7 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
             "UPDATE events SET fields_json = ?, evidence = ? WHERE id = ?",
             (json.dumps(fields, ensure_ascii=False), evidence, event_id),
         )
+        compress_event_pictures(conn, [event_id])
         taken += 1
     if taken:
         conn.commit()
@@ -182,6 +254,7 @@ def capture_for_tracker_events(conn, event_ids: list[int], folder: Path) -> tupl
         )
         taken += 1
     if taken:
+        compress_event_pictures(conn, [int(row["id"]) for row in rows])
         conn.commit()
     return taken, None
 
@@ -207,7 +280,7 @@ def pictures_for_event(evidence: str | None, fields_json: str | None) -> list[tu
         if key == "screenshot" and not fields.get("action_screenshot") and not fields.get("loot_screenshot"):
             label = "Picture"
         found.append((label, path))
-    if evidence and str(evidence).lower().endswith(".png"):
+    if evidence and is_log_picture(evidence):
         path = Path(evidence)
         if path not in seen:
             found.append(("Picture", path))
@@ -278,7 +351,7 @@ def _picture_paths(evidence: str | None, fields: dict) -> list[Path]:
     found: list[Path] = []
     values = [evidence, *(fields.get(key) for key in _SHOT_KEYS)]
     for value in values:
-        if not value or not str(value).lower().endswith(".png"):
+        if not value or not is_log_picture(value):
             continue
         path = Path(value)
         if path not in found:
@@ -334,7 +407,7 @@ def release_pictures(conn, folder: Path, event_ids: list[int] | None = None) -> 
                 fields.pop(key, None)
                 changed = True
         evidence = row["evidence"]
-        if evidence and str(evidence).lower().endswith(".png"):
+        if evidence and is_log_picture(evidence):
             evidence = None
             changed = True
         if changed:
@@ -373,9 +446,10 @@ def expire_player_pictures(conn, folder: Path, db_path: Path) -> int:
     backfill_loot_thumbnails(conn, db_path)
     keep_item_thumbnails(conn, db_path)
     fill_base_thumbnails_from_quality(conn, db_path)
-    cutoff = datetime.now(timezone.utc) - timedelta(seconds=picture_retention_seconds(conn))
+    seconds = picture_retention_seconds(conn)
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=seconds)
     folder = folder.resolve()
-    rows = conn.execute("SELECT id, created_at, evidence, fields_json FROM events").fetchall()
+    rows = conn.execute("SELECT id, created_at, summary, evidence, fields_json FROM events").fetchall()
     kept: set[Path] = set()
     targets = []
     for row in rows:
@@ -383,7 +457,9 @@ def expire_player_pictures(conn, folder: Path, db_path: Path) -> int:
         paths = _picture_paths(row["evidence"], fields)
         created = _parse_created(row["created_at"])
         editor_photo = fields.get("picture_mode") == EDITOR_MODE
-        if created is None or created > cutoff or (editor_photo and preserve_editor_photos(conn)):
+        hotkey = str(row["summary"] or "") == "Hotkey screenshot"
+        still_kept = seconds > 0 and (created is None or created > cutoff)
+        if hotkey or still_kept or (editor_photo and preserve_editor_photos(conn)):
             for path in paths:
                 try:
                     kept.add(path.resolve())
@@ -399,7 +475,7 @@ def expire_player_pictures(conn, folder: Path, db_path: Path) -> int:
                 fields.pop(key, None)
                 changed = True
         evidence = row["evidence"]
-        if evidence and str(evidence).lower().endswith(".png"):
+        if evidence and is_log_picture(evidence):
             evidence = None
             changed = True
         if changed:
@@ -454,7 +530,7 @@ def drop_unreferenced_pictures(conn, folder: Path) -> int:
             kept.add(_picture_key(path))
     deleted = 0
     try:
-        entries = list(folder.glob("*.png"))
+        entries = [path for suffix in LOG_PICTURE_SUFFIXES for path in folder.glob(f"*{suffix}")]
     except OSError:
         return 0
     for path in entries:

@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ from grabber.items import (
     confirmed_item_catalog,
     item_found_record,
     item_log_entries,
+    without_crafting_place,
     named_place,
     parse_shops,
     shops_summary,
@@ -123,6 +125,41 @@ class HudZoneCheck:
         return True
 
 
+class _ErrorChecks(dict):
+    """Remembered Check for Errors results that expire when their record changes."""
+
+    _TABLES = {"item": ("item_info", "item"), "pokemon": ("pokedex_info", "species"), "move": ("move_info", "identifier")}
+
+    def __init__(self, conn):
+        super().__init__()
+        self.conn = conn
+        self.stamps: dict = {}
+
+    def _stamp(self, key):
+        table, column = self._TABLES[key[0]]
+        try:
+            if key[0] == "item":
+                row = self.conn.execute(
+                    "SELECT item, description, COALESCE(thumbnail, '') != '' FROM item_info WHERE item = ? COLLATE NOCASE",
+                    (key[1],),
+                ).fetchone()
+            else:
+                row = self.conn.execute(f"SELECT * FROM {table} WHERE {column} = ? COLLATE NOCASE", (key[1],)).fetchone()
+        except sqlite3.OperationalError:
+            return None
+        return tuple(row) if row else None
+
+    def __setitem__(self, key, value):
+        self.stamps[key] = self._stamp(key)
+        super().__setitem__(key, value)
+
+    def get(self, key, default=None):
+        if key in self and self._stamp(key) != self.stamps.get(key):
+            del self[key]
+            self.stamps.pop(key, None)
+        return super().get(key, default)
+
+
 class WebSession:
     """Open the grabber database for the live web window."""
 
@@ -133,6 +170,9 @@ class WebSession:
         self.media_mode = "file"
         self.live = live
         self._lock = threading.Lock()
+        self._wiki_lock = threading.Lock()
+        if self.live:
+            self._backup()
         self.conn = self._open()
         self.watching = False
         self.watch_xp = get_setting(self.conn, "watch_xp", "1") != "0"
@@ -160,6 +200,7 @@ class WebSession:
         self._learnset_rows: list[tuple] | None = None
         self._learnset_revision: str | None = None
         self.restart_requested = False
+        self.overlay = None
         self.item_scan_on = False
         self.skill_scan_on = False
         self.pokedex_scan_on = False
@@ -175,7 +216,7 @@ class WebSession:
         self._picture_thread: threading.Thread | None = None
         self._new_item_now: datetime | None = None
         self._new_item_checked = 0.0
-        self._error_checks: dict[tuple[str, str], list[str]] = {}
+        self._error_checks: _ErrorChecks = _ErrorChecks(self.conn)
         self._pokemon_wiki: dict[str, tuple[str, list[str]]] = {}
         if self.live:
             from grabber.wiki_index import title_index
@@ -188,6 +229,14 @@ class WebSession:
             self.start_hotkeys()
             self._picture_thread = threading.Thread(target=self._picture_cleanup_loop, daemon=True)
             self._picture_thread.start()
+
+    def _backup(self) -> None:
+        from grabber.backup import rotate_backup
+
+        try:
+            rotate_backup(self.db_path)
+        except (OSError, sqlite3.Error):
+            pass  # A failed backup must not stop the app from opening.
 
     @property
     def watch_message(self) -> str:
@@ -229,6 +278,7 @@ class WebSession:
             lambda: fill_base_thumbnails_from_quality(self.conn, self.db_path),
             lambda: backfill_editor_picture_marks(self.conn),
             lambda: confirm_session_rows(self.conn),
+            lambda: self._confirm_matching_rows(),
             lambda: clean_shop_stores(self.conn),
         )
 
@@ -270,6 +320,18 @@ class WebSession:
         with self._lock:
             self.conn.close()
 
+    def _confirm_matching_rows(self, recent_seconds: int | None = None) -> tuple[int, int]:
+        from grabber.confirm_match import confirm_matching_rows, watch_holds
+
+        hold_xp, hold_battle = watch_holds(self._xp_watch)
+        return confirm_matching_rows(
+            self.conn,
+            self.db_path,
+            recent_seconds=recent_seconds,
+            hold_xp=hold_xp,
+            hold_battle_prefix=hold_battle,
+        )
+
     def note_picture_schedule(self) -> None:
         self._picture_wake.set()
 
@@ -277,15 +339,17 @@ class WebSession:
         from grabber.screenshot import expire_player_pictures
         from grabber.store import picture_retention_seconds
 
+        first = True
         while not self._picture_stop.is_set():
             with self._lock:
                 seconds = picture_retention_seconds(self.conn)
-            woke = self._picture_wake.wait(seconds)
+            # Check often; the first pass runs shortly after startup.
+            self._picture_wake.wait(10 if first else 30 if seconds <= 0 else 300)
+            first = False
             self._picture_wake.clear()
             if self._picture_stop.is_set():
                 return
-            if woke:
-                continue
+            self._backup()
             with self._lock:
                 if not player_mode(self.conn):
                     continue
@@ -357,6 +421,9 @@ class WebSession:
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             capture(dest)
+            from grabber.screenshot import keep_log_picture
+
+            dest = keep_log_picture(dest)
             with self._lock:
                 insert_event(
                     self.conn,
@@ -613,6 +680,7 @@ class WebSession:
         taken = 0
         error = ""
         xp_notes = []
+        confirmed = 0
         with self._lock:
             if self.action_busy:
                 return
@@ -724,8 +792,21 @@ class WebSession:
                 refresh_saved_battles(self.conn, saved_battle_ids)
             if new_ids or battles_changed:
                 reject_settlement_pokemon_rows(self.conn)
+            confirmed, _removed = self._confirm_matching_rows(recent_seconds=180)
+            if confirmed:
+                from grabber.export import refresh_harvest_sheet
+
+                refresh_harvest_sheet(self.conn, self.out_dir)
+            if player_mode(self.conn) and picture_retention_key(self.conn) == "none":
+                from grabber.screenshot import expire_player_pictures
+
+                expire_player_pictures(
+                    self.conn,
+                    self.db_path.parent / "screenshots",
+                    self.db_path,
+                )
             self.conn.commit()
-        if new_ids or taken or error or xp_notes:
+        if new_ids or taken or error or xp_notes or confirmed:
             message = f"Watch added {len(new_ids)} facts."
             if taken:
                 message += f" Saved {taken} screenshot(s)."
@@ -733,6 +814,9 @@ class WebSession:
                 message += f" Screenshot error: {error}"
             if xp_notes:
                 message = xp_notes[-1]
+            if confirmed:
+                note = f"Confirmed {confirmed} matching row" + ("s." if confirmed != 1 else ".")
+                message = f"{message} {note}" if message else note
             self.watch_message = message
 
     def media_url(self, path: str | Path | None) -> str:
@@ -803,10 +887,7 @@ class WebSession:
             return False
         if str(row["first_seen_at"] or "").strip():
             return True
-        if str(row["thumbnail_source"] or "").strip().casefold() in {"scan", "user"}:
-            return True
-        shops = str(row["shops"] or "").strip()
-        return shops not in {"", "[]"}
+        return str(row["thumbnail_source"] or "").strip().casefold() in {"scan", "user"}
 
     def _pokemon_visible(self, name: str) -> bool:
         if not self._hide_unseen():
@@ -869,11 +950,19 @@ class WebSession:
             return True
         return bool(learners.get(key, set()) & seen_pokemon)
 
+    def _compact_wheel_enabled(self) -> bool:
+        overlay = self.overlay
+        if overlay is not None and getattr(overlay, "started", False):
+            return bool(overlay.enabled)
+        return get_setting(self.conn, "compact_wheel", "0") == "1"
+
     def status(self) -> dict:
         if self.action_busy and self._last_status is not None:
             payload = dict(self._last_status)
             payload["watch_message"] = self.watch_message
             payload["watch_seq"] = self.watch_seq
+            payload["compact_wheel"] = self._compact_wheel_enabled()
+            payload["compact_expanded"] = bool(self.overlay and self.overlay.expanded)
             return payload
         with self._lock:
             # total_changes covers this connection; data_version covers other writers.
@@ -915,6 +1004,8 @@ class WebSession:
                 "app_mode": app_mode(self.conn),
                 "player_mode": player_mode(self.conn),
                 "hide_spoilers": get_setting(self.conn, HIDE_SPOILERS_KEY, "1") != "0",
+                "compact_wheel": self._compact_wheel_enabled(),
+                "compact_expanded": bool(self.overlay and self.overlay.expanded),
                 "hide_locations": get_setting(self.conn, "hide_locations", "0") == "1",
                 "hide_sessions": get_setting(self.conn, "hide_sessions", "0") == "1",
                 "loot_notice": self.live and get_setting(self.conn, "loot_duration_notice", "") != "1",
@@ -1033,7 +1124,7 @@ class WebSession:
             saved_flags = self._error_checks.get(("item", str(row["item"]).casefold()))
             if saved_flags is not None:
                 flags = list(saved_flags)
-            wiki_page = row["wiki_page"] or row["item"]
+            wiki_page = self._matched_wiki_title(row["item"])
             wiki_status, wiki_diff = item_wiki_compare(
                 self.conn,
                 row["item"],
@@ -1048,7 +1139,7 @@ class WebSession:
                 "description": row["description"] or "",
                 "category": row["category"] or "",
                 "sell_value": row["sell_value"],
-                "wiki_page": row["wiki_page"] or "",
+                "wiki_page": wiki_page,
                 "shops": shops,
                 "thumbnail_url": thumbnail_url,
                 "first_seen_at": row["first_seen_at"] or "",
@@ -1059,8 +1150,9 @@ class WebSession:
                 ),
                 "media_license_choices": MEDIA_LICENSE_LABELS,
                 "locations": _item_found_lines(record),
+                "pokemon_links": self._pokemon_links(loot.get("species") for loot in record.get("battle_loot") or []),
                 "average_xp_hour": average_xp_per_hour(harvests),
-                "log_entries": logs,
+                "log_entries": [{**entry, "summary": without_crafting_place(entry)} for entry in logs],
                 "harvests": harvests,
                 "harvest_count": len(harvests),
                 "total_xp": sum(xp_values) if xp_values else 0,
@@ -1071,7 +1163,7 @@ class WebSession:
                 "needs_review": bool(flags),
                 "wiki_status": wiki_status,
                 "wiki_diff": wiki_diff,
-                "wiki_hint": self._wiki_page_hint(row["wiki_page"] or row["item"]),
+                "wiki_hint": self._wiki_page_hint(wiki_page),
             }
 
     def list_skills(self, options: dict | None = None) -> list[dict]:
@@ -1105,6 +1197,9 @@ class WebSession:
             from grabber.crafting import attach_unlock_crafts
 
             unlocks = attach_unlock_crafts(row["skill"], unlocks)
+            saved_items = self._saved_item_names()
+            for unlock in unlocks:
+                unlock["has_item"] = " ".join(str(unlock.get("item") or "").split()).casefold() in saved_items
             thumb = _skill_thumb(self.db_path, row["skill"])
             return {
                 "skill": row["skill"],
@@ -1130,7 +1225,20 @@ class WebSession:
         from grabber.crafting import craft_detail
 
         with self._lock:
-            return craft_detail(self.conn, name)
+            detail = craft_detail(self.conn, name)
+            if detail:
+                names = [detail.get("item") or detail.get("name")]
+                names += [row.get("item") for key in ("materials", "outputs") for row in detail.get(key) or []]
+                saved_items = self._saved_item_names()
+                detail["saved_items"] = [
+                    name for name in names if " ".join(str(name or "").split()).casefold() in saved_items
+                ]
+            return detail
+
+    def _saved_item_names(self) -> set[str]:
+        if not self._table("item_info"):
+            return set()
+        return {" ".join(str(row[0]).split()).casefold() for row in self.conn.execute("SELECT item FROM item_info")}
 
     def list_shunts(self, options: dict | None = None) -> list[dict]:
         from grabber.shunting import shunt_cards
@@ -1158,7 +1266,56 @@ class WebSession:
                 return {}
             if self._hide_unseen() and not self._pokemon_visible(species) and not detail.get("active"):
                 return {}
+            detail["pokemon_links"] = self._pokemon_links([detail["species"]])
             return detail
+
+    def _pokemon_links(self, names) -> dict[str, str]:
+        """Map names to visible Pokédex entries that can be opened."""
+        links = {}
+        if not self._table("pokedex_info"):
+            return links
+        for name in {" ".join(str(name or "").split()) for name in names}:
+            if not name or not self._pokemon_visible(name):
+                continue
+            row = self.conn.execute("SELECT species FROM pokedex_info WHERE species = ? COLLATE NOCASE", (name,)).fetchone()
+            if row:
+                links[name] = row["species"]
+        return links
+
+    def _pokedex_cross_links(self, species: str, record: dict, items: list) -> dict:
+        from grabber.abilities import ability_key
+        from grabber.pokedex_pack import _ability
+
+        moves, abilities, linked_items = {}, {}, {}
+        learnset = record.get("moves") or {}
+        if isinstance(learnset, dict) and self._table("move_info"):
+            for group in ("level_up", "tm"):
+                for entry in learnset.get(group) or []:
+                    name = str((entry or {}).get("move") or "")
+                    if name and name not in moves:
+                        row = self.conn.execute(
+                            "SELECT identifier FROM move_info WHERE name = ? COLLATE NOCASE", (" ".join(name.split()),)
+                        ).fetchone()
+                        if row:
+                            moves[name] = row["identifier"]
+        for key in ("ability", "ability2", "hidden_ability"):
+            name = str(record.get(key) or "")
+            found = self._ability_index().get(ability_key(_ability(name))) if name else None
+            if found:
+                abilities[name] = found["name"]
+        for name in {str(entry.get("item") or "") for entry in items} - {""}:
+            row = self.conn.execute("SELECT * FROM item_info WHERE item = ? COLLATE NOCASE", (name,)).fetchone()
+            if row and self._item_visible(row["item"], row):
+                linked_items[name] = row["item"]
+        others = [
+            str(entry.get(side) or "")
+            for entry in record.get("evolution") or [] if isinstance(entry, dict)
+            for side in ("from", "to")
+        ]
+        return {
+            "move": moves, "ability": abilities, "item": linked_items,
+            "pokemon": self._pokemon_links(n for n in others if n.casefold() != species.casefold()),
+        }
 
     def list_pokemon(self, options: dict | None = None) -> list[dict]:
         with self._lock:
@@ -1246,6 +1403,7 @@ class WebSession:
                 "sightings": catalog_row.get("sightings") or [],
                 "battles": catalog_row.get("battles") or [],
                 "items": catalog_row.get("items") or [],
+                "links": self._pokedex_cross_links(row["species"], record, catalog_row.get("items") or []),
                 "log_entries": logs,
                 "review_flags": self._pokemon_review(row["species"], record, catalog_row),
                 "wiki_status": wiki_status,
@@ -1396,21 +1554,51 @@ class WebSession:
         self._draft_obs_key = key
         return self._draft_observations
 
-    def publish_plan_locked(self) -> dict:
-        from grabber.wiki_index import title_index
+    @contextmanager
+    def wiki_connection(self):
+        """Give slow wiki work its own connection so browsing does not wait on it."""
+        from grabber.store import _CONNECTION_STATE, connection_state
+
+        if not self._wiki_lock.acquire(blocking=False):
+            raise RuntimeError("Another wiki job is still running. Wait for it to finish.")
+        side = None
+        try:
+            with self._lock:
+                self.conn.commit()
+                self._ensure_wiki_index_locked()
+            side = connect(self.db_path, prepare=False, check_same_thread=False)
+            side.isolation_level = None  # Never hold a write lock during network calls.
+            yield side
+        finally:
+            try:
+                if side is not None:
+                    _CONNECTION_STATE.pop(id(side), None)
+                    side.close()
+                    with self._lock:
+                        state = connection_state(self.conn)
+                        for key in ("wiki_item_snapshots", "wiki_store_names"):
+                            state.pop(key, None)
+            finally:
+                self._wiki_lock.release()
+
+    def publish_plan(self) -> dict:
         from grabber.wiki_publish import plan_publish
 
-        revision = self._db_revision()
-        if self._publish_plan is not None and self._publish_plan_revision == revision:
-            return self._publish_plan
-        if not self._index_loaded:
-            self._index = title_index(self.conn)
-            self._index_loaded = True
-        plan = plan_publish(self.conn, self._index)
-        self._publish_plan = plan
-        self._publish_plan_revision = self._db_revision()
-        self._publish_observations = None
-        self._publish_observations_revision = None
+        with self._lock:
+            before = self._db_revision()
+            if self._publish_plan is not None and self._publish_plan_revision == before:
+                return self._publish_plan
+        with self.wiki_connection() as side:
+            plan = plan_publish(side, self._index)
+        with self._lock:
+            # Only reuse the plan when nothing else changed while it was built.
+            if self._db_revision().split(":")[0] == before.split(":")[0]:
+                self._publish_plan = plan
+                self._publish_plan_revision = self._db_revision()
+            else:
+                self.clear_publish_plan()
+            self._publish_observations = None
+            self._publish_observations_revision = None
         return plan
 
     def publish_observations_locked(self) -> dict:
@@ -1479,6 +1667,8 @@ class WebSession:
                 "app_mode": app_mode(self.conn),
                 "player_view": player_view(self.conn),
                 "hide_spoilers": get_setting(self.conn, HIDE_SPOILERS_KEY, "1") != "0",
+                "compact_wheel": self._compact_wheel_enabled(),
+                "compact_expanded": bool(self.overlay and self.overlay.expanded),
                 "hide_locations": get_setting(self.conn, "hide_locations", "0") == "1",
                 "hide_sessions": get_setting(self.conn, "hide_sessions", "0") == "1",
                 "picture_retention": picture_retention_key(self.conn),
@@ -1770,6 +1960,7 @@ class WebSession:
                     row["status"] or "",
                     str(fields.get("location") or ""),
                     str(fields.get("skill") or ""),
+                    str(fields.get("detail") or ""),
                 ]
             ).casefold()
             if skill_filter and str(row["subject"] or "") != skill_filter:
@@ -1787,12 +1978,13 @@ class WebSession:
                     "status": row["status"],
                     "location": str(fields.get("location") or ""),
                     "skill": str(fields.get("skill") or ""),
+                    **({"detail": str(fields["detail"])} if fields.get("detail") else {}),
                 }
             )
             if limit is not None and len(found) >= limit:
                 break
         wanted = str(event_id or "").strip()
-        if wanted and not any(str(row["id"]) == wanted for row in found):
+        if wanted and status in {"", "all"} and not any(str(row["id"]) == wanted for row in found):
             extra = self.conn.execute(
                 "SELECT id, created_at, kind, subject, summary, status, fields_json FROM events WHERE id = ?",
                 (wanted,),
@@ -1811,6 +2003,7 @@ class WebSession:
                         "status": extra["status"],
                         "location": str(fields.get("location") or ""),
                         "skill": str(fields.get("skill") or ""),
+                        **({"detail": str(fields["detail"])} if fields.get("detail") else {}),
                     },
                 )
         return found
@@ -1819,26 +2012,42 @@ class WebSession:
         if not self._table("item_info"):
             return []
         needle = search.casefold().strip()
+        for saved_key in list(self._error_checks):
+            if saved_key[0] == "item":
+                self._error_checks.get(saved_key)
+        checks = tuple((key, tuple(flags)) for key, flags in self._error_checks.items() if key[0] == "item")
+        key = (self._db_revision(), self._index_loaded, id(self._index), self.media_mode, checks)
+        cached = getattr(self, "_item_cache", None)
+        if cached is None or cached[0] != key:
+            built = self._build_item_cards()
+            # Building may create tables, so take the revision afterwards.
+            cached = self._item_cache = ((self._db_revision(), *key[1:]), built)
+        now = self._item_new_now()
+        return [
+            {**card, "is_new": _item_is_new(first_seen, now)}
+            for hay, first_seen, card in cached[1]
+            if not needle or needle in hay
+        ]
+
+    def _build_item_cards(self) -> list[tuple[str, str, dict]]:
         hide = self._hide_unseen()
         self._seen_items = self._encountered("item") if hide else set()
         index = self._index if self._index_loaded else None
-        catalog = {
-            str(entry["item"]).casefold(): entry
-            for entry in confirmed_item_catalog(self.conn, index)
-        }
         cards = []
-        for row in self.conn.execute(
+        rows = self.conn.execute(
             """
             SELECT item, description, thumbnail, wiki_page, thumbnail_source, category, sell_value, shops, first_seen_at
             FROM item_info
             ORDER BY item COLLATE NOCASE
             """
-        ):
-            if hide and not self._item_visible(row["item"], row):
-                continue
+        ).fetchall()
+        rows = [row for row in rows if not hide or self._item_visible(row["item"], row)]
+        catalog = {
+            str(entry["item"]).casefold(): entry
+            for entry in confirmed_item_catalog(self.conn, index, {str(row["item"]).casefold() for row in rows})
+        }
+        for row in rows:
             hay = f"{row['item']} {row['category']} {row['description']} {row['wiki_page']}".casefold()
-            if needle and needle not in hay:
-                continue
             thumbnail_url = self.media_url(row["thumbnail"])
             has_thumbnail = bool(thumbnail_url)
             has_description = bool((row["description"] or "").strip())
@@ -1875,7 +2084,7 @@ class WebSession:
             saved_flags = self._error_checks.get(("item", str(row["item"]).casefold()))
             if saved_flags is not None:
                 flags = list(saved_flags)
-            cards.append(
+            cards.append((hay, row["first_seen_at"] or "",
                 {
                     "item": row["item"],
                     "category": row["category"] or "",
@@ -1897,7 +2106,7 @@ class WebSession:
                     "skill": skill,
                     "total_xp": total_xp,
                 }
-            )
+            ))
         self._seen_items = None
         return cards
 

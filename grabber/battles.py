@@ -458,7 +458,7 @@ def associate_battles(conn, only_ids: set[int] | None = None) -> int:
         if not location and linked is not None and not fields.get("location_unverified"):
             location = named_place(location_before(conn, int(linked["row"]["id"])))
         if _is_item_battle(row, fields):
-            summary = item_battle_summary(row, fields, location)
+            summary = row["summary"] if fields.get("summary_edited") else item_battle_summary(row, fields, location)
             changed = False
             if (fields.get("location") or "") != location:
                 if location:
@@ -477,7 +477,7 @@ def associate_battles(conn, only_ids: set[int] | None = None) -> int:
             continue
         if _is_catch_battle(row, fields):
             subject = row["subject"]
-            if row["status"] == "raw":
+            if row["status"] == "raw" and not (fields.get("subject_edited") or fields.get("summary_edited")):
                 caught = str(fields.get("species") or row["subject"] or "").strip()
                 matched = caught
                 for tracker_name in tracker_species_for_catch(conn, int(row["id"]), row["created_at"]):
@@ -491,7 +491,7 @@ def associate_battles(conn, only_ids: set[int] | None = None) -> int:
                     for name in fields.get("wild_seen") or []:
                         wild.append(match_catch_species(str(name), matched) if name else name)
                     fields["wild_seen"] = wild
-            summary = catch_battle_summary(row, fields, location)
+            summary = row["summary"] if fields.get("summary_edited") else catch_battle_summary(row, fields, location)
             changed = subject != row["subject"]
             if (fields.get("location") or "") != location:
                 if location:
@@ -539,7 +539,7 @@ def associate_battles(conn, only_ids: set[int] | None = None) -> int:
             wild = _wild_from_nearby_fight(battles, row, previous_xp_at)
         battle_type = "wild" if wild else "trainer"
         amount = fields.get("amount")
-        summary = xp_battle_summary(row["subject"], amount, battle_type, wild, location)
+        summary = row["summary"] if fields.get("summary_edited") else xp_battle_summary(row["subject"], amount, battle_type, wild, location)
         changed = (
             fields.get("battle_type") != battle_type
             or fields.get("wild_species") != wild
@@ -569,6 +569,11 @@ def drop_bad_battle_items(conn, only_ids: set[int] | None = None) -> int:
         if targets is not None and int(row["id"]) not in targets:
             continue
         fields = _fields(row)
+        # Reviewed, renamed, and hand-edited rows are never deleted by cleanup.
+        if row["status"] in ("confirmed", "user") or any(
+            fields.get(key) for key in ("item_renamed", "summary_edited", "subject_edited")
+        ):
+            continue
         item = str(fields.get("item") or "")
         summary = str(row["summary"] or "")
         if item and (
@@ -628,6 +633,9 @@ def _save_battle_loot_picture(conn, image: Path | None, folder: Path) -> list[st
         fields=fields,
         evidence=row["evidence"],
     )
+    from grabber.screenshot import compress_event_pictures
+
+    compress_event_pictures(conn, [int(row["id"])])
     conn.commit()
     return ["Saved the post-battle loot picture."]
 
@@ -710,6 +718,9 @@ def store_battle_loot(
                     [{"item": item, "quantity": quantity, "verb": "dropped"}],
                     Path(saved),
                 )
+            from grabber.screenshot import compress_event_pictures
+
+            compress_event_pictures(conn, [int(stored)])
     if stored_summaries:
         conn.commit()
         return stored_summaries

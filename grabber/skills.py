@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from difflib import SequenceMatcher
 from pathlib import Path
 
 _SAFE_SKILL = re.compile(r"[^\w .()-]+", re.UNICODE)
@@ -226,10 +227,11 @@ def save_skill_scan(conn, found: dict) -> str:
             continue
         if level is not None and (not isinstance(level, int) or level < 1):
             continue
-        description = _kept_unlock_description(
-            existing.get(item.casefold(), ""),
-            str(unlock.get("description") or ""),
-        )
+        previous = existing.get(item.casefold(), "")
+        incoming = str(unlock.get("description") or "")
+        description = _kept_unlock_description(previous, incoming)
+        if previous and description != " ".join(previous.split()) and _misreads_catalog_text(conn, previous, incoming):
+            description = " ".join(previous.split())
         conn.execute(
             """
             INSERT INTO skill_unlocks (skill, item, level, kind, description)
@@ -254,20 +256,24 @@ def save_skill_scan(conn, found: dict) -> str:
     return saved_skill
 
 
+def _saved_skill_name(conn, skill: str) -> str:
+    row = conn.execute("SELECT skill FROM skill_info WHERE skill = ? COLLATE NOCASE", (skill or "",)).fetchone()
+    return str(row[0]) if row else ""
+
+
 def save_skill_details(conn, skill: str, category: str, general_info: str, new_skill: str = "") -> str:
     """Save a hand-edited skill name, category, and general info."""
     ensure_skill_tables(conn)
-    current = skill_record(conn, skill)
-    saved_skill = current["skill"] or " ".join((skill or "").split())
-    if not saved_skill or not current["skill"]:
+    saved_skill = _saved_skill_name(conn, skill)
+    if not saved_skill:
         raise ValueError("Choose a saved skill first.")
     renamed = " ".join((new_skill or saved_skill).split())
     if not renamed:
         raise ValueError("Enter the skill name.")
     if renamed.casefold() != saved_skill.casefold():
-        clash = skill_record(conn, renamed)
-        if clash.get("skill") and clash["skill"].casefold() != saved_skill.casefold():
-            raise ValueError(f"{clash['skill']} is already saved.")
+        clash = _saved_skill_name(conn, renamed)
+        if clash:
+            raise ValueError(f"{clash} is already saved.")
         conn.execute(
             "UPDATE skill_unlocks SET skill = ? WHERE skill = ? COLLATE NOCASE",
             (renamed, saved_skill),
@@ -308,6 +314,21 @@ def _kept_unlock_description(old: str, new: str) -> str:
     if previous and _unlock_description_score(incoming) + 4 < _unlock_description_score(previous):
         return previous
     return incoming
+
+
+def _misreads_catalog_text(conn, old: str, new: str) -> bool:
+    """True when a scan looks like a rough rereading of saved text an item confirms."""
+    previous = " ".join((old or "").split()).casefold()
+    incoming = " ".join((new or "").split()).casefold()
+    if not previous or not incoming or previous == incoming or len(incoming) > len(previous) + 10:
+        return False
+    if SequenceMatcher(None, incoming, previous[: len(incoming) + 6]).ratio() < 0.6:
+        return False
+    try:
+        rows = conn.execute("SELECT description FROM item_info WHERE description != ''").fetchall()
+    except sqlite3.OperationalError:
+        return False
+    return any(" ".join(str(row[0]).split()).casefold() == previous for row in rows)
 
 
 def _unlock_description_score(text: str) -> int:

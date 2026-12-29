@@ -298,6 +298,26 @@ class LiveCatalogTests(unittest.TestCase):
         self.assertEqual(len(rows), 260)
         self.assertEqual(len(self.session.list_logs({"limit": 8})), 8)
 
+    def test_raw_log_filter_drops_a_rejected_selected_row(self):
+        kept = self.event("battle", "Mankey", {"location": "Ecruteak Grove"})
+        rejected = self.event("battle", "Ursaring", {"location": "Ecruteak Grove"})
+        self.conn.execute("UPDATE events SET status='rejected' WHERE id=?", (rejected,))
+        self.conn.commit()
+        raw_rows = self.session.list_logs({"status": "raw", "kind": "all", "search": "", "event_id": rejected})
+        self.assertEqual([row["id"] for row in raw_rows], [kept])
+        pinned = self.session.list_logs({"status": "all", "kind": "all", "search": "", "event_id": rejected})
+        self.assertIn(rejected, [row["id"] for row in pinned])
+
+    def test_picture_retention_can_skip_saving_player_pictures(self):
+        from grabber.store import picture_retention_key
+        from grabber.web_actions import set_picture_retention
+
+        set_setting(self.conn, "app_mode", "player")
+        result = set_picture_retention(self.session, {"key": "none"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(picture_retention_key(self.conn), "none")
+        self.assertEqual(self.session.settings()["picture_retention"], "none")
+
     def test_loot_notice_shows_once_on_the_live_window(self):
         from grabber.web_actions import dismiss_loot_notice
 
@@ -389,6 +409,37 @@ class LiveCatalogTests(unittest.TestCase):
             adjust_shunt(self.session, {"species": "Bidoof", "delta": total})
             stop_shunt(self.session, {"species": "Bidoof"})
         self.assertEqual(self.session.get_shunt("Bidoof")["recent"], [6, 5, 4])
+
+    def test_unrouted_shunt_counts_stay_on_the_opened_pokemon(self):
+        set_setting(self.conn, "hide_spoilers", "0")
+        self.tracker_row("Bidoof", 1, "Route 1")
+        self.tracker_row("Bidoof", 3, "Route 1")
+        self.tracker_row("Bidoof", 5, "")
+        cards = {row["species"]: row for row in self.session.list_shunts()}
+        routes = {row["route"]: row["count"] for row in cards["Bidoof"]["route_counts"]}
+        self.assertEqual(routes["Route 1"], 3)
+        self.assertEqual(routes["No route logged"], 2)
+        detail = self.session.get_shunt("Bidoof")
+        detail_routes = {row["route"]: row["count"] for row in detail["route_counts"]}
+        self.assertEqual(detail_routes["No route logged"], 2)
+        self.assertIn("No route logged", [row["location"] for row in detail["increments"]])
+
+    def test_compact_wheel_setting_is_remembered(self):
+        from grabber.web_api import GrabberApi
+
+        api = GrabberApi(self.session)
+        self.assertFalse(self.session.settings()["compact_wheel"])
+        turned_on = api.set_compact_wheel({"enabled": True})
+        self.assertTrue(turned_on["ok"])
+        self.assertTrue(self.session.settings()["compact_wheel"])
+        self.assertTrue(self.session.status()["compact_wheel"])
+        opened = api.open_compact_tab({"view": "pokemon"})
+        self.assertEqual(opened["view"], "pokemon")
+        with self.assertRaises(ValueError):
+            api.open_compact_tab({"view": "drafts"})
+        turned_off = api.set_compact_wheel({"enabled": False})
+        self.assertTrue(turned_off["ok"])
+        self.assertFalse(self.session.settings()["compact_wheel"])
 
     def test_window_geometry_keeps_size_and_place(self):
         from grabber.web_gui import _usable_window_geometry

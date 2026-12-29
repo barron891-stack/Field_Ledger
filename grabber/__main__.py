@@ -294,9 +294,11 @@ def main(argv: list[str] | None = None) -> None:
                         mark_unobserved_tracker_locations(conn, new_ids)
                     drop_johto_tracker_rows(conn)
                     reject_settlement_pokemon_rows(conn)
+                    from grabber.confirm_match import confirm_matching_rows
                     from grabber.screenshot import capture_for_events
 
                     taken, error = capture_for_events(conn, new_ids, db_path.parent / "screenshots")
+                    confirm_matching_rows(conn, db_path, recent_seconds=180)
                     message = f"Added {len(new_ids)}"
                     if taken:
                         message += f", screenshots {taken}"

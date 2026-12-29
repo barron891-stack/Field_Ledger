@@ -116,6 +116,39 @@ def mark_encountered(conn, kind: str, name: str, seen_at: str | None = None) -> 
         state.pop("spoiler_sets", None)
 
 
+def rename_encountered(conn, kind: str, old: str, new: str) -> None:
+    """Move an entry's encountered record and spoiler tag to its new name."""
+    ensure_spoiler_tables(conn)
+    old, new = " ".join(old.split()), " ".join(new.split())
+    seen = conn.execute(
+        "SELECT encountered_at FROM encountered WHERE kind = ? AND name = ? COLLATE NOCASE", (kind, old)
+    ).fetchone()
+    tag = conn.execute(
+        "SELECT source, tagged_at FROM spoiler_tags WHERE kind = ? AND name = ? COLLATE NOCASE", (kind, old)
+    ).fetchone()
+    for table in ("encountered", "spoiler_tags"):
+        conn.execute(f"DELETE FROM {table} WHERE kind = ? AND name = ? COLLATE NOCASE", (kind, old))
+    known = conn.execute(
+        "SELECT 1 FROM encountered WHERE kind = ? AND name = ? COLLATE NOCASE", (kind, new)
+    ).fetchone()
+    if seen:
+        if not known:
+            conn.execute("INSERT INTO encountered (kind, name, encountered_at) VALUES (?, ?, ?)", (kind, new, seen[0]))
+        conn.execute("DELETE FROM spoiler_tags WHERE kind = ? AND name = ? COLLATE NOCASE", (kind, new))
+    elif tag and not known:
+        tagged = conn.execute(
+            "SELECT 1 FROM spoiler_tags WHERE kind = ? AND name = ? COLLATE NOCASE", (kind, new)
+        ).fetchone()
+        if not tagged:
+            conn.execute(
+                "INSERT INTO spoiler_tags (kind, name, source, tagged_at) VALUES (?, ?, ?, ?)",
+                (kind, new, tag[0], tag[1]),
+            )
+    state = connection_state(conn)
+    state.pop("encountered_sets", None)
+    state.pop("spoiler_sets", None)
+
+
 def encountered_names(conn, kind: str) -> set[str]:
     ensure_spoiler_tables(conn)
     state = connection_state(conn)
@@ -205,10 +238,9 @@ def item_seen_in_game(conn, name: str) -> bool:
         return False
     if str(row["first_seen_at"] or "").strip():
         return True
-    if str(row["thumbnail_source"] or "").strip().casefold() in {"scan", "user"}:
-        return True
-    shops = str(row["shops"] or "").strip()
-    return shops not in {"", "[]"}
+    # Sellers alone prove nothing, since wiki imports fill them in. Scans and
+    # hand-added sellers mark the item seen themselves.
+    return str(row["thumbnail_source"] or "").strip().casefold() in {"scan", "user"}
 
 
 def spoiler_names(conn, kind: str) -> set[str]:
@@ -296,6 +328,8 @@ def backfill_encountered(conn) -> int:
     before = conn.execute("SELECT COUNT(*) FROM encountered").fetchone()[0]
     for row in conn.execute("SELECT item, first_seen_at FROM item_info WHERE first_seen_at IS NOT NULL AND first_seen_at != ''"):
         mark_encountered(conn, "item", row["item"], row["first_seen_at"])
+    # Once, keep items that an older version showed only because they had sellers.
+    legacy_shops = get_setting(conn, "shop_items_migrated", "") != "1"
     for row in conn.execute(
         """
         SELECT item, first_seen_at, shops, thumbnail_source
@@ -304,7 +338,7 @@ def backfill_encountered(conn) -> int:
     ):
         source = str(row["thumbnail_source"] or "").strip().casefold()
         shops = str(row["shops"] or "").strip()
-        if source in {"scan", "user"} or shops not in {"", "[]"}:
+        if source in {"scan", "user"} or (legacy_shops and shops not in {"", "[]"}):
             mark_encountered(conn, "item", row["item"], row["first_seen_at"] or None)
     for row in conn.execute(
         """
@@ -314,6 +348,8 @@ def backfill_encountered(conn) -> int:
         """
     ):
         _mark_event(conn, row)
+    if legacy_shops:
+        set_setting(conn, "shop_items_migrated", "1")
     conn.commit()
     after = conn.execute("SELECT COUNT(*) FROM encountered").fetchone()[0]
     return max(0, after - before)

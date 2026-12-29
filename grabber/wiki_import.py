@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import re
 import tempfile
+import time
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from grabber.items import item_record, save_item_record, thumbnail_dest
@@ -18,7 +21,8 @@ from grabber.skills import (
     skill_thumbnail_path,
 )
 from grabber.spoilers import tag_spoiler
-from grabber.wiki_cache import cached_item, download_wiki_bytes, refresh_item_snapshots, wiki_image_urls
+from grabber.store import connection_state
+from grabber.wiki_cache import cached_item, download_wiki_bytes, invalidate_wiki_cache, refresh_item_snapshots, wiki_image_urls
 from grabber.wiki_index import load_pages, page_count, refresh_pages
 from grabber.wiki_text import file_name, parse_item_page, skill_file_name
 
@@ -53,27 +57,85 @@ _EVOLVES_INTO = re.compile(
 )
 
 
-def import_from_wiki(conn, kinds: list[str], progress=None) -> dict:
-    """Pull the chosen wiki records into the grabber without marking them encountered."""
+BATCH_SECONDS = 0.1
+
+
+class _ImportWriter:
+    """Holds the app lock only for short batches of database writes."""
+
+    def __init__(self, conn, lock=None):
+        self.conn = conn
+        self.lock = lock
+
+    def _take(self):
+        if self.lock is not None:
+            self.lock.acquire()
+
+    def _release(self):
+        if self.lock is None:
+            return
+        try:
+            self.conn.commit()
+        finally:
+            self.lock.release()
+
+    @contextmanager
+    def hold(self):
+        self._take()
+        try:
+            yield self.conn
+        finally:
+            self._release()
+
+    def batches(self, rows):
+        """Yield rows under the lock, letting other work in between batches."""
+        rows = iter(rows)
+        done = object()
+        while True:
+            with self.hold():
+                deadline = time.monotonic() + BATCH_SECONDS
+                while True:
+                    row = next(rows, done)
+                    if row is done:
+                        return
+                    yield row
+                    if self.lock is not None and time.monotonic() >= deadline:
+                        break
+            time.sleep(0.01)  # Let waiting readers in.
+
+
+def import_from_wiki(conn, kinds: list[str], progress=None, *, download_conn=None, lock=None) -> dict:
+    """Pull the chosen wiki records into the grabber without marking them encountered.
+
+    With download_conn and lock, network work runs outside the lock and records
+    are saved in short batches. Each record and its spoiler tag share one batch.
+    """
+    fetch = download_conn if download_conn is not None else conn
+    writer = _ImportWriter(conn, lock)
     wanted = {kind.casefold() for kind in kinds}
-    if page_count(conn) == 0:
+    if page_count(fetch) == 0:
         if progress:
             progress("Downloading the wiki page list...")
-        refresh_pages(conn)
-    pages = load_pages(conn)
-    titles = _titles_for_kinds(conn, pages, wanted)
+        refresh_pages(fetch)
+    pages = load_pages(fetch)
+    with writer.hold():
+        titles = _titles_for_kinds(conn, pages, wanted)
     if progress:
         progress(f"Downloading {len(titles)} wiki pages...")
-    refresh_item_snapshots(conn, titles)
+    refresh_item_snapshots(fetch, titles)
+    if fetch is not conn:
+        with writer.hold():
+            invalidate_wiki_cache(conn)
+            connection_state(conn).pop("wiki_store_names", None)
     result = {"items": 0, "pokemon": 0, "skills": 0, "moves": 0}
     if "items" in wanted:
-        result["items"] = _import_items(conn, pages, progress)
+        result["items"] = _import_items(writer, pages, progress)
     if "pokemon" in wanted:
-        result["pokemon"] = _import_pokemon(conn, progress)
+        result["pokemon"] = _import_pokemon(writer, progress)
     if "skills" in wanted:
-        result["skills"] = _import_skills(conn, pages, progress)
+        result["skills"] = _import_skills(writer, pages, progress)
     if "moves" in wanted or "move sets" in wanted:
-        result["moves"] = _import_moves(conn, pages, progress)
+        result["moves"] = _import_moves(writer, pages, progress)
     return result
 
 
@@ -107,143 +169,155 @@ def _titles_for_kinds(conn, pages: list[tuple[str, list[str]]], wanted: set[str]
     return titles
 
 
-def _import_items(conn, pages: list[tuple[str, list[str]]], progress) -> int:
+def _import_items(writer, pages: list[tuple[str, list[str]]], progress) -> int:
+    conn = writer.conn
+    added = []
     saved = 0
-    for title, categories in pages:
-        if "Items" not in categories and "items" not in {name.casefold() for name in categories}:
-            continue
-        snapshot = cached_item(conn, title)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        parsed = parse_item_page(snapshot["wikitext"])
-        current = item_record(conn, title)
-        description = current["description"] or parsed.get("description") or ""
-        if description == "The in-game description for this item has not been recorded yet.":
-            description = current["description"]
-        save_item_record(
-            conn,
-            title,
-            description=description,
-            thumbnail=current["thumbnail"],
-            wiki_page=current["wiki_page"] or title,
-            thumbnail_source=current["thumbnail_source"],
-            thumbnail_rank=current["thumbnail_rank"],
-            category=current["category"] or parsed.get("item_type") or "",
-            sell_value=current["sell_value"] if current["sell_value"] is not None else parsed.get("sell_value"),
-            shops=current["shops"] or parsed.get("shops") or [],
-            media_license=current["media_license"] or None,
-        )
-        tag_spoiler(conn, "item", title, "wiki")
-        saved += 1
-        if progress and saved % 25 == 0:
-            progress(f"Imported {saved} wiki items...")
-    _import_item_images(conn, pages, progress)
-    conn.commit()
+    with closing(writer.batches(pages)) as batch:
+        for title, categories in batch:
+            if "Items" not in categories and "items" not in {name.casefold() for name in categories}:
+                continue
+            snapshot = cached_item(conn, title)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+                continue
+            parsed = parse_item_page(snapshot["wikitext"])
+            current = item_record(conn, title)
+            description = current["description"] or parsed.get("description") or ""
+            if description == "The in-game description for this item has not been recorded yet.":
+                description = current["description"]
+            save_item_record(
+                conn,
+                title,
+                description=description,
+                thumbnail=current["thumbnail"],
+                wiki_page=current["wiki_page"] or title,
+                thumbnail_source=current["thumbnail_source"],
+                thumbnail_rank=current["thumbnail_rank"],
+                category=current["category"] or parsed.get("item_type") or "",
+                sell_value=current["sell_value"] if current["sell_value"] is not None else parsed.get("sell_value"),
+                shops=current["shops"] or parsed.get("shops") or [],
+                media_license=current["media_license"] or None,
+            )
+            tag_spoiler(conn, "item", title, "wiki")
+            added.append(title)
+            saved += 1
+            if progress and saved % 25 == 0:
+                progress(f"Imported {saved} wiki items...")
+    _import_item_images(writer, added, progress)
+    with writer.hold():
+        conn.commit()
     return saved
 
 
-def _import_pokemon(conn, progress) -> int:
+def _import_pokemon(writer, progress) -> int:
+    conn = writer.conn
     saved = 0
-    for name in NATIONAL_DEX:
-        snapshot = cached_item(conn, name)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        parsed = parse_pokemon_page(name, snapshot["wikitext"])
-        if not parsed:
-            continue
-        current = pokedex_record(conn, name)
-        merged = dict(current)
-        for key, value in parsed.items():
-            if key in {"moves", "evolution", "species"}:
+    with closing(writer.batches(NATIONAL_DEX)) as batch:
+        for name in batch:
+            snapshot = cached_item(conn, name)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
                 continue
-            if not str(merged.get(key) or "").strip() and value:
-                merged[key] = value
-        current_moves = merged.get("moves") or {"level_up": [], "tm": []}
-        parsed_moves = parsed.get("moves") or {"level_up": [], "tm": []}
-        if not current_moves.get("level_up") and parsed_moves.get("level_up"):
-            current_moves = dict(current_moves)
-            current_moves["level_up"] = parsed_moves["level_up"]
-        if not current_moves.get("tm") and parsed_moves.get("tm"):
-            current_moves = dict(current_moves)
-            current_moves["tm"] = parsed_moves["tm"]
-        merged["moves"] = current_moves
-        if not merged.get("evolution") and parsed.get("evolution"):
-            merged["evolution"] = parsed["evolution"]
-        save_pokedex_record(conn, name, merged)
-        tag_spoiler(conn, "pokemon", name, "wiki")
-        saved += 1
-        if progress and saved % 25 == 0:
-            progress(f"Imported {saved} wiki Pokémon...")
+            parsed = parse_pokemon_page(name, snapshot["wikitext"])
+            if not parsed:
+                continue
+            current = pokedex_record(conn, name)
+            merged = dict(current)
+            for key, value in parsed.items():
+                if key in {"moves", "evolution", "species"}:
+                    continue
+                if not str(merged.get(key) or "").strip() and value:
+                    merged[key] = value
+            current_moves = merged.get("moves") or {"level_up": [], "tm": []}
+            parsed_moves = parsed.get("moves") or {"level_up": [], "tm": []}
+            if not current_moves.get("level_up") and parsed_moves.get("level_up"):
+                current_moves = dict(current_moves)
+                current_moves["level_up"] = parsed_moves["level_up"]
+            if not current_moves.get("tm") and parsed_moves.get("tm"):
+                current_moves = dict(current_moves)
+                current_moves["tm"] = parsed_moves["tm"]
+            merged["moves"] = current_moves
+            if not merged.get("evolution") and parsed.get("evolution"):
+                merged["evolution"] = parsed["evolution"]
+            save_pokedex_record(conn, name, merged)
+            tag_spoiler(conn, "pokemon", name, "wiki")
+            saved += 1
+            if progress and saved % 25 == 0:
+                progress(f"Imported {saved} wiki Pokémon...")
     return saved
 
 
-def _import_skills(conn, pages: list[tuple[str, list[str]]], progress) -> int:
-    ensure_skill_tables(conn)
+def _import_skills(writer, pages: list[tuple[str, list[str]]], progress) -> int:
+    conn = writer.conn
+    with writer.hold():
+        ensure_skill_tables(conn)
     saved = 0
-    for title, categories in pages:
-        if "Skills" not in categories and "skills" not in {name.casefold() for name in categories}:
-            continue
-        if title == "Skills":
-            continue
-        snapshot = cached_item(conn, title)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        parsed = parse_skill_page(title, snapshot["wikitext"])
-        if not parsed:
-            continue
-        current = skill_record(conn, title)
-        conn.execute(
-            """
-            INSERT INTO skill_info (
-                skill, category, dominion, tools, station, nodes, passive_buffs, passive_effects, general_info
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(skill) DO UPDATE SET
-                category = CASE WHEN skill_info.category = '' THEN excluded.category ELSE skill_info.category END,
-                dominion = CASE WHEN skill_info.dominion = '' THEN excluded.dominion ELSE skill_info.dominion END,
-                tools = CASE WHEN skill_info.tools = '' THEN excluded.tools ELSE skill_info.tools END,
-                station = CASE WHEN skill_info.station = '' THEN excluded.station ELSE skill_info.station END,
-                nodes = CASE WHEN skill_info.nodes = '' THEN excluded.nodes ELSE skill_info.nodes END,
-                passive_buffs = CASE WHEN skill_info.passive_buffs = '' THEN excluded.passive_buffs ELSE skill_info.passive_buffs END,
-                passive_effects = CASE WHEN skill_info.passive_effects = '' THEN excluded.passive_effects ELSE skill_info.passive_effects END,
-                general_info = CASE WHEN skill_info.general_info = '' THEN excluded.general_info ELSE skill_info.general_info END
-            """,
-            (
-                current.get("skill") or title,
-                parsed.get("category") or "",
-                parsed.get("dominion") or "",
-                parsed.get("tools") or "",
-                parsed.get("station") or "",
-                parsed.get("nodes") or "",
-                parsed.get("passive_buffs") or "",
-                parsed.get("passive_effects") or "",
-                parsed.get("general_info") or "",
-            ),
-        )
-        existing = {row["item"].casefold() for row in current.get("unlocks") or []}
-        for unlock in parsed.get("unlocks") or []:
-            if unlock["item"].casefold() in existing:
+    with closing(writer.batches(pages)) as batch:
+        for title, categories in batch:
+            if "Skills" not in categories and "skills" not in {name.casefold() for name in categories}:
                 continue
-            try:
-                add_skill_unlock(
-                    conn,
+            if title == "Skills":
+                continue
+            snapshot = cached_item(conn, title)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+                continue
+            parsed = parse_skill_page(title, snapshot["wikitext"])
+            if not parsed:
+                continue
+            current = skill_record(conn, title)
+            conn.execute(
+                """
+                INSERT INTO skill_info (
+                    skill, category, dominion, tools, station, nodes, passive_buffs, passive_effects, general_info
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(skill) DO UPDATE SET
+                    category = CASE WHEN skill_info.category = '' THEN excluded.category ELSE skill_info.category END,
+                    dominion = CASE WHEN skill_info.dominion = '' THEN excluded.dominion ELSE skill_info.dominion END,
+                    tools = CASE WHEN skill_info.tools = '' THEN excluded.tools ELSE skill_info.tools END,
+                    station = CASE WHEN skill_info.station = '' THEN excluded.station ELSE skill_info.station END,
+                    nodes = CASE WHEN skill_info.nodes = '' THEN excluded.nodes ELSE skill_info.nodes END,
+                    passive_buffs = CASE WHEN skill_info.passive_buffs = '' THEN excluded.passive_buffs ELSE skill_info.passive_buffs END,
+                    passive_effects = CASE WHEN skill_info.passive_effects = '' THEN excluded.passive_effects ELSE skill_info.passive_effects END,
+                    general_info = CASE WHEN skill_info.general_info = '' THEN excluded.general_info ELSE skill_info.general_info END
+                """,
+                (
                     current.get("skill") or title,
-                    unlock["item"],
-                    unlock.get("level"),
-                    unlock.get("kind") or "",
-                    unlock.get("description") or "",
-                )
-            except ValueError:
-                continue
-        tag_spoiler(conn, "skill", current.get("skill") or title, "wiki")
-        saved += 1
-        if progress and saved % 10 == 0:
-            progress(f"Imported {saved} wiki skills...")
-    _import_skill_images(conn, pages, progress)
-    conn.commit()
+                    parsed.get("category") or "",
+                    parsed.get("dominion") or "",
+                    parsed.get("tools") or "",
+                    parsed.get("station") or "",
+                    parsed.get("nodes") or "",
+                    parsed.get("passive_buffs") or "",
+                    parsed.get("passive_effects") or "",
+                    parsed.get("general_info") or "",
+                ),
+            )
+            existing = {row["item"].casefold() for row in current.get("unlocks") or []}
+            for unlock in parsed.get("unlocks") or []:
+                if unlock["item"].casefold() in existing:
+                    continue
+                try:
+                    add_skill_unlock(
+                        conn,
+                        current.get("skill") or title,
+                        unlock["item"],
+                        unlock.get("level"),
+                        unlock.get("kind") or "",
+                        unlock.get("description") or "",
+                    )
+                except ValueError:
+                    continue
+            tag_spoiler(conn, "skill", current.get("skill") or title, "wiki")
+            saved += 1
+            if progress and saved % 10 == 0:
+                progress(f"Imported {saved} wiki skills...")
+    _import_skill_images(writer, pages, progress)
+    with writer.hold():
+        conn.commit()
     return saved
 
 
-def _import_moves(conn, pages: list[tuple[str, list[str]]], progress) -> int:
+def _import_moves(writer, pages: list[tuple[str, list[str]]], progress) -> int:
+    conn = writer.conn
     saved = 0
     seen = set()
     titles = []
@@ -251,32 +325,36 @@ def _import_moves(conn, pages: list[tuple[str, list[str]]], progress) -> int:
         groups = {name.casefold() for name in categories}
         if "moves" in groups or title.endswith(" (move)"):
             titles.append(title)
-    for row in move_catalog(conn):
-        titles.append(row.get("wiki_page") or default_move_wiki_page(conn, row.get("name") or ""))
-    for title in titles:
-        snapshot = cached_item(conn, title)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        parsed = parse_move_page(title, snapshot["wikitext"])
-        if not parsed:
-            continue
-        if _save_imported_move(conn, parsed):
-            saved += 1
-            seen.add((parsed.get("name") or title).casefold())
-        if progress and saved % 25 == 0:
-            progress(f"Imported {saved} wiki moves...")
-    for name in NATIONAL_DEX:
-        snapshot = cached_item(conn, name)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        parsed = parse_pokemon_page(name, snapshot["wikitext"])
-        for row in (parsed.get("moves") or {}).get("level_up") or []:
-            saved += _save_learnset_move(conn, row, seen)
-        for row in (parsed.get("moves") or {}).get("tm") or []:
-            saved += _save_learnset_move(conn, row, seen)
-        if progress and saved and saved % 25 == 0:
-            progress(f"Imported {saved} wiki moves...")
-    conn.commit()
+    with writer.hold():
+        for row in move_catalog(conn):
+            titles.append(row.get("wiki_page") or default_move_wiki_page(conn, row.get("name") or ""))
+    with closing(writer.batches(titles)) as batch:
+        for title in batch:
+            snapshot = cached_item(conn, title)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+                continue
+            parsed = parse_move_page(title, snapshot["wikitext"])
+            if not parsed:
+                continue
+            if _save_imported_move(conn, parsed):
+                saved += 1
+                seen.add((parsed.get("name") or title).casefold())
+            if progress and saved % 25 == 0:
+                progress(f"Imported {saved} wiki moves...")
+    with closing(writer.batches(NATIONAL_DEX)) as batch:
+        for name in batch:
+            snapshot = cached_item(conn, name)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+                continue
+            parsed = parse_pokemon_page(name, snapshot["wikitext"])
+            for row in (parsed.get("moves") or {}).get("level_up") or []:
+                saved += _save_learnset_move(conn, row, seen)
+            for row in (parsed.get("moves") or {}).get("tm") or []:
+                saved += _save_learnset_move(conn, row, seen)
+            if progress and saved and saved % 25 == 0:
+                progress(f"Imported {saved} wiki moves...")
+    with writer.hold():
+        conn.commit()
     return saved
 
 
@@ -428,23 +506,39 @@ def _save_wiki_png(data: bytes, dest: Path) -> bool:
         temp_path.unlink(missing_ok=True)
 
 
-def _import_item_images(conn, pages: list[tuple[str, list[str]]], progress) -> None:
-    db_path = connection_db_path(conn)
+@contextmanager
+def _downloaded_icon(url: str, dest: Path):
+    """Fetch and convert an icon next to its destination without replacing it yet."""
+    data = download_wiki_bytes(url)
+    if not data:
+        yield None
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=".png", dir=dest.parent, delete=False) as handle:
+        staged = Path(handle.name)
+    try:
+        yield staged if _save_wiki_png(data, staged) else None
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def _import_item_images(writer, titles: list[str], progress) -> None:
+    conn = writer.conn
+    with writer.hold():
+        db_path = connection_db_path(conn)
     needed: list[tuple[str, str]] = []
-    for title, categories in pages:
-        if "Items" not in categories and "items" not in {name.casefold() for name in categories}:
-            continue
-        snapshot = cached_item(conn, title)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        current = item_record(conn, title)
-        if not _missing_item_thumb(current):
-            continue
-        parsed = parse_item_page(snapshot["wikitext"])
-        image = str(parsed.get("image") or "").strip() or file_name(title)
-        if not image or image.casefold() == "monster001.png":
-            continue
-        needed.append((title, image))
+    with closing(writer.batches(titles)) as batch:
+        for title in batch:
+            snapshot = cached_item(conn, title)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+                continue
+            if not _missing_item_thumb(item_record(conn, title)):
+                continue
+            parsed = parse_item_page(snapshot["wikitext"])
+            image = str(parsed.get("image") or "").strip() or file_name(title)
+            if not image or image.casefold() == "monster001.png":
+                continue
+            needed.append((title, image))
     if not needed:
         return
     if progress:
@@ -456,46 +550,53 @@ def _import_item_images(conn, pages: list[tuple[str, list[str]]], progress) -> N
         if not url:
             continue
         dest = thumbnail_dest(db_path, title)
-        if not _save_wiki_png(download_wiki_bytes(url), dest):
-            continue
-        current = item_record(conn, title)
-        save_item_record(
-            conn,
-            title,
-            description=current["description"],
-            thumbnail=str(dest),
-            wiki_page=current["wiki_page"] or title,
-            thumbnail_source="wiki",
-            thumbnail_rank=current["thumbnail_rank"],
-            category=current["category"],
-            sell_value=current["sell_value"],
-            shops=current["shops"],
-            media_license=current["media_license"] or None,
-        )
+        with _downloaded_icon(url, dest) as staged:
+            if staged is None:
+                continue
+            with writer.hold():
+                # The user may have deleted the item or given it a picture during the download.
+                if conn.execute("SELECT 1 FROM item_info WHERE item = ? COLLATE NOCASE", (title,)).fetchone() is None:
+                    continue
+                current = item_record(conn, title)
+                if not _missing_item_thumb(current):
+                    continue
+                os.replace(staged, dest)
+                save_item_record(
+                    conn,
+                    current["item"] or title,
+                    description=current["description"],
+                    thumbnail=str(dest),
+                    wiki_page=current["wiki_page"] or title,
+                    thumbnail_source="wiki",
+                    thumbnail_rank=current["thumbnail_rank"],
+                    category=current["category"],
+                    sell_value=current["sell_value"],
+                    shops=current["shops"],
+                    media_license=current["media_license"] or None,
+                )
         saved += 1
         if progress and saved % 25 == 0:
             progress(f"Downloaded {saved} wiki item icons...")
 
 
-def _import_skill_images(conn, pages: list[tuple[str, list[str]]], progress) -> None:
-    db_path = connection_db_path(conn)
+def _import_skill_images(writer, pages: list[tuple[str, list[str]]], progress) -> None:
+    conn = writer.conn
+    with writer.hold():
+        db_path = connection_db_path(conn)
     needed: list[tuple[str, str]] = []
-    for title, categories in pages:
-        if "Skills" not in categories and "skills" not in {name.casefold() for name in categories}:
-            continue
-        if title == "Skills":
-            continue
-        snapshot = cached_item(conn, title)
-        if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
-            continue
-        dest = skill_thumbnail_path(db_path, title)
-        if dest.is_file():
-            continue
-        match = _FILE_LINK.search(snapshot["wikitext"] or "")
-        image = match.group(1).strip() if match else skill_file_name(title)
-        if not image:
-            continue
-        needed.append((title, image))
+    with closing(writer.batches(pages)) as batch:
+        for title, categories in batch:
+            if "skills" not in {name.casefold() for name in categories} or title == "Skills":
+                continue
+            snapshot = cached_item(conn, title)
+            if snapshot is None or snapshot.get("missing") or not snapshot.get("wikitext"):
+                continue
+            if skill_thumbnail_path(db_path, title).is_file():
+                continue
+            match = _FILE_LINK.search(snapshot["wikitext"] or "")
+            image = match.group(1).strip() if match else skill_file_name(title)
+            if image:
+                needed.append((title, image))
     if not needed:
         return
     if progress:
@@ -507,10 +608,16 @@ def _import_skill_images(conn, pages: list[tuple[str, list[str]]], progress) -> 
         if not url:
             continue
         dest = skill_thumbnail_path(db_path, title)
-        if _save_wiki_png(download_wiki_bytes(url), dest):
-            saved += 1
-            if progress and saved % 10 == 0:
-                progress(f"Downloaded {saved} wiki skill icons...")
+        with _downloaded_icon(url, dest) as staged:
+            if staged is None:
+                continue
+            with writer.hold():
+                if dest.is_file():
+                    continue
+                os.replace(staged, dest)
+        saved += 1
+        if progress and saved % 10 == 0:
+            progress(f"Downloaded {saved} wiki skill icons...")
 
 
 def parse_skill_page(name: str, wikitext: str) -> dict:

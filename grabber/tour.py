@@ -62,7 +62,7 @@ TOUR_STEPS = (
         "title": "Player and Editor mode",
         "body": (
             "The Editor or Player button at the top right opens Editor Mode, Journal Mode, or Wiki Mode. View on the Dashboard has the same choice. The choice is remembered.\n"
-            "Player mode: Opens Journal Mode or Wiki Mode. Keeps new log rows raw, hides confirm and draft tools, and removes log pictures after 1 hour, 1 day, or 3 days.\n"
+            "Player mode: Opens Journal Mode or Wiki Mode. Keeps new log rows raw, hides confirm and draft tools, and removes log pictures after 1 hour, 1 day, or 3 days, or does not save them.\n"
             "Journal Mode: Shows only items, Pokémon, and moves you have encountered, including hiding starter-pack samples until you meet them. Skills and Crafting stay visible.\n"
             "Wiki Mode: Can show starter, pack, and wiki data you have never seen.\n"
             "Preserve editor photos starts checked, so Player mode leaves pictures saved in Editor mode.\n"
@@ -87,7 +87,7 @@ TOUR_STEPS = (
         "body": (
             "This button lists ready items, shops, locations, Pokémon, skills, and moves in category boxes. "
             "Check a category to include its pages, or open Show pages to pick individual pages. "
-            "Hold back spoilers starts checked, so imported or starter pages you have not encountered stay unchecked unless you select them yourself. "
+            "Hold back spoilers starts checked, so imported or starter pages you have not encountered stay hidden from the publish list. "
             "Uncheck any page you do not want to send, then publish the checked pages as the signed-in editor."
         ),
         "tab": None,
@@ -99,12 +99,12 @@ TOUR_STEPS = (
         "body": (
             "The Log tab is the play record. "
             "New harvest, battle, and note rows start as raw. "
-            "Location, tracker, and session rows are confirmed when they are saved. A tracker or battle row that attributes a Pokémon to a city, town, shop, or Pokémon Center is rejected, because those places have no natural spawns. A catch name is checked against the last shiny-tracker Pokémon, so a close misspelling is saved as that tracker name."
+            "Location, tracker, and session rows are confirmed when they are saved. A tracker or battle row that attributes a Pokémon to a city, town, shop, or Pokémon Center is rejected, because those places have no natural spawns. A catch name is checked against the last shiny-tracker Pokémon, so a close misspelling is saved as that tracker name. Check for Errors lists suspected log mistakes so you can auto-fix, delete, reject, or leave them unchanged."
         ),
         "player_body": (
             "The Log tab is the play record. "
             "In Player mode, new rows stay raw. "
-            "Harvest items, battle loot, and Pokémon still show from those raw rows. A Pokémon row attributed to a city, town, shop, or Pokémon Center is rejected. A catch name is checked against the last shiny-tracker Pokémon, so a close misspelling is saved as that tracker name."
+            "Harvest items, battle loot, and Pokémon still show from those raw rows. A Pokémon row attributed to a city, town, shop, or Pokémon Center is rejected. A catch name is checked against the last shiny-tracker Pokémon, so a close misspelling is saved as that tracker name. Check for Errors lists suspected log mistakes so you can auto-fix, delete, reject, or leave them unchanged."
         ),
         "tab": "Log",
         "target": "tab:Log",
@@ -144,7 +144,8 @@ TOUR_STEPS = (
         "body": (
             "Confirm, Reject, Mark raw, and Mark user change the selected rows. "
             "You can select more than one row. "
-            "Right-click a row to open its picture, edit it, confirm it, mark it raw, mark it user, or delete it."
+            "Right-click a row to open its picture, edit it, confirm it, mark it raw, mark it user, or delete it. "
+            "In Editor mode, a later row that matches one already confirmed is confirmed on its own, and its automatic picture is removed."
         ),
         "tab": "Log",
         "target": "log_actions",

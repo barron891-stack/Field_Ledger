@@ -134,6 +134,9 @@ def _remember_window(session: WebSession, window, memory: dict) -> None:
             return
         if memory["zoomed"]:
             return
+        overlay = getattr(session, "overlay", None)
+        if overlay is not None and not overlay.remember_main_geometry():
+            return
         geometry = _usable_window_geometry(f"{width}x{height}{x:+d}{y:+d}")
         if geometry is None:
             return
@@ -202,8 +205,14 @@ def _run_window(session: WebSession) -> None:
         maximized=saved["zoomed"],
         background_color="#070d16",
     )
+    from grabber.compact_wheel import CompactWheelOverlay
+
     if window is not None:
         _remember_window(session, window, saved)
+        overlay = CompactWheelOverlay(session, window, saved, api, web_root())
+        session.overlay = overlay
+        window.events.closing += overlay.on_main_closing
+        window.events.loaded += overlay.apply_startup
     webview.start(_apply_windows_icon)
 
 
@@ -225,7 +234,12 @@ def _run_preview(session: WebSession) -> None:
                     return
                 data = path.read_bytes()
                 suffix = path.suffix.lower()
-                mime = "image/png" if suffix == ".png" else "image/jpeg" if suffix in {".jpg", ".jpeg"} else "application/octet-stream"
+                mime = {
+                    ".png": "image/png",
+                    ".webp": "image/webp",
+                    ".jpg": "image/jpeg",
+                    ".jpeg": "image/jpeg",
+                }.get(suffix, "application/octet-stream")
                 self.send_response(200)
                 self.send_header("Content-Type", mime)
                 self.send_header("Content-Length", str(len(data)))

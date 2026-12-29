@@ -199,6 +199,61 @@ class Wiki:
         return token
 
 
+def item_publish_choice(conn, name: str, index: dict[str, str] | None = None) -> tuple[str, str]:
+    """Return the publish bucket and skip reason for one item."""
+    wanted = " ".join(str(name or "").split())
+    observations = find_observations(conn, index)
+    row = next(
+        (
+            entry
+            for entry in observations["items"].values()
+            if str(entry.get("item") or "").casefold() == wanted.casefold()
+        ),
+        None,
+    )
+    if row is None:
+        return "", "that item is not in the saved catalog"
+    item = row["item"]
+    record = item_record(conn, item)
+    flags = item_review_flags(
+        item,
+        record["description"],
+        has_thumbnail=bool(record["thumbnail"] and Path(record["thumbnail"]).is_file()),
+        declined_moves=declined_move_words(conn, "item", item),
+    )
+    status = wiki_item_status(
+        conn,
+        item,
+        record["description"],
+        record["sell_value"],
+        record["shops"],
+        row.get("found_places") or [],
+        row.get("battle_loot") or [],
+    )
+    snapshot = cached_item(conn, item)
+    if item in SKIP_NAMES or not any(ch.isalpha() for ch in item):
+        return "", "junk name"
+    if flags:
+        return "", "needs review: " + ", ".join(flags)
+    if status == "unchecked":
+        return "", "wiki text has not been checked yet"
+    if status == "custom":
+        return "", "custom wiki article"
+    if status == "matches":
+        return "", "already matches the wiki"
+    if status == "missing":
+        if not clean_description(record["description"]) and not (
+            record["thumbnail"] and Path(record["thumbnail"]).is_file()
+        ):
+            return "", "missing page and no grabber description or thumbnail"
+        return "creates", ""
+    if status == "differs":
+        if snapshot and snapshot["wikitext"] and parse_item_page(snapshot["wikitext"])["custom"]:
+            return "", "custom wiki article"
+        return "updates", ""
+    return "", "not ready to publish"
+
+
 def plan_publish(conn, index: dict[str, str] | None = None) -> dict:
     """List item, shop, location, Pokémon, skill, and move pages that would be created, updated, or skipped."""
     creates = []

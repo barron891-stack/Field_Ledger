@@ -178,7 +178,7 @@ def _draft_card(kind: str, title: str) -> dict:
 
 def _item_draft_page(conn, row: dict) -> dict:
     record = item_record(conn, row["item"])
-    snapshot = cached_item(conn, record.get("wiki_page") or row["item"])
+    snapshot = cached_item(conn, row["item"])
     current = snapshot["wikitext"] if snapshot and not snapshot.get("missing") else ""
     item_type, wiki_category = publish_item_types(record["category"], current)
     text = item_page_text(

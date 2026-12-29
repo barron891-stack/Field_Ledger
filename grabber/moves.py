@@ -305,6 +305,8 @@ def park_incomplete_moves(conn, db_path: Path | None = None) -> int:
         if description:
             parked.pop(identifier, None)
             continue
+        if record.get("source") == "user":
+            continue  # Never hide a move the user edited by hand.
         parked[identifier] = {
             key: record.get(key)
             for key in (
@@ -365,8 +367,15 @@ def delete_move(conn, identifier: str) -> str:
 def learner_index(conn) -> dict[str, dict]:
     state = connection_state(conn)
     cached = state.get("move_learners")
+    # Writes from another connection, such as a background scan, bump data_version.
+    version = conn.execute("PRAGMA data_version").fetchone()[0]
     if isinstance(cached, dict):
-        return cached
+        if state.get("move_learners_version") == version:
+            return cached
+        state["move_learners_version"] = version
+        if state.get("move_learners_source") == _learnset_source(conn):
+            return cached
+    state["move_learners_version"] = version
     found: dict[str, dict] = {}
     for record in pokedex_catalog(conn):
         species = record.get("species") or ""
@@ -391,7 +400,12 @@ def learner_index(conn) -> dict[str, dict]:
         entry["level_up"].sort(key=lambda row: (row["species"].casefold(), _level_sort(row.get("level"))))
         entry["tm"].sort(key=lambda row: (row["species"].casefold(), row.get("tm") or ""))
     state["move_learners"] = found
+    state["move_learners_source"] = _learnset_source(conn)
     return found
+
+
+def _learnset_source(conn) -> list[tuple]:
+    return [tuple(row) for row in conn.execute("SELECT species, moves_json FROM pokedex_info ORDER BY species")]
 
 
 def default_move_wiki_page(conn, name: str) -> str:

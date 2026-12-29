@@ -104,9 +104,27 @@ def connect(db_path: Path, *, prepare: bool = True, check_same_thread: bool = Tr
 
     ensure_pokemon_note_tables(conn)
     _ensure_lookup_indexes(conn)
+    _reset_item_wiki_pages(conn)
     backfill_encountered(conn)
     backfill_spoilers(conn)
     return conn
+
+
+def _reset_item_wiki_pages(conn: sqlite3.Connection) -> None:
+    """Point any older custom item wiki page back at the item's own name."""
+    stale = [
+        row["item"]
+        for row in conn.execute("SELECT item, wiki_page FROM item_info WHERE wiki_page != ''")
+        if row["wiki_page"].strip().casefold() != row["item"].strip().casefold()
+    ]
+    if not stale:
+        return
+    pages = {row["title"].casefold(): row["title"] for row in conn.execute("SELECT title FROM wiki_pages")}
+    conn.executemany(
+        "UPDATE item_info SET wiki_page = ? WHERE item = ?",
+        [(pages.get(item.strip().casefold(), item.strip()), item) for item in stale],
+    )
+    conn.commit()
 
 
 def _ensure_lookup_indexes(conn: sqlite3.Connection) -> None:
@@ -218,6 +236,7 @@ def insert_event(
 PLAYER_MODE = "player"
 EDITOR_MODE = "editor"
 PICTURE_RETENTION = {
+    "none": 0,
     "1h": 60 * 60,
     "1d": 24 * 60 * 60,
     "3d": 3 * 24 * 60 * 60,
@@ -250,7 +269,7 @@ def stamp_picture_mode(conn: sqlite3.Connection, fields: dict, evidence: str | N
     """Mark a saved log picture with the mode that created it."""
     if not isinstance(fields, dict):
         return {}
-    pictured = bool(evidence and str(evidence).lower().endswith(".png"))
+    pictured = bool(evidence and str(evidence).lower().endswith((".png", ".webp")))
     pictured = pictured or any(fields.get(key) for key in ("screenshot", "action_screenshot", "loot_screenshot"))
     if pictured and fields.get("picture_mode") not in {PLAYER_MODE, EDITOR_MODE}:
         fields["picture_mode"] = app_mode(conn)
@@ -268,7 +287,7 @@ def backfill_editor_picture_marks(conn: sqlite3.Connection) -> int:
             fields = {}
         if not isinstance(fields, dict):
             fields = {}
-        pictured = bool(row["evidence"] and str(row["evidence"]).lower().endswith(".png"))
+        pictured = bool(row["evidence"] and str(row["evidence"]).lower().endswith((".png", ".webp")))
         pictured = pictured or any(fields.get(key) for key in ("screenshot", "action_screenshot", "loot_screenshot"))
         if not pictured or fields.get("picture_mode") in {PLAYER_MODE, EDITOR_MODE}:
             continue

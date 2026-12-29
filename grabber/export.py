@@ -185,8 +185,11 @@ def _clean_item(name: str, known: dict[str, str]) -> str:
 def _harvest_rows(conn, statuses: tuple[str, ...] = ("confirmed",)) -> list[dict]:
     """XP rows, oldest first, with a repeated popup kept once."""
     wanted = set(statuses)
-    rows = [row for row in list_events(conn) if row["kind"] == "xp" and row["status"] in wanted]
-    rows.sort(key=lambda row: row["id"])
+    rows = [
+        row
+        for row in conn.execute("SELECT * FROM events WHERE kind = 'xp' ORDER BY id")
+        if row["status"] in wanted
+    ]
     kept: list[dict] = []
     for row in rows:
         try:

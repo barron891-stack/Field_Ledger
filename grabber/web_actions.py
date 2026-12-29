@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import tempfile
+import threading
 import webbrowser
 from contextlib import contextmanager
 from datetime import datetime
@@ -17,9 +18,11 @@ from grabber.hotkey import parse_hotkey
 from grabber.items import (
     add_item_shop,
     add_shop_service,
+    confirmed_item_catalog,
     delete_item,
     fill_base_thumbnails_from_quality,
     is_item_thumbnail,
+    item_delete_plan,
     item_found_record,
     item_record,
     keep_item_thumbnails,
@@ -52,9 +55,14 @@ from grabber.pokemon import (
     backfill_tracker_locations,
     delete_pokemon,
     drop_johto_tracker_rows,
+    is_tracker_species,
+    no_pokemon_spawn,
     pokemon_catalog,
+    pokemon_delete_ids,
     reject_settlement_pokemon_rows,
+    set_tracker_location,
     stamp_tracker_location,
+    summary_route,
 )
 from grabber.screenshot import (
     capture,
@@ -148,6 +156,10 @@ def _fail(message: str) -> dict:
     return {"ok": False, "message": message, "error": message}
 
 
+def _count(number, word: str) -> str:
+    return f"{number} {word}" + ("" if number == 1 else "s")
+
+
 @contextmanager
 def _busy(session, message: str):
     session.action_busy = True
@@ -156,6 +168,14 @@ def _busy(session, message: str):
         yield
     finally:
         session.action_busy = False
+
+
+@contextmanager
+def _wiki_busy(session, message: str):
+    if session._wiki_lock.locked():
+        raise RuntimeError("Another wiki job is still running. Wait for it to finish.")
+    with _busy(session, message):
+        yield
 
 
 def _ids(options: dict | None) -> list[int]:
@@ -192,7 +212,10 @@ def get_event(session, options: dict | None = None) -> dict:
                 if path.is_file()
             ]
         locations = known_locations(session.conn, session._index or title_index(session.conn))
+        tracker = is_tracker_species(row, fields)
         return {
+            "note_detail": str(fields.get("detail") or "") if _has_note_detail(row, fields) else None,
+            "tracker_location": str(fields.get("location") or "") if tracker else None,
             "id": row["id"],
             "kind": row["kind"],
             "subject": row["subject"],
@@ -203,6 +226,13 @@ def get_event(session, options: dict | None = None) -> dict:
             "locations": locations,
             "place": named_place(row["subject"] or "", row["summary"] or "") if row["kind"] == "location" else "",
         }
+
+
+_DETAIL_KINDS = {"encounter", "loot", "craft", "shop", "note"}
+
+
+def _has_note_detail(row, fields: dict) -> bool:
+    return "detail" in fields or row["kind"] in _DETAIL_KINDS
 
 
 def mark_events(session, options: dict | None = None) -> dict:
@@ -216,6 +246,7 @@ def mark_events(session, options: dict | None = None) -> dict:
         set_status(session.conn, ids, status)
         session.conn.commit()
         removed = 0
+        matched = 0
         if status == "confirmed":
             remember_loot_icons_for(session.conn, session.db_path, ids)
             stamp_confirmed_battle_items(session.conn, ids)
@@ -223,10 +254,13 @@ def mark_events(session, options: dict | None = None) -> dict:
             keep_item_thumbnails(session.conn, session.db_path)
             fill_base_thumbnails_from_quality(session.conn, session.db_path)
             removed = release_pictures(session.conn, session.db_path.parent / "screenshots", ids)
+            matched, extra = session._confirm_matching_rows()
+            removed += extra
         refresh_harvest_sheet(session.conn, session.out_dir)
     if status == "confirmed":
+        total = len(ids) + matched
         return _ok(
-            f"Confirmed {len(ids)} row" + ("s" if len(ids) != 1 else "")
+            f"Confirmed {total} row" + ("s" if total != 1 else "")
             + f" and removed {removed} picture" + ("s." if removed != 1 else ".")
         )
     return _ok(f"Marked {len(ids)} row" + ("s" if len(ids) != 1 else "") + f" as {status}.")
@@ -268,6 +302,9 @@ def save_event(session, options: dict | None = None) -> dict:
         if row["kind"] == "xp":
             updated["skill"] = subject
             drops = []
+            old_drops = [drop for drop in fields.get("drops") or [] if isinstance(drop, dict) and drop.get("verb")]
+            old_verbs = {str(drop.get("item") or "").casefold(): drop["verb"] for drop in old_drops}
+            usual_verb = fields.get("verb") or (old_drops[0]["verb"] if old_drops else "gathered")
             for drop in options.get("drops") or []:
                 item = str(drop.get("item") or "").strip()
                 raw_qty = str(drop.get("quantity") or "").strip()
@@ -275,7 +312,8 @@ def save_event(session, options: dict | None = None) -> dict:
                     continue
                 if not item or not raw_qty.isdigit() or int(raw_qty) < 1:
                     return _fail("Each loot line needs an item name and a whole number of at least 1.")
-                drops.append({"verb": drop.get("verb") or "gathered", "quantity": int(raw_qty), "item": item})
+                verb = drop.get("verb") or old_verbs.get(item.casefold()) or usual_verb
+                drops.append({"verb": verb, "quantity": int(raw_qty), "item": item})
             amount = None
             raw_amount = str(options.get("amount") or "").strip().replace(",", "")
             if raw_amount:
@@ -289,6 +327,35 @@ def save_event(session, options: dict | None = None) -> dict:
                     return _fail("Level needs to be a whole number.")
                 level = int(raw_level)
             updated, summary = apply_loot_edit(updated, summary, drops, amount, level, str(options.get("note") or "").strip())
+        if is_tracker_species(row, fields):
+            saved_place = " ".join(str(fields.get("location") or "").split())
+            in_summary = summary_route(summary)
+            chosen = saved_place
+            if "tracker_location" in options:
+                chosen = " ".join(str(options.get("tracker_location") or "").split())
+            # The Location field wins; otherwise honor an edit made in the summary.
+            if chosen == saved_place and in_summary != summary_route(row["summary"] or ""):
+                chosen = in_summary
+            if chosen != saved_place:
+                if chosen:
+                    index = session._index or title_index(session.conn)
+                    chosen = (place_title(chosen, index) if index else chosen).strip()
+                    if not named_place(chosen) or no_pokemon_spawn(chosen):
+                        return _fail(f"{chosen} can't be a wild encounter location. Choose another, or leave it blank.")
+                summary, updated = set_tracker_location(summary, updated, chosen)
+                if not summary:
+                    return _fail("Enter the summary.")
+        if row["kind"] == "battle":
+            if summary != (row["summary"] or "").strip():
+                updated["summary_edited"] = True
+            if subject != (row["subject"] or "").strip():
+                updated["subject_edited"] = True
+        if "detail" in options and _has_note_detail(row, fields):
+            detail = str(options.get("detail") or "").strip()
+            if detail:
+                updated["detail"] = detail
+            else:
+                updated.pop("detail", None)
         update_event(session.conn, event_id, subject=subject, summary=summary, fields=updated)
         stamp_harvest_location(session.conn, event_id)
         stamp_harvest_items(session.conn, event_id)
@@ -387,6 +454,8 @@ def _restamp_after_location(session, location_ids: list[int]) -> int:
             except json.JSONDecodeError:
                 fields = {}
             if isinstance(fields, dict):
+                if fields.get("location_edited"):
+                    continue
                 before = str(fields.get("location") or "")
             stamp_tracker_location(session.conn, int(row["id"]), location=source_place)
             if before != source_place:
@@ -419,7 +488,9 @@ def add_note(session, options: dict | None = None) -> dict:
                 capture(dest)
             except Exception as exc:  # noqa: BLE001
                 return _fail(f"Screenshot failed: {exc}")
-            evidence = str(dest)
+            from grabber.screenshot import keep_log_picture
+
+            evidence = str(keep_log_picture(dest))
         detail = str(options.get("detail") or "").strip()
         fields = {"detail": detail} if detail else {}
         if evidence:
@@ -447,6 +518,65 @@ def open_picture(session, options: dict | None = None) -> dict:
         return _fail("That picture is no longer saved.")
     os.startfile(allowed)
     return _ok("Opened the picture.")
+
+
+_LOG_ERROR_LOCK = threading.Lock()
+
+
+def _warm_log_error_names(session, load):
+    """Read rows under the session lock, then scan without blocking other tabs."""
+    from grabber.log_errors import scan_log_errors, stored_names
+
+    with session._lock:
+        rows = load(session.conn)
+        names = stored_names(session.conn)
+    return scan_log_errors(rows, names)
+
+
+def check_log_errors(session, options: dict | None = None) -> dict:
+    from grabber.log_errors import log_error_rows
+
+    del options
+    with _LOG_ERROR_LOCK:
+        issues = _warm_log_error_names(session, log_error_rows)
+    if not issues:
+        return _ok("No log errors found.", issues=[])
+    return _ok(
+        f"Found {len(issues)} suspected log mistake" + ("s." if len(issues) != 1 else "."),
+        issues=issues,
+    )
+
+
+def apply_log_error_choice(session, options: dict | None = None) -> dict:
+    from grabber.log_errors import apply_log_errors, issue_event_ids, log_error_rows, touches_harvest_sheet
+
+    options = options or {}
+    action = str(options.get("action") or "").strip()
+    ids = [str(issue_id) for issue_id in options.get("ids") or [] if str(issue_id)]
+    if action not in {"fix", "delete", "reject"} or not ids:
+        return _fail("Choose suspected mistakes and an action.")
+    with _LOG_ERROR_LOCK:
+        _warm_log_error_names(session, lambda conn: log_error_rows(conn, issue_event_ids(ids)))
+        with session._lock:
+            sheet = touches_harvest_sheet(session.conn, ids)
+            result = apply_log_errors(session.conn, session.db_path, ids, action)
+            changed = result["fixed"] or result["deleted"] or result["rejected"]
+            if sheet and changed:
+                refresh_harvest_sheet(session.conn, session.out_dir)
+    parts = []
+    if result["fixed"]:
+        parts.append(f"fixed {result['fixed']}")
+    if result["deleted"]:
+        parts.append(f"deleted {result['deleted']}")
+    if result["rejected"]:
+        parts.append(f"rejected {result['rejected']}")
+    if parts:
+        message = ", ".join(parts).capitalize() + "."
+    elif not result["checked"]:
+        message = "Those rows were already removed or updated."
+    else:
+        message = "No automatic fix for those rows. Use Delete or Reject instead."
+    return _ok(message, **result)
 
 
 def clean_up_battles(session, options: dict | None = None) -> dict:
@@ -528,12 +658,54 @@ def set_app_mode(session, options: dict | None = None) -> dict:
             set_setting(session.conn, "app_mode", PLAYER_MODE)
         else:
             set_setting(session.conn, "app_mode", EDITOR_MODE)
+            session._confirm_matching_rows()
         refresh_harvest_sheet(session.conn, session.out_dir)
     if mode == PLAYER_MODE:
         if view == WIKI_MODE:
             return _ok("Wiki mode can show imported data you have not seen yet.")
         return _ok("Journal mode shows only what you have encountered.")
     return _ok("Editor mode keeps confirm, drafts, and wiki publishing.")
+
+
+def set_compact_wheel_flag(session, options: dict | None = None) -> dict:
+    from grabber.compact_wheel import set_compact_wheel_flag as save_flag
+
+    enabled = bool((options or {}).get("enabled"))
+    with session._lock:
+        save_flag(session.conn, enabled)
+        session.conn.commit()
+    overlay = getattr(session, "overlay", None)
+    if overlay is not None:
+        overlay.schedule_enabled(enabled)
+    if enabled:
+        return _ok("Compact Wheel is on. The wheel stays above the game, and a tab click opens that tab.")
+    return _ok("Compact Wheel is off. The full Field Ledger window is back.")
+
+
+def open_compact_tab(session, options: dict | None = None) -> dict:
+    from grabber.compact_wheel import ALLOWED_VIEWS
+
+    view = str((options or {}).get("view") or "").strip()
+    if view not in ALLOWED_VIEWS:
+        raise ValueError("Choose a Field Ledger tab.")
+    overlay = getattr(session, "overlay", None)
+    if overlay is not None:
+        view = overlay.schedule_tab(view)
+    return _ok(f"Opened {view}.", view=view)
+
+
+def collapse_compact_wheel(session, options: dict | None = None) -> dict:
+    overlay = getattr(session, "overlay", None)
+    if overlay is not None:
+        overlay.collapse()
+    return _ok("Compact Wheel is ready.")
+
+
+def move_compact_wheel(session, options: dict | None = None) -> dict:
+    overlay = getattr(session, "overlay", None)
+    if overlay is not None:
+        overlay.move_by(int((options or {}).get("dx") or 0), int((options or {}).get("dy") or 0))
+    return _ok("Moved Compact Wheel.")
 
 
 def set_hide_spoilers_flag(session, options: dict | None = None) -> dict:
@@ -552,13 +724,17 @@ def set_hide_spoilers_flag(session, options: dict | None = None) -> dict:
 
 def set_picture_retention(session, options: dict | None = None) -> dict:
     key = str((options or {}).get("key") or "1d")
-    if key not in {"1h", "1d", "3d"}:
+    if key not in {"none", "1h", "1d", "3d"}:
         key = "1d"
     with session._lock:
         set_setting(session.conn, "picture_retention", key)
         removed = expire_player_pictures(session.conn, session.db_path.parent / "screenshots", session.db_path)
     session.note_picture_schedule()
-    label = {"1h": "1 hour", "1d": "1 day", "3d": "3 days"}[key]
+    label = {"none": "not saved", "1h": "1 hour", "1d": "1 day", "3d": "3 days"}[key]
+    if key == "none":
+        if player_mode(session.conn):
+            return _ok(f"Player pictures are not saved. Removed {removed}.")
+        return _ok("Keep pictures is set to not save them in Player mode.")
     if player_mode(session.conn):
         return _ok(f"Player pictures are kept for {label}. Removed {removed}.")
     return _ok(f"Keep pictures is set to {label}.")
@@ -607,6 +783,8 @@ def export_local_packs(session, options: dict | None = None) -> dict:
 
 
 def download_wiki_pages(session, options: dict | None = None) -> dict:
+    if session._wiki_lock.locked():
+        return _fail("Another wiki job is still running. Wait for it to finish.")
     with _busy(session, "Downloading the wiki page list..."):
         try:
             with session._lock:
@@ -618,7 +796,9 @@ def download_wiki_pages(session, options: dict | None = None) -> dict:
                 titles.extend(row["species"] for row in pokemon_catalog(session.conn))
                 titles.extend(row.get("wiki_page") or row["name"] for row in move_catalog(session.conn))
                 session.watch_message = "Checking wiki item, Pokémon, and move pages..."
-                checked = refresh_item_snapshots(session.conn, titles)
+            with session.wiki_connection() as side:
+                checked = refresh_item_snapshots(side, titles)
+            with session._lock:
                 session._index = title_index(session.conn)
         except Exception as exc:  # noqa: BLE001
             session.watch_message = str(exc)
@@ -636,25 +816,32 @@ def import_wiki(session, options: dict | None = None) -> dict:
     kinds = [str(kind) for kind in (options or {}).get("kinds") or []]
     if not kinds:
         return _fail("Choose at least one kind of data.")
+    if session._wiki_lock.locked():
+        return _fail("Another wiki job is still running. Wait for it to finish.")
     with _busy(session, "Importing from the wiki..."):
         try:
-            with session._lock:
-                result = import_from_wiki(
-                    session.conn,
-                    kinds,
-                    progress=lambda message: setattr(session, "watch_message", message),
-                )
-                session._index = title_index(session.conn)
+            with session.wiki_connection() as side:
+                try:
+                    result = import_from_wiki(
+                        session.conn,
+                        kinds,
+                        progress=lambda message: setattr(session, "watch_message", message),
+                        download_conn=side,
+                        lock=session._lock,
+                    )
+                finally:
+                    with session._lock:
+                        session._index = title_index(session.conn)
         except Exception as exc:  # noqa: BLE001
             session.watch_message = str(exc)
             return _fail(str(exc))
         saved = result or {}
         message = (
             "Imported wiki data: "
-            f"{saved.get('items', 0)} items, "
+            f"{_count(saved.get('items', 0), 'item')}, "
             f"{saved.get('pokemon', 0)} Pokémon, "
-            f"{saved.get('skills', 0)} skills, "
-            f"{saved.get('moves', 0)} moves."
+            f"{_count(saved.get('skills', 0), 'skill')}, "
+            f"{_count(saved.get('moves', 0), 'move')}."
         )
         session.watch_message = message
         return _ok(message)
@@ -685,9 +872,8 @@ def publish_preview(session, options: dict | None = None) -> dict:
     if not saved_username():
         return _fail("Sign in with Wiki login before publishing.")
     try:
-        with _busy(session, "Checking pages ready to publish..."):
-            with session._lock:
-                plan = session.publish_plan_locked()
+        with _wiki_busy(session, "Checking pages ready to publish..."):
+            plan = session.publish_plan()
     except Exception as exc:  # noqa: BLE001
         return _fail(str(exc))
     ready = {key: list(plan.get(key) or []) for key in PUBLISH_KEYS}
@@ -727,9 +913,11 @@ def publish_selected(session, options: dict | None = None) -> dict:
     if hold is not None:
         with session._lock:
             set_hold_back_spoilers(session.conn, bool(hold))
+    if session._wiki_lock.locked():
+        return _fail("Another wiki job is still running. Wait for it to finish.")
     with _busy(session, publish_progress_text(0, total)):
         try:
-            with session._lock:
+            with session.wiki_connection() as side:
                 overrides = (options or {}).get("overrides") or {}
                 if not isinstance(overrides, dict):
                     overrides = {}
@@ -737,11 +925,13 @@ def publish_selected(session, options: dict | None = None) -> dict:
                 def note_progress(done: int, total: int, current: str = "") -> None:
                     session.watch_message = publish_progress_text(done, total, current)
 
-                result = publish_plan(session.conn, chosen, progress=note_progress, overrides=overrides)
-                session.clear_publish_plan()
+                result = publish_plan(side, chosen, progress=note_progress, overrides=overrides)
         except Exception as exc:  # noqa: BLE001
             session.watch_message = str(exc)
             return _fail(str(exc))
+        finally:
+            with session._lock:
+                session.clear_publish_plan()
     created = len(result.get("created") or []) + len(result.get("shop_created") or [])
     updated = len(result.get("updated") or []) + len(result.get("shop_updated") or [])
     message = f"Published wiki changes. Created {created}. Updated {updated}."
@@ -803,17 +993,15 @@ def save_item(session, options: dict | None = None) -> dict:
         return _fail("Value needs to be a whole number.")
     with session._lock:
         record = item_record(session.conn, name)
-        wiki_page = str(options.get("wiki_page") or record["wiki_page"] or name).strip()
-        if wiki_page.casefold() == "match name":
-            from grabber.wiki_index import canonical_title, title_index
+        from grabber.wiki_index import canonical_title, title_index
 
-            wiki_page = canonical_title(name, title_index(session.conn))
+        wiki_page = canonical_title(name, title_index(session.conn))
         save_item_record(
             session.conn,
             name,
             description=str(options.get("description") or ""),
             thumbnail=record["thumbnail"],
-            wiki_page=wiki_page or record["wiki_page"] or name,
+            wiki_page=wiki_page,
             category=str(options.get("category") or ""),
             sell_value=int(value_text) if value_text else None,
             clear_value=not value_text,
@@ -841,14 +1029,40 @@ def rename_saved_item(session, options: dict | None = None) -> dict:
     return _ok(f"Renamed {old} to {saved}.", item=saved)
 
 
+def _rows_text(count: int) -> str:
+    return f"{count} log row" + ("" if count == 1 else "s")
+
+
+def delete_preview(session, options: dict | None = None) -> dict:
+    """Confirmation text that says what deleting an item or Pokémon removes."""
+    options = options or {}
+    with session._lock:
+        if options.get("item"):
+            name = " ".join(str(options["item"]).split())
+            ids, shared = item_delete_plan(session.conn, name)
+            parts = [f"Delete {name}?"]
+            if ids:
+                parts.append(f"This permanently deletes {_rows_text(len(ids))}.")
+            if shared:
+                parts.append(f"{_rows_text(len(shared))} with other loot will be kept without {name}.")
+            return {"ok": True, "message": " ".join(parts)}
+        name = str(options.get("species") or "").strip()
+        if not name:
+            return _fail("Choose an entry to delete.")
+        count = len(pokemon_delete_ids(session.conn, name))
+        what = f"its Pokédex details, its notes, and {_rows_text(count)}" if count else "its Pokédex details and notes"
+        return {"ok": True, "message": f"Delete {name}? This permanently deletes {what}."}
+
+
 def delete_saved_item(session, options: dict | None = None) -> dict:
     name = " ".join(str((options or {}).get("item") or "").split())
     if not name:
         return _fail("Choose an item first.")
     with session._lock:
-        delete_item(session.conn, session.db_path, name)
+        removed = delete_item(session.conn, session.db_path, name)
         drop_unreferenced_pictures(session.conn, session.db_path.parent / "screenshots")
-    return _ok(f"Deleted {name}.")
+        refresh_harvest_sheet(session.conn, session.out_dir)
+    return _ok(f"Deleted {name}" + (f" and {_rows_text(removed)}." if removed else "."))
 
 
 def set_item_picture(session, options: dict | None = None) -> dict:
@@ -962,11 +1176,19 @@ def delete_saved_skill(session, options: dict | None = None) -> dict:
     return _ok(f"Deleted {saved}.")
 
 
+def _unlock_level(value):
+    text = str("" if value is None else value).strip()
+    if not text:
+        return None
+    if not text.isdecimal():
+        raise ValueError("Level needs to be a whole number, such as 5, or blank when there is no level requirement.")
+    return int(text)
+
+
 def add_unlock(session, options: dict | None = None) -> dict:
     options = options or {}
-    raw_level = str(options.get("level") or "").strip()
-    level = int(raw_level) if raw_level.isdigit() else None
     try:
+        level = _unlock_level(options.get("level"))
         with session._lock:
             saved = add_skill_unlock(
                 session.conn,
@@ -983,9 +1205,8 @@ def add_unlock(session, options: dict | None = None) -> dict:
 
 def save_unlock(session, options: dict | None = None) -> dict:
     options = options or {}
-    raw_level = str(options.get("level") or "").strip()
-    level = int(raw_level) if raw_level.isdigit() else None
     try:
+        level = _unlock_level(options.get("level"))
         with session._lock:
             saved = save_skill_unlock(
                 session.conn,
@@ -1019,11 +1240,45 @@ def get_pokedex_edit(session, options: dict | None = None) -> dict:
     return record
 
 
+_DEX_NUMBERS = {
+    "dex_number": ("Pokédex number", 2000),
+    "hp": ("HP", 255),
+    "attack": ("Attack", 255),
+    "defense": ("Defense", 255),
+    "spatk": ("Sp. Atk", 255),
+    "spdef": ("Sp. Def", 255),
+    "speed": ("Speed", 255),
+    "catch_rate": ("Catch rate", 255),
+}
+
+
+def _check_dex_numbers(current: dict, options: dict) -> None:
+    def changed(key):
+        text = str(options.get(key) if options.get(key) is not None else "").strip()
+        return text if text != str(current.get(key) or "").strip() else ""
+
+    for key, (label, top) in _DEX_NUMBERS.items():
+        text = changed(key)
+        if text and not (text.isdecimal() and int(text) <= top):
+            raise ValueError(f"{label} needs to be a whole number up to {top}.")
+    for key, label in (("gender_male", "Male gender ratio"), ("gender_female", "Female gender ratio")):
+        text = changed(key)
+        if not text:
+            continue
+        try:
+            share = float(text.rstrip("%").strip())
+        except ValueError:
+            share = -1
+        if not 0 <= share <= 100:
+            raise ValueError(f"{label} needs to be a percentage from 0 to 100.")
+
+
 def save_pokedex(session, options: dict | None = None) -> dict:
     options = options or {}
     species = str(options.get("species") or "")
     try:
         with session._lock:
+            _check_dex_numbers(pokedex_record(session.conn, species), options)
             saved = save_pokedex_record(
                 session.conn,
                 species,
@@ -1118,11 +1373,51 @@ def get_move_edit(session, options: dict | None = None) -> dict:
         return move_record(session.conn, name)
 
 
+_MOVE_NUMBERS = {
+    "power": ("Power", 0, ""),
+    "accuracy": ("Accuracy", 0, "%"),
+    "pp": ("PP", 0, ""),
+    "priority": ("Priority", -10, ""),
+    "generation": ("Generation", 1, ""),
+    "ailment_chance": ("Ailment chance", 0, "%"),
+    "effect_chance": ("Effect chance", 0, "%"),
+}
+
+
+def _checked_move(options: dict) -> dict:
+    cleaned = dict(options)
+    if "name" in options and not str(options.get("name") or "").strip():
+        raise ValueError("Enter the move name.")
+    if "description" in options and not str(options.get("description") or "").strip():
+        raise ValueError("Enter a description. Moves need one to stay in Move Sets.")
+    for key, (label, low, suffix) in _MOVE_NUMBERS.items():
+        if key not in options:
+            continue
+        value = options.get(key)
+        text = str("" if value is None else value).strip()
+        if suffix and text.endswith(suffix):
+            text = text[:-1].strip()
+        if not text:
+            cleaned[key] = None
+            continue
+        digits = text[1:] if text[:1] in "+-" else text
+        if not digits.isdecimal() or int(text) < low or (suffix and int(text) > 100):
+            limit = " from 0 to 100" if suffix else ""
+            raise ValueError(f"{label} needs to be a whole number{limit}, or blank.")
+        cleaned[key] = int(text)
+    if "contact" in options and isinstance(options["contact"], str):
+        text = options["contact"].strip().casefold()
+        if text not in {"", "1", "0", "yes", "no", "true", "false", "contact"}:
+            raise ValueError("Contact needs to be yes or no.")
+    return cleaned
+
+
 def save_move(session, options: dict | None = None) -> dict:
     options = options or {}
     identifier = str(options.get("identifier") or options.get("name") or "")
     try:
         with session._lock:
+            options = _checked_move(options)
             saved = save_move_record(session.conn, identifier, options)
     except ValueError as exc:
         return _fail(str(exc))
@@ -1366,10 +1661,13 @@ def check_item_wiki(session, options: dict | None = None) -> dict:
     name = " ".join(str((options or {}).get("item") or "").split())
     if not name:
         return _fail("Choose an item first.")
+    if session._wiki_lock.locked():
+        return _fail("Another wiki job is still running. Wait for it to finish.")
     with _busy(session, f"Checking the wiki page for {name}..."):
         try:
+            with session.wiki_connection() as side:
+                refresh_item_snapshots(side, [name])
             with session._lock:
-                refresh_item_snapshots(session.conn, [name])
                 snapshot = cached_item(session.conn, name)
         except Exception as exc:  # noqa: BLE001
             session.watch_message = str(exc)
@@ -1474,31 +1772,32 @@ def publish_item(session, options: dict | None = None) -> dict:
         return _fail("Choose an item first.")
     if not saved_username():
         return _fail("Sign in with Wiki login before publishing.")
+    from grabber.spoilers import is_spoiler
+    from grabber.wiki_cache import cached_item, refresh_item_snapshots
+    from grabber.wiki_publish import item_publish_choice
+
     try:
-        with session._lock:
-            plan = session.publish_plan_locked()
+        with _wiki_busy(session, f"Checking {name} before publish..."):
+            with session.wiki_connection() as side:
+                bucket, reason = item_publish_choice(side, name, session._index)
+                if reason == "wiki text has not been checked yet":
+                    refresh_item_snapshots(side, [name])
+                    snapshot = cached_item(side, name)
+                    if snapshot is None:
+                        return _fail(f"Wiki check for {name} did not save a result.")
+                    bucket, reason = item_publish_choice(side, name, session._index)
+            with session._lock:
+                spoiler = is_spoiler(session.conn, "item", name)
     except Exception as exc:  # noqa: BLE001
         return _fail(str(exc))
     chosen = {key: [] for key in PUBLISH_KEYS}
-    if name in (plan.get("creates") or []):
-        chosen["creates"] = [name]
-    elif name in (plan.get("updates") or []):
-        chosen["updates"] = [name]
+    if bucket in {"creates", "updates"}:
+        chosen[bucket] = [name]
     if publish_total(chosen) == 0:
-        reason = ""
-        for skip in plan.get("skips") or []:
-            if str(skip.get("item") or "").casefold() == name.casefold():
-                reason = str(skip.get("reason") or "")
-                break
         detail = f"{name} is not ready to publish."
         if reason:
-            detail += f" {reason}"
+            detail += f" {reason}."
         return _fail(detail)
-    spoiler = False
-    for names in (plan.get("spoilers") or {}).values():
-        if any(str(item).casefold() == name.casefold() for item in names):
-            spoiler = True
-            break
     if not (options or {}).get("confirm"):
         prompt = f"Publish {name} to the wiki as {saved_username()}?"
         if spoiler and hold_back_spoilers(session.conn):
@@ -1527,11 +1826,23 @@ def dismiss_tour_notice(session, options: dict | None = None) -> dict:
 
 
 def start_shunt(session, options: dict | None = None) -> dict:
-    from grabber.shunting import start_shunt as begin_shunt
+    from grabber.shunting import check_shunt_name, start_shunt as begin_shunt
 
     name = " ".join(str((options or {}).get("species") or "").split())
     try:
         with session._lock:
+            if name:
+                known, close = check_shunt_name(session.conn, name)
+                if known:
+                    name = known
+                elif not (options or {}).get("force"):
+                    hint = f" Did you mean {close}?" if close else ""
+                    return {
+                        "ok": True,
+                        "needs_confirm": True,
+                        "suggestion": close,
+                        "message": f"{name} is not a known Pokémon name.{hint}",
+                    }
             saved = begin_shunt(session.conn, name)
     except ValueError as exc:
         return _fail(str(exc))
@@ -1548,11 +1859,26 @@ def stop_shunt(session, options: dict | None = None) -> dict:
     except ValueError as exc:
         return _fail(str(exc))
     count = int(saved.get("encounters") or 0)
+    if saved.get("discarded"):
+        return _ok(f"Stopped the {saved['species']} shunt. It had no encounters, so it was not kept.",
+                   species=saved["species"], encounters=0)
     return _ok(
         f"Stopped the {saved['species']} shunt at {count} encounter" + ("" if count == 1 else "s") + ".",
         species=saved["species"],
         encounters=count,
     )
+
+
+def delete_shunt(session, options: dict | None = None) -> dict:
+    from grabber.shunting import delete_shunt as remove_shunt
+
+    try:
+        shunt_id = int((options or {}).get("id") or 0)
+        with session._lock:
+            species = remove_shunt(session.conn, shunt_id)
+    except (TypeError, ValueError) as exc:
+        return _fail(str(exc))
+    return _ok(f"Deleted that {species} shunt.", species=species)
 
 
 def adjust_shunt(session, options: dict | None = None) -> dict:
@@ -1652,8 +1978,25 @@ def preview_move_wiki(session, options: dict | None = None) -> dict:
         title = record.get("wiki_page") or default_move_wiki_page(session.conn, record["name"])
         if title.casefold() == record["name"].casefold():
             title = default_move_wiki_page(session.conn, record["name"])
-        proposed = move_page_text(record, record.get("learners"))
+        learners = record.get("learners")
+        hidden = False
+        # Editors see the full wiki text that would be published.
+        if player_mode(session.conn) and session._hide_unseen():
+            seen = session._encountered("pokemon")
+            filtered = {}
+            for group, rows in (learners or {}).items():
+                if isinstance(rows, list):
+                    filtered[group] = [
+                        row for row in rows if str(row.get("species") or "").casefold() in seen
+                    ]
+                    hidden = hidden or len(filtered[group]) != len(rows)
+                else:
+                    filtered[group] = rows
+            learners = filtered
+        proposed = move_page_text(record, learners)
         current = _wiki_current(session, title)
+        if hidden:
+            proposed += "\n\n(Pokémon you have not seen are left out while Hide Spoilers is on.)"
     return {"ok": True, "title": title, "proposed": proposed, "current": current}
 
 
@@ -1663,10 +2006,13 @@ def check_catalog_wiki(session, options: dict | None = None) -> dict:
     title = " ".join(str((options or {}).get("title") or "").split())
     if not title:
         return _fail("Choose a wiki page first.")
+    if session._wiki_lock.locked():
+        return _fail("Another wiki job is still running. Wait for it to finish.")
     with _busy(session, f"Checking the wiki page for {title}..."):
         try:
+            with session.wiki_connection() as side:
+                refresh_item_snapshots(side, [title])
             with session._lock:
-                refresh_item_snapshots(session.conn, [title])
                 snapshot = cached_item(session.conn, title)
                 if session._table("pokedex_info") and session.conn.execute(
                     "SELECT 1 FROM pokedex_info WHERE species = ? COLLATE NOCASE",
@@ -1771,11 +2117,9 @@ def check_all_pokemon_errors(session, options: dict | None = None) -> dict:
 
     results = []
     with session._lock:
-        catalog = pokemon_catalog(session.conn)
+        catalog = [row for row in pokemon_catalog(session.conn) if session._pokemon_visible(row["species"])]
         for row in catalog:
             species = row["species"]
-            if session._hide_unseen() and not session._pokemon_visible(species):
-                continue
             flags, issues = _store_pokemon_errors(session, species)
             if flags or issues:
                 results.append({"species": species, "flags": flags, "issues": issues})
@@ -1881,6 +2225,14 @@ def check_all_move_errors(session, options: dict | None = None) -> dict:
     results = []
     with session._lock:
         catalog = move_catalog(session.conn)
+        if session._hide_unseen():
+            learners = session._move_learners()
+            seen_pokemon = session._encountered("pokemon")
+            seen_moves = session._encountered("move")
+            catalog = [
+                record for record in catalog
+                if session._move_visible(record.get("name") or "", learners, seen_pokemon, seen_moves)
+            ]
         for record in catalog:
             flags = move_review_flags(record, check_spelling=True)
             session._error_checks[("move", record["identifier"].casefold())] = list(flags)
@@ -1889,9 +2241,9 @@ def check_all_move_errors(session, options: dict | None = None) -> dict:
         checked = len(catalog)
     flagged = len(results)
     if flagged:
-        message = f"Checked {checked} moves. {flagged} need" + ("s" if flagged == 1 else "") + " review."
+        message = f"Checked {checked} move{'' if checked == 1 else 's'}. {flagged} need" + ("s" if flagged == 1 else "") + " review."
     else:
-        message = f"Checked {checked} moves. No errors found."
+        message = f"Checked {checked} move{'' if checked == 1 else 's'}. No errors found."
     return {"ok": True, "message": message, "results": results}
 
 
@@ -1907,8 +2259,9 @@ def publish_catalog_page(session, options: dict | None = None) -> dict:
         return _fail("Sign in with Wiki login before publishing.")
     keys = ("pokemon_updates",) if kind == "pokemon" else ("move_creates", "move_updates")
     try:
+        with _wiki_busy(session, "Checking pages ready to publish..."):
+            plan = session.publish_plan()
         with session._lock:
-            plan = session.publish_plan_locked()
             title = name
             if kind == "move":
                 from grabber.moves import default_move_wiki_page, move_record

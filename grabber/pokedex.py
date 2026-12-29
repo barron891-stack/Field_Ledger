@@ -445,10 +445,18 @@ def save_pokedex_scan(conn, found: dict) -> str:
         ),
     )
     conn.commit()
+    forget_move_learners(conn)
     from grabber.spoilers import mark_encountered
 
     mark_encountered(conn, "pokemon", saved)
     return saved
+
+
+def forget_move_learners(conn) -> None:
+    """Drop the cached list of who learns each move after a learnset changes."""
+    from grabber.store import connection_state
+
+    connection_state(conn).pop("move_learners", None)
 
 
 def _clean(value) -> str:
@@ -605,6 +613,7 @@ def save_pokedex_record(conn, species: str, record: dict) -> str:
         ),
     )
     conn.commit()
+    forget_move_learners(conn)
     return saved
 
 

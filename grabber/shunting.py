@@ -192,7 +192,7 @@ def _recent_rows(conn: sqlite3.Connection, species: str) -> list[sqlite3.Row]:
         conn.execute(
             """
             SELECT * FROM shunts
-            WHERE species = ? COLLATE NOCASE AND status = 'done'
+            WHERE species = ? COLLATE NOCASE AND status = 'done' AND (encounters > 0 OR shinies > 0)
             ORDER BY id DESC LIMIT ?
             """,
             (species, RECENT_SHUNTS),
@@ -224,7 +224,7 @@ def shunt_cards(conn: sqlite3.Connection) -> list[dict]:
     log = encounter_log(conn)
     dex = _dex_info(conn)
     names = {entry["species"] for entry in log.values() if int(entry.get("lifetime") or 0) > 0}
-    for row in conn.execute("SELECT DISTINCT species FROM shunts"):
+    for row in conn.execute("SELECT DISTINCT species FROM shunts WHERE status = 'active' OR encounters > 0 OR shinies > 0"):
         if row["species"]:
             names.add(row["species"])
     cards = []
@@ -307,6 +307,7 @@ def shunt_detail(conn: sqlite3.Connection, species: str) -> dict:
         "recent": [int(row["encounters"] or 0) for row in recent_rows],
         "recent_shunts": [
             {
+                "id": int(row["id"]),
                 "encounters": int(row["encounters"] or 0),
                 "shinies": int(row["shinies"] or 0),
                 "started_at": row["started_at"] or "",
@@ -331,6 +332,37 @@ def shunt_detail(conn: sqlite3.Connection, species: str) -> dict:
         "now_routes": _route_counts(log.get("increments") or [], after_id=start_id) if active is not None else [],
         "increments": list(reversed(log.get("increments") or [])),
     }
+
+
+def check_shunt_name(conn: sqlite3.Connection, species: str) -> tuple[str, str]:
+    """Return the saved spelling of a known name, or "" and the closest known name."""
+    import difflib
+
+    from grabber.national_dex import NATIONAL_DEX
+
+    name = " ".join((species or "").split())
+    known = {key.casefold(): key for key in NATIONAL_DEX}
+    for (row,) in conn.execute("SELECT species FROM pokedex_info"):
+        known[str(row).casefold()] = str(row)
+    known.update({key: entry["species"] for key, entry in encounter_log(conn).items()})
+    ensure_shunt_tables(conn)
+    for (row,) in conn.execute("SELECT DISTINCT species FROM shunts"):
+        known.setdefault(str(row).casefold(), str(row))
+    key = name.casefold()
+    if key in known:
+        return known[key], ""
+    close = difflib.get_close_matches(key, list(known), n=1, cutoff=0.75)
+    return "", known[close[0]] if close else ""
+
+
+def delete_shunt(conn: sqlite3.Connection, shunt_id: int) -> str:
+    ensure_shunt_tables(conn)
+    row = conn.execute("SELECT species FROM shunts WHERE id = ? AND status = 'done'", (shunt_id,)).fetchone()
+    if row is None:
+        raise ValueError("That finished shunt is no longer saved.")
+    conn.execute("DELETE FROM shunts WHERE id = ?", (shunt_id,))
+    conn.commit()
+    return str(row["species"])
 
 
 def start_shunt(conn: sqlite3.Connection, species: str) -> str:
@@ -372,6 +404,10 @@ def stop_shunt(conn: sqlite3.Connection, species: str) -> dict:
     shinies = int(log.get("shinies") or 0)
     encounters = _now_count(active, lifetime)
     shiny_count = max(0, shinies - int(active["start_shinies"] or 0))
+    if not encounters and not shiny_count:
+        conn.execute("DELETE FROM shunts WHERE id = ?", (int(active["id"]),))
+        conn.commit()
+        return {"species": name, "encounters": 0, "shinies": 0, "discarded": True}
     conn.execute(
         """
         UPDATE shunts

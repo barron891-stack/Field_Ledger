@@ -9,7 +9,7 @@ from grabber.availability import normalize_place
 from grabber.items import is_pokemon_center, location_before, named_place
 from grabber.store import delete_events, set_status
 
-_FOUND_AT = re.compile(r"\s*Found at [^.]*\.", re.IGNORECASE)
+_FOUND_AT = re.compile(r"\s*Found at (?:(?:Mt|Mr|St)\.|S\.S\.|[^.])*\.", re.IGNORECASE)
 
 
 _SHOP_NAMES = {
@@ -97,6 +97,8 @@ def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> 
     fields = _fields(row)
     if not _is_species_row(row, fields):
         return ""
+    if fields.get("location_edited"):
+        return named_place(str(fields.get("location") or ""))
     if fields.get("location_unobserved"):
         summary = tracker_summary_with_route(row["summary"] or "", "")
         if fields.get("location") or summary != (row["summary"] or ""):
@@ -126,6 +128,39 @@ def stamp_tracker_location(conn, event_id: int, location: str | None = None) -> 
     return place
 
 
+_EDITED_FOUND_AT = re.compile(r"\s*\bFound at\s+(?:Mt\.|[^.\n])+\.?", re.IGNORECASE)
+
+
+def is_tracker_species(row, fields: dict) -> bool:
+    return bool(_is_species_row(row, fields))
+
+
+def summary_route(summary: str) -> str:
+    """Read the place after 'Found at', even when the final period was left off."""
+    match = re.search(r"\bFound at\s+((?:Mt\.|[^.\n])+)", summary or "", re.IGNORECASE)
+    return " ".join(match.group(1).split()) if match else ""
+
+
+def _with_manual_route(summary: str, place: str) -> str:
+    cleaned = _EDITED_FOUND_AT.sub("", summary or "").strip()
+    return f"{cleaned} Found at {place}.".strip() if place else cleaned
+
+
+def set_tracker_location(summary: str, fields: dict, location: str) -> tuple[str, dict]:
+    """Store a hand-picked route, or none, so later passes leave it alone."""
+    updated = dict(fields)
+    place = named_place(location)
+    updated.pop("location_unobserved", None)
+    updated.pop("location_unverified", None)
+    updated["location_edited"] = True
+    if place:
+        updated["location"] = place
+    else:
+        updated.pop("location", None)
+        updated["location_unobserved"] = True
+    return _with_manual_route(summary, place), updated
+
+
 def mark_unobserved_tracker_locations(conn, event_ids: list[int]) -> int:
     """Keep encounter counts, but do not give a route to tracker rows the grabber did not watch."""
     updated = 0
@@ -137,7 +172,7 @@ def mark_unobserved_tracker_locations(conn, event_ids: list[int]) -> int:
         if row is None:
             continue
         fields = _fields(row)
-        if not _is_species_row(row, fields):
+        if not _is_species_row(row, fields) or fields.get("location_edited"):
             continue
         fields["location_unobserved"] = True
         fields.pop("location", None)
@@ -158,7 +193,7 @@ def stamp_new_tracker_locations(conn, event_ids: list[int], *, zone_verified: bo
     updated = 0
     for event_id in event_ids:
         row = conn.execute("SELECT kind, subject, fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
-        if row is not None and _fields(row).get("location_unobserved"):
+        if row is not None and (_fields(row).get("location_unobserved") or _fields(row).get("location_edited")):
             continue
         if not zone_verified:
             row = conn.execute("SELECT kind, subject, fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
@@ -188,6 +223,8 @@ def backfill_tracker_locations(conn) -> int:
             continue
         saved = named_place(str(fields.get("location") or "").strip())
         summary = row["summary"] or ""
+        if fields.get("location_edited"):
+            continue
         if fields.get("location_unobserved"):
             if saved or "Found at " in summary:
                 stamp_tracker_location(conn, int(row["id"]), location="")
@@ -519,8 +556,8 @@ def pokemon_log_entries(conn, species: str) -> list[dict]:
     return entries
 
 
-def delete_pokemon(conn, species: str) -> int:
-    """Remove a Pokémon from the tab, its Pokédex scan, and its own log rows."""
+def pokemon_delete_ids(conn, species: str) -> list[int]:
+    """Log rows that deleting this Pokémon removes."""
     name = (species or "").strip()
     if not name:
         raise ValueError("Choose a Pokémon to delete.")
@@ -542,6 +579,13 @@ def delete_pokemon(conn, species: str) -> int:
         if others:
             continue
         ids.append(event_id)
+    return ids
+
+
+def delete_pokemon(conn, species: str) -> int:
+    """Remove a Pokémon from the tab, its Pokédex scan, and its own log rows."""
+    ids = pokemon_delete_ids(conn, species)
+    name = species.strip()
     if ids:
         delete_events(conn, ids)
     from grabber.pokedex import ensure_pokedex_tables
@@ -558,4 +602,7 @@ def delete_pokemon(conn, species: str) -> int:
     conn.execute("DELETE FROM pokemon_free_notes WHERE species = ? COLLATE NOCASE", (name,))
     conn.execute("DELETE FROM pokemon_notes_seeded WHERE species = ? COLLATE NOCASE", (name,))
     conn.commit()
+    from grabber.pokedex import forget_move_learners
+
+    forget_move_learners(conn)
     return len(ids)

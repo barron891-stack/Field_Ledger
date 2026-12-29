@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -298,8 +299,61 @@ def wiki_pokemon_diff_reasons(conn, title: str, proposed: str) -> list[str]:
     if "{{MainGameNotice}}" in current or "{{RedactBlock}}" in current:
         reasons.append("wiki page still has main game data")
     if _normalize_wiki_text(current) != _normalize_wiki_text(proposed):
-        reasons.append("wiki page differs from the grabber draft")
+        changed = changed_wiki_parts(current, proposed)
+        if changed:
+            more = f" and {len(changed) - 8} more" if len(changed) > 8 else ""
+            reasons.append("differs in " + ", ".join(changed[:8]) + more + ".")
+        else:
+            reasons.append("wiki page differs from the grabber draft")
     return reasons
+
+
+_WIKI_FIELD_LABELS = {
+    "ndex": "No.", "name": "Name", "prev": "Neighbor pages", "next": "Neighbor pages",
+    "type1": "Type", "type2": "Type", "species": "Category",
+    "gender_m": "Gender", "gender_f": "Gender", "evolution": "Evolution",
+    "height_m": "Height", "height_ft": "Height", "weight_kg": "Weight", "weight_lbs": "Weight",
+    "ability1": "Abilities", "ability2": "Abilities", "hidden_ability": "Hidden ability",
+}
+
+
+def _wiki_parts(text: str) -> dict[str, str]:
+    parts: dict[str, list[str]] = {}
+    section, in_box = "Intro", False
+    for raw in _normalize_wiki_text(text).split("\n"):
+        line = raw.strip()
+        if not line:
+            continue
+        heading = re.fullmatch(r"(=+)\s*(.+?)\s*=+", line)
+        if heading:
+            section = heading.group(2)
+            parts.setdefault(section, [])
+            continue
+        label = section
+        if section == "Intro" and line.startswith("{{") and not line.endswith("}}"):
+            in_box = True
+            continue
+        if in_box:
+            if line == "}}":
+                in_box = False
+                continue
+            field = re.match(r"\|\s*([\w ]+?)\s*=", line)
+            if field:
+                key = field.group(1)
+                label = _WIKI_FIELD_LABELS.get(key, key.replace("_", " ").capitalize())
+        elif section == "Stats":
+            stat = re.match(r"\*\s*(EV yield|Catch rate):", line)
+            if stat:
+                label = stat.group(1)
+        parts.setdefault(label, []).append(line)
+    return {label: "\n".join(lines) for label, lines in parts.items() if lines}
+
+
+def changed_wiki_parts(current: str, proposed: str) -> list[str]:
+    """Name the infobox fields and sections that differ between two pages."""
+    old, new = _wiki_parts(current), _wiki_parts(proposed)
+    labels = list(new) + [label for label in old if label not in new]
+    return [label for label in labels if old.get(label) != new.get(label)]
 
 
 def wiki_diff_reasons(

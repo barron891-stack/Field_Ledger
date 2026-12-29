@@ -349,6 +349,7 @@ class GrabberApp:
         fill_base_thumbnails_from_quality(self.conn, self.db_path)
         backfill_editor_picture_marks(self.conn)
         confirm_session_rows(self.conn)
+        self._confirm_matching_rows()
         clean_shop_stores(self.conn)
         self._start_hotkey()
         self._start_scan_hotkeys()
@@ -417,6 +418,12 @@ class GrabberApp:
             command=self._set_app_mode,
         )
         self.view_menu.add_separator()
+        self.view_menu.add_radiobutton(
+            label="Do not save pictures",
+            variable=self.retention_var,
+            value="none",
+            command=self._set_picture_retention,
+        )
         self.view_menu.add_radiobutton(
             label="Keep pictures for 1 hour",
             variable=self.retention_var,
@@ -840,7 +847,7 @@ class GrabberApp:
         wiki_row = ttk.Frame(detail)
         wiki_row.pack(fill=X, pady=(10, 0))
         ttk.Label(wiki_row, text="Wiki page").pack(side=LEFT)
-        self.item_wiki_box = ttk.Combobox(wiki_row, textvariable=self.item_wiki_var, width=16)
+        self.item_wiki_box = ttk.Combobox(wiki_row, textvariable=self.item_wiki_var, width=16, state="disabled")
         self.item_wiki_box.pack(side=LEFT, fill=X, expand=True, padx=(6, 0))
         self.item_wiki_box.bind("<KeyRelease>", self._on_item_wiki_key)
         self.item_wiki_box.bind("<<ComboboxSelected>>", self._on_item_wiki_selected)
@@ -5023,6 +5030,18 @@ class GrabberApp:
             return
         os.startfile(path)
 
+    def _confirm_matching_rows(self, recent_seconds: int | None = None) -> tuple[int, int]:
+        from grabber.confirm_match import confirm_matching_rows, watch_holds
+
+        hold_xp, hold_battle = watch_holds(self.xp_watch)
+        return confirm_matching_rows(
+            self.conn,
+            self.db_path,
+            recent_seconds=recent_seconds,
+            hold_xp=hold_xp,
+            hold_battle_prefix=hold_battle,
+        )
+
     def _mark(self, status: str) -> None:
         ids = self.selected_ids()
         if not ids:
@@ -5030,6 +5049,7 @@ class GrabberApp:
         set_status(self.conn, ids, status)
         self.conn.commit()
         removed = 0
+        matched = 0
         if status == "confirmed":
             remember_loot_icons_for(self.conn, self.db_path, ids)
             stamp_confirmed_battle_items(self.conn, ids)
@@ -5037,13 +5057,16 @@ class GrabberApp:
             keep_item_thumbnails(self.conn, self.db_path)
             fill_base_thumbnails_from_quality(self.conn, self.db_path)
             removed = release_pictures(self.conn, self.db_path.parent / "screenshots", ids)
+            matched, extra = self._confirm_matching_rows()
+            removed += extra
         self._refresh_sheet()
         self.refresh()
         self._refresh_items_tab()
         self._refresh_pokemon_tab()
         if status == "confirmed":
+            total = len(ids) + matched
             self.status_var.set(
-                f"Confirmed {len(ids)} row" + ("s" if len(ids) != 1 else "") + f" and removed {removed} picture" + ("s." if removed != 1 else ".")
+                f"Confirmed {total} row" + ("s" if total != 1 else "") + f" and removed {removed} picture" + ("s." if removed != 1 else ".")
             )
 
     def add_note(self) -> None:
@@ -5062,7 +5085,9 @@ class GrabberApp:
             except Exception as exc:  # noqa: BLE001
                 messagebox.showerror("Screenshot failed", str(exc))
                 return
-            evidence = str(dest)
+            from grabber.screenshot import keep_log_picture
+
+            evidence = str(keep_log_picture(dest))
         detail = self.detail_var.get().strip()
         fields = {"detail": detail} if detail else {}
         if evidence:
@@ -5405,7 +5430,10 @@ class GrabberApp:
             if self.notebook.tab(self.notebook.select(), "text") == "Pokémon":
                 self._refresh_pokemon_tab()
         self._watch_caught_up = True
-        if new_ids or taken or error or xp_notes:
+        confirmed, _removed = self._confirm_matching_rows(recent_seconds=180)
+        if confirmed:
+            self._refresh_sheet()
+        if new_ids or taken or error or xp_notes or confirmed:
             self.refresh()
             message = f"Watch added {len(new_ids)} facts."
             if taken:
@@ -5414,6 +5442,9 @@ class GrabberApp:
                 message += f" Screenshot error: {error}"
             if xp_notes:
                 message = xp_notes[-1]
+            if confirmed:
+                note = f"Confirmed {confirmed} matching row" + ("s." if confirmed != 1 else ".")
+                message = f"{message} {note}" if (new_ids or taken or error or xp_notes) else note
             self.status_var.set(message)
         self.root.after(2000, self._poll)
 
@@ -5622,6 +5653,9 @@ class GrabberApp:
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             dest = self.db_path.parent / "screenshots" / f"{stamp}-hotkey.png"
             capture(dest)
+            from grabber.screenshot import keep_log_picture
+
+            dest = keep_log_picture(dest)
             typed = canonical_title(self.subject_var.get(), self.index).strip()
             subject = typed or "Screenshot"
             insert_event(
@@ -7262,6 +7296,8 @@ class GrabberApp:
     def _set_app_mode(self) -> None:
         mode = PLAYER_MODE if self.mode_var.get() == PLAYER_MODE else EDITOR_MODE
         set_setting(self.conn, "app_mode", mode)
+        if mode == EDITOR_MODE:
+            self._confirm_matching_rows()
         self._apply_app_mode()
         self.refresh()
         self._refresh_catalog_tabs()
@@ -7321,12 +7357,14 @@ class GrabberApp:
 
     def _set_picture_retention(self) -> None:
         key = self.retention_var.get()
-        if key not in {"1h", "1d", "3d"}:
+        if key not in {"none", "1h", "1d", "3d"}:
             key = "1d"
             self.retention_var.set(key)
         set_setting(self.conn, "picture_retention", key)
         removed = self._expire_player_pictures(schedule=False)
-        if player_mode(self.conn):
+        if player_mode(self.conn) and key == "none":
+            self.status_var.set(f"Player pictures are not saved. Removed {removed}.")
+        elif player_mode(self.conn):
             self.status_var.set(f"Player pictures are kept for {self._retention_label(key)}. Removed {removed}.")
 
     def _set_preserve_editor_photos(self) -> None:
@@ -7338,7 +7376,7 @@ class GrabberApp:
             self.status_var.set(f"Editor photos can expire in Player mode. Removed {removed}.")
 
     def _retention_label(self, key: str) -> str:
-        return {"1h": "1 hour", "1d": "1 day", "3d": "3 days"}.get(key, "1 day")
+        return {"none": "not saved", "1h": "1 hour", "1d": "1 day", "3d": "3 days"}.get(key, "1 day")
 
     def _apply_app_mode(self) -> None:
         player = player_mode(self.conn)

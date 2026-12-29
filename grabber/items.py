@@ -244,7 +244,11 @@ def stamp_harvest_location(conn, event_id: int) -> str:
     if not isinstance(fields, dict):
         fields = {}
     summary = row["summary"] or ""
-    cleaned = re.sub(r"\s*Found at [^.]*\.", "", summary).strip()
+    cleaned = summary
+    saved_place = str(fields.get("location") or "").strip()
+    if saved_place:
+        cleaned = cleaned.replace(f"Found at {saved_place}.", "").strip()
+    cleaned = re.sub(r"\s*Found at (?:(?:Mt|Mr|St)\.|S\.S\.|[^.])*\.", "", cleaned).strip()
     if not location:
         if fields.get("location") or cleaned != summary:
             fields.pop("location", None)
@@ -362,6 +366,9 @@ def save_item_record(
     else:
         saved_value = int(sell_value)
     saved_shops = current["shops"] if shops is None else parse_shops(shops)
+    wiki_page = (wiki_page or "").strip()
+    if wiki_page and wiki_page.casefold() != item.strip().casefold():
+        wiki_page = matched_item_wiki_page(conn, item)  # An item's wiki page is always its name.
     conn.execute(
         """
         INSERT INTO item_info (
@@ -711,7 +718,7 @@ def assign_item_wiki_pages(conn, index: dict[str, str] | None = None) -> int:
 
 
 def fill_empty_item_wiki_pages(conn, index: dict[str, str] | None = None) -> int:
-    """Assign a same-name wiki page when an item still has no wiki page saved."""
+    """Point each Items-tab item at its same-name wiki page."""
     pages = index if index is not None else title_index(conn)
     changed = 0
     for row in confirmed_item_catalog(conn, pages):
@@ -719,8 +726,6 @@ def fill_empty_item_wiki_pages(conn, index: dict[str, str] | None = None) -> int
         record = item_record(conn, item)
         saved = (record["wiki_page"] or "").strip()
         wanted = matched_item_wiki_page(conn, item, pages)
-        if saved and not (saved.casefold() == item.casefold() and saved != wanted):
-            continue
         if saved == wanted:
             continue
         save_item_record(
@@ -1295,8 +1300,14 @@ def backfill_loot_thumbnails(conn, db_path: Path) -> int:
     return filled
 
 
-def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[dict]:
-    """One summary per item from raw and confirmed XP harvests."""
+def confirmed_item_catalog(conn, index: dict[str, str] | None = None, only: set[str] | None = None) -> list[dict]:
+    """One summary per item from raw and confirmed XP harvests.
+
+    Pass casefolded names in `only` to skip the per-item details for the rest.
+    """
+    from grabber.review import declined_move_words, item_review_flags
+    from grabber.wiki_cache import item_wiki_compare
+
     grouped: dict[str, dict] = {}
     from grabber.battles import battle_item_rows
 
@@ -1411,7 +1422,9 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
             if location and location not in entry["locations"]:
                 entry["locations"].append(location)
     catalog = []
-    for entry in grouped.values():
+    for key, entry in grouped.items():
+        if only is not None and key not in only:
+            continue
         xp_values = [row["xp"] for row in entry["harvests"] if isinstance(row["xp"], int)]
         entry["harvest_count"] = len(entry["harvests"])
         entry["total_xp"] = sum(xp_values) if xp_values else 0
@@ -1439,8 +1452,6 @@ def confirmed_item_catalog(conn, index: dict[str, str] | None = None) -> list[di
         entry["found_places"] = found
         entry["first_seen_at"] = _item_first_seen(conn, entry, record, starter_names)
         entry["is_new"] = _item_is_new(entry["first_seen_at"])
-        from grabber.review import declined_move_words, item_review_flags
-        from grabber.wiki_cache import item_wiki_compare
 
         entry["review_flags"] = item_review_flags(
             entry["item"],
@@ -1559,13 +1570,48 @@ def _item_is_new(first_seen_at: str, now: datetime | None = None) -> bool:
     return current - parsed <= timedelta(hours=NEW_ITEM_HOURS)
 
 
+# Skills whose output is made at a workstation the player picks.
+CRAFTING_SKILLS = {
+    "alchemy",
+    "carpentry",
+    "catering",
+    "cooking",
+    "deco crafting",
+    "disassembly",
+    "handicraft",
+    "pokeball smithing",
+    "smelting",
+    "smithing",
+    "synthesis",
+}
+
+
+def is_crafting_row(subject: str, fields: dict) -> bool:
+    """True when this XP row's skill is a crafting skill.
+
+    Decided per row, so the same item gathered or looted elsewhere keeps its place.
+    """
+    for value in (fields.get("skill"), subject):
+        skill = " ".join(str(value or "").split()).casefold().replace("é", "e").replace("poke ball", "pokeball")
+        if skill:
+            return skill in CRAFTING_SKILLS or skill.endswith(("smithing", "crafting"))
+    return False
+
+
+def without_crafting_place(row: dict) -> str:
+    """Log text for the Items page, without the place a crafted item was made."""
+    return re.sub(r"\s*Found at (?:(?:Mt|Mr|St)\.|S\.S\.|[^.])*\.", "", row["summary"] or "").strip() if row.get("crafted") else row["summary"]
+
+
 def _harvest_location(conn, event_id: int) -> str:
-    row = conn.execute("SELECT fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
+    row = conn.execute("SELECT kind, subject, fields_json FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is not None:
         try:
             fields = json.loads(row["fields_json"] or "{}")
         except json.JSONDecodeError:
             fields = {}
+        if row["kind"] == "xp" and isinstance(fields, dict) and is_crafting_row(row["subject"], fields):
+            return ""
         if isinstance(fields, dict) and fields.get("location"):
             return str(fields["location"])
     return location_before(conn, event_id)
@@ -1616,6 +1662,7 @@ def item_log_entries(conn, item: str) -> list[dict]:
     ):
         if not _row_has_item(row, name):
             continue
+        crafted = row["kind"] == "xp" and is_crafting_row(row["subject"], _event_fields(row))
         entries.append(
             {
                 "event_id": int(row["id"]),
@@ -1624,6 +1671,7 @@ def item_log_entries(conn, item: str) -> list[dict]:
                 "subject": row["subject"],
                 "summary": row["summary"],
                 "created_at": row["created_at"],
+                "crafted": crafted,
             }
         )
     return entries
@@ -1649,7 +1697,8 @@ def item_found_record(conn, item: str, *, entries: list[dict] | None = None) -> 
         if row is None:
             continue
         fields = _event_fields(row)
-        location = str(fields.get("location") or "").strip() or _harvest_location(conn, int(row["id"]))
+        crafted = row["kind"] == "xp" and is_crafting_row(row["subject"], fields)
+        location = "" if crafted else (str(fields.get("location") or "").strip() or _harvest_location(conn, int(row["id"])))
         if row["kind"] == "battle":
             battle_loot.append(
                 {
@@ -1672,6 +1721,7 @@ def item_found_record(conn, item: str, *, entries: list[dict] | None = None) -> 
                 "xp": fields.get("amount", fields.get("xp")),
                 "quantity": quantity,
                 "location": location,
+                "crafted": crafted,
                 "harvested_at": row["created_at"] or "",
             }
         )
@@ -1737,6 +1787,8 @@ def _rename_event_item(conn, row, old: str, new: str) -> None:
         summary = rewritten
         changed = True
     if changed:
+        if row["kind"] == "battle":
+            fields["item_renamed"] = True
         update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=fields)
 
 
@@ -1760,6 +1812,20 @@ def _move_item_thumbnail(db_path: Path, old: str, new: str, thumbnail: str) -> s
 
 def rename_item(conn, db_path: Path, old: str, new: str) -> str:
     """Rename an item, and merge it when the new name is already saved."""
+    from grabber.spoilers import item_seen_in_game, mark_encountered, rename_encountered
+
+    seen = item_seen_in_game(conn, old)
+    saved = _rename_item(conn, db_path, old, new)
+    if saved != old.strip():
+        rename_encountered(conn, "item", old, saved)
+        # A merge can keep the other item's picture source, so keep visibility explicitly.
+        if seen and not item_seen_in_game(conn, saved):
+            mark_encountered(conn, "item", saved)
+        conn.commit()
+    return saved
+
+
+def _rename_item(conn, db_path: Path, old: str, new: str) -> str:
     old_name = old.strip()
     new_name = " ".join(new.split())
     if not old_name or not new_name:
@@ -1767,7 +1833,7 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
     if old_name == new_name:
         return old_name
     for row in conn.execute(
-        "SELECT id, subject, summary, fields_json FROM events WHERE kind IN ('xp', 'battle')"
+        "SELECT id, kind, subject, summary, fields_json FROM events WHERE kind IN ('xp', 'battle')"
     ):
         if _row_has_item(row, old_name):
             _rename_event_item(conn, row, old_name, new_name)
@@ -1813,6 +1879,7 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
         conn.commit()
         return new_saved
     thumbnail = _move_item_thumbnail(db_path, old_name, new_name, old_record["thumbnail"])
+    wiki_page = matched_item_wiki_page(conn, new_name) if old_record["wiki_page"] else ""
     if old_saved:
         conn.execute("DELETE FROM item_info WHERE item = ?", (old_saved,))
     if old_saved or old_record["description"] or thumbnail or old_record["shops"]:
@@ -1821,7 +1888,7 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
             new_name,
             description=old_record["description"],
             thumbnail=thumbnail,
-            wiki_page=old_record["wiki_page"],
+            wiki_page=wiki_page,
             thumbnail_source=old_record["thumbnail_source"],
             thumbnail_rank=old_record["thumbnail_rank"],
             category=old_record["category"],
@@ -1839,13 +1906,55 @@ def rename_item(conn, db_path: Path, old: str, new: str) -> str:
     return new_name
 
 
+def item_delete_plan(conn, item: str) -> tuple[list[int], list[tuple]]:
+    """Rows to delete, and shared harvest rows that keep their other drops."""
+    ids: list[int] = []
+    shared: list[tuple] = []
+    for entry in item_log_entries(conn, item):
+        event_id = int(entry["event_id"])
+        if entry["kind"] == "xp":
+            row = conn.execute(
+                "SELECT id, subject, summary, fields_json FROM events WHERE id = ?", (event_id,)
+            ).fetchone()
+            fields = _event_fields(row)
+            drops = [drop for drop in fields.get("drops") or [] if isinstance(drop, dict)]
+            kept = [drop for drop in drops if drop.get("item") and not _item_name_matches(drop.get("item"), item)]
+            if kept:
+                shared.append((row, fields, drops, kept))
+                continue
+        ids.append(event_id)
+    return ids, shared
+
+
+def _strip_item_from_row(conn, row, fields: dict, drops: list[dict], kept: list[dict]) -> None:
+    from grabber.xp_watch import _drop_sentence, apply_loot_edit
+
+    def clean(drop: dict) -> dict:
+        return {**drop, "verb": drop.get("verb") or fields.get("verb") or "gathered", "quantity": drop.get("quantity") or 1}
+
+    old_drops = [clean(drop) for drop in drops if drop.get("item")]
+    new_drops = [clean(drop) for drop in kept]
+    summary = row["summary"] or ""
+    old_loot = str(fields.get("loot") or "")
+    new_loot = " ".join(_drop_sentence(drop) for drop in new_drops)
+    if old_loot and old_loot in summary and all(str(drop["item"]) in old_loot for drop in old_drops):
+        # Swap in place so the remaining loot stays ahead of the location.
+        summary = summary.replace(old_loot, new_loot, 1)
+    fields = {**fields, "drops": old_drops}
+    updated, summary = apply_loot_edit(
+        fields, summary, new_drops, fields.get("amount"), fields.get("level"), str(fields.get("note") or "")
+    )
+    update_event(conn, int(row["id"]), subject=row["subject"], summary=summary, fields=updated)
+
+
 def delete_item(conn, db_path: Path, item: str) -> int:
-    """Remove an item and the harvest or battle rows that recorded it."""
+    """Remove an item. Rows only about it are deleted; shared harvest rows keep their other drops."""
     name = item.strip()
     if not name:
         raise ValueError("Choose an item to delete.")
-    entries = item_log_entries(conn, name)
-    ids = [entry["event_id"] for entry in entries]
+    ids, shared = item_delete_plan(conn, name)
+    for row, fields, drops, kept in shared:
+        _strip_item_from_row(conn, row, fields, drops, kept)
     if ids:
         delete_events(conn, ids)
     record = item_record(conn, name)

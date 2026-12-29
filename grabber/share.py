@@ -41,7 +41,7 @@ def write_confirmed_share(conn, out_dir: Path, sender: str = "") -> tuple[Path, 
             fields = {}
         packed_fields = {key: value for key, value in fields.items() if key not in _SHOT_KEYS}
         evidence = row["evidence"]
-        if evidence and str(evidence).lower().endswith(".png"):
+        if evidence and str(evidence).lower().endswith((".png", ".webp")):
             evidence = None
         session_file = Path(row["session_file"]).name if row["session_file"] else None
         events.append(
