@@ -19,6 +19,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from grabber.availability import normalize_place
+from grabber.battle_levels import LEVEL_FIELDS, BattleLevels, parse_plate_lines, with_level, with_plate_reader
 from grabber.store import connect, insert_event, stamp_picture_mode, update_event
 from grabber.wiki_index import canonical_title, place_title, title_index
 
@@ -107,6 +109,7 @@ _NOT_SKILL = re.compile(r"\.(?:png|jpe?g)\b|file explorer|clipchamp|visual searc
 _CLOCK = re.compile(r"\b\d{1,2}:\d{2}\s*[ap]m\b", re.IGNORECASE)
 _WEATHER = re.compile(r"weather\s*:", re.IGNORECASE)
 _PLACE = re.compile(r"^[A-Za-z][A-Za-z0-9 .'\-]{1,38}$")
+_FLOOR_HUD = re.compile(r"^(.+?)(?:\s*:\s*|\s+)(?:([FBfb])([1lI|])|([1lI|])([FBfb]))$")
 _NOT_PLACE = {
     "mining",
     "woodcutting",
@@ -245,6 +248,7 @@ Read-Region 0.00 0.04 0.18 0.92 $env:GRAB_BATTLE 'BAT|' 3
 Read-Region 0.00 0.02 0.18 0.10 $env:GRAB_HUD 'HUD|' 3
 Read-Region 0.34 0.01 0.32 0.12 $env:GRAB_AREA 'AREA|' 4
 """
+_READ_PLATES_SCRIPT = with_plate_reader(_READ_SCRIPT)
 
 
 def _number(text: str) -> int:
@@ -969,6 +973,10 @@ def parse_battle(lines: list[str]) -> list[dict]:
 
 def _clean_place(text: str) -> str | None:
     cleaned = re.sub(r"\s+", " ", text).strip(" .")
+    floor = _FLOOR_HUD.fullmatch(cleaned)
+    if floor:
+        letter = (floor.group(2) or floor.group(5) or "").upper()
+        cleaned = f"{floor.group(1)} {letter}1"
     if not _PLACE.match(cleaned):
         return None
     if cleaned.casefold() in _NOT_PLACE:
@@ -987,7 +995,7 @@ def hud_place(hud_lines: list[str]) -> str:
             continue
         hud_name = _clean_place(hud_lines[index - 1])
         if hud_name:
-            return place_title(hud_name, {})
+            return place_title(normalize_place(hud_name), {})
     return ""
 
 
@@ -1079,8 +1087,11 @@ def ocr_saved_image(path: Path, timeout: float | None = None) -> list[str]:
     return [line.strip() for line in stdout.splitlines() if line.strip()]
 
 
-def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path], Path, list[str], list[str], Path, Path]:
-    """OCR the skill banner, loot popup, combat log, and the current area name."""
+def read_toast(plates: list[dict] | None = None) -> tuple[list[str], list[str], list[str], list[str], list[Path], Path, list[str], list[str], Path, Path]:
+    """OCR the skill banner, loot popup, combat log, and the current area name.
+
+    When a list is passed, battle nameplate levels read from the same frame are added to it.
+    """
     banner = _temp_png("grabber-xp-")
     action = _temp_png("grabber-act-")
     loot = _temp_png("grabber-loot-")
@@ -1088,7 +1099,8 @@ def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path]
     hud = _temp_png("grabber-hud-")
     area = _temp_png("grabber-area-")
     completed = subprocess.run(
-        ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", _READ_SCRIPT],
+        ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+         _READ_SCRIPT if plates is None else _READ_PLATES_SCRIPT],
         capture_output=True,
         env={
             **dict(**os.environ),
@@ -1098,6 +1110,7 @@ def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path]
             "GRAB_BATTLE": str(battle),
             "GRAB_HUD": str(hud),
             "GRAB_AREA": str(area),
+            "GRAB_PLATES": str(battle.with_suffix("")) + "-plate-",
         },
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=False,
@@ -1115,6 +1128,8 @@ def read_toast() -> tuple[list[str], list[str], list[str], list[str], list[Path]
     battle_lines = [line[4:] for line in stdout.splitlines() if line.startswith("BAT|")]
     hud_lines = [line[4:] for line in stdout.splitlines() if line.startswith("HUD|")]
     area_lines = [line[5:] for line in stdout.splitlines() if line.startswith("AREA|")]
+    if plates is not None:
+        plates.extend(parse_plate_lines(stdout))
     return banner_lines, action_lines, loot_lines, battle_lines, images, battle, hud_lines, area_lines, hud, area
 
 
@@ -1305,11 +1320,18 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
             "battle_key": battle_key,
         }
         existing, old_fields = _battle_row_for_key(conn, battle_key)
+        source = event if event.get("foe_level") or not old_fields.get("foe_level") else old_fields
+        for name in LEVEL_FIELDS:
+            value = (source if name.startswith("foe") else event).get(name)
+            if value is None and not name.startswith("foe"):
+                value = old_fields.get(name)
+            if value is not None:
+                fields[name] = value
         # Re-reading a combat line must not move the original battle into a new zone.
         if old_fields.get("location_unverified") or (existing is None and not zone_verified):
             fields["location_unverified"] = True
+        summary = with_level(event["summary"], fields.get("level"))
         if existing is not None and existing["status"] == "raw":
-            summary = event["summary"]
             if old_fields.get("summary_edited"):
                 fields["summary_edited"] = True
                 summary = existing["summary"]
@@ -1335,7 +1357,7 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
             session_file=None,
             kind="battle",
             subject=subject,
-            summary=event["summary"],
+            summary=summary,
             fields=fields,
             evidence=saved,
             fingerprint=f"battle:{battle_key}",
@@ -1364,6 +1386,9 @@ def store_battles(conn, events: list[dict], image: Path | None, folder: Path, in
                 kept.add(str(fields.get("screenshot") or row["evidence"] or ""))
             elif row["evidence"]:
                 kept.add(str(row["evidence"]))
+        if saved:
+            # Re-read lines that were already reviewed do not use the new picture.
+            stale_shots.add(saved)
         for shot in stale_shots:
             if not shot:
                 continue
@@ -1765,6 +1790,7 @@ class XpTracker:
         self.battle_loot_saved = False
         self.pending_loot_image: Path | None = None
         self.last_battle_species = ""
+        self.battle_levels = BattleLevels()
         self.area = ""
         self.area_candidate = ""
         self.area_hits = 0
@@ -1971,10 +1997,14 @@ class XpTracker:
         return ("xp", parsed, images)
 
     def take_battle(
-        self, events: list[dict], battle_lines: list[str], image: Path | None
+        self, events: list[dict], battle_lines: list[str], image: Path | None,
+        plates: list[dict] | None = None,
     ) -> tuple[list[dict], Path | None]:
         """Keep the open combat log current, including later horde XP lines."""
         log_text = " ".join(battle_lines).casefold()
+        if plates is not None and not grabber_ui_text(log_text):
+            self.battle_levels.observe(battle_lines, plates)
+            events = self.battle_levels.attach(events)
         if not events:
             self.battle_misses += 1
             if image is not None:
@@ -2010,6 +2040,7 @@ class XpTracker:
                     "key": row["key"],
                     "summary": row.get("summary"),
                     "wild_seen": row.get("wild_seen") or [],
+                    "levels": [row.get("level"), row.get("foe_level"), row.get("grew_to")],
                 }
                 for row in keyed
             ],
@@ -2117,6 +2148,33 @@ def _wiki_places() -> tuple[dict[str, str], str]:
         conn.close()
 
 
+def _known_exp_bonuses() -> dict[str, int]:
+    """Each Pokémon's latest EXP bonus, learned from fights where both levels were read."""
+    from grabber.battle_exp import species_key
+    from grabber.paths import db_path as default_db_path
+
+    db_path = default_db_path()
+    if not db_path.is_file():
+        return {}
+    conn = connect(db_path, prepare=False)
+    try:
+        rows = conn.execute(
+            "SELECT subject, fields_json FROM events WHERE kind = 'battle' AND fields_json LIKE '%exp_bonus%' "
+            "ORDER BY id DESC LIMIT 200"
+        ).fetchall()
+    finally:
+        conn.close()
+    found: dict[str, int] = {}
+    for row in rows:
+        try:
+            bonus = json.loads(row["fields_json"]).get("exp_bonus")
+        except (json.JSONDecodeError, AttributeError):
+            continue
+        if isinstance(bonus, int):
+            found.setdefault(species_key(row["subject"] or ""), bonus)
+    return found
+
+
 class XpWatch:
     """Poll the popup on a background thread so the window stays responsive."""
 
@@ -2137,6 +2195,7 @@ class XpWatch:
         self._known_items = _known_battle_loot_items()
         load_known_skills()
         self._tracker.area = last_area
+        self._tracker.battle_levels.bonus.update(_known_exp_bonuses())
         self._thread = threading.Thread(target=self._run, name="xp-watch", daemon=True)
         self._thread.start()
 
@@ -2158,6 +2217,7 @@ class XpWatch:
 
     def _run(self) -> None:
         while not self._stop.is_set():
+            plates: list[dict] = []
             try:
                 (
                     banner_lines,
@@ -2170,7 +2230,7 @@ class XpWatch:
                     area_lines,
                     hud_image,
                     area_image,
-                ) = read_toast()
+                ) = read_toast(plates)
             except Exception as exc:  # noqa: BLE001 - report and keep watching
                 self._queue.put(("error", str(exc)))
                 self._stop.wait(2)
@@ -2185,7 +2245,7 @@ class XpWatch:
             if area is not None:
                 self._queue.put(area)
             fresh_battle, battle_shot = self._tracker.take_battle(
-                parse_battle(battle_lines), battle_lines, battle_image
+                parse_battle(battle_lines), battle_lines, battle_image, plates
             )
             if fresh_battle:
                 self._queue.put(("battle", fresh_battle, battle_shot))

@@ -248,7 +248,7 @@ def apply_pack_move(conn, identifier: str) -> str:
     record = move_record(conn, identifier)
     snapshot = record.get("pack_values") or {}
     if not snapshot:
-        raise ValueError("This move has no saved pack values.")
+        raise ValueError("This move has no saved imported values.")
     payload = dict(record)
     payload.update(snapshot)
     payload["wiki_page"] = record.get("wiki_page") or snapshot.get("name") or record.get("name")

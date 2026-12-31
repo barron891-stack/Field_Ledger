@@ -6,6 +6,7 @@ import json
 import re
 
 from grabber.availability import normalize_place
+from grabber.battle_levels import foe_labels, with_level
 from grabber.items import is_pokemon_center, location_before, named_place
 from grabber.store import delete_events, set_status
 
@@ -410,6 +411,8 @@ def pokemon_catalog(conn, only: str | None = None) -> list[dict]:
                     "amount": fields.get("amount"),
                     "battle_type": fields.get("battle_type") or "wild",
                     "opponents": wild,
+                    "ally_label": with_level(row["subject"] or "", fields.get("level")),
+                    "opponent_labels": foe_labels(wild, fields),
                     "location": usable_route(str(fields.get("location") or "")),
                     "logged_at": row["created_at"] or "",
                     "summary": row["summary"],

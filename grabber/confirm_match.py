@@ -44,9 +44,12 @@ def confirm_matching_rows(
     """In Editor mode, confirm raw rows that match a confirmed row and release their pictures."""
     if player_mode(conn):
         return 0, 0
+    from grabber.screenshot import release_leftover_pictures
+
+    leftover = release_leftover_pictures(conn, db_path)
     confirmed_keys, rejected_keys = _known_keys(conn)
     if not confirmed_keys:
-        return 0, 0
+        return 0, leftover
     cutoff = None
     if recent_seconds is not None:
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=recent_seconds)
@@ -73,7 +76,7 @@ def confirm_matching_rows(
             continue
         ready.append(int(row["id"]))
     if not ready:
-        return 0, 0
+        return 0, leftover
     set_status(conn, ready, "confirmed")
     conn.commit()
     from grabber.items import (
@@ -90,7 +93,24 @@ def confirm_matching_rows(
     keep_item_thumbnails(conn, db_path)
     fill_base_thumbnails_from_quality(conn, db_path)
     removed = release_pictures(conn, db_path.parent / "screenshots", ready)
-    return len(ready), removed
+    return len(ready), removed + leftover
+
+
+def will_auto_confirm(conn, event_id: int) -> bool:
+    """True when a raw row matches a confirmed row and will be confirmed without review."""
+    if player_mode(conn):
+        return False
+    row = conn.execute(
+        "SELECT kind, subject, summary, fields_json, status FROM events WHERE id = ?",
+        (event_id,),
+    ).fetchone()
+    if row is None or row["status"] != "raw":
+        return False
+    key = match_key(row["kind"], row["subject"], row["summary"], _fields(row["fields_json"]))
+    if key is None:
+        return False
+    confirmed_keys, rejected_keys = _known_keys(conn)
+    return key in confirmed_keys and key not in rejected_keys
 
 
 def match_key(kind: str, subject: str | None, summary: str | None, fields: dict) -> tuple | None:

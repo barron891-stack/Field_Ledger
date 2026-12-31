@@ -1,4 +1,4 @@
-"""Hide items, Pokémon, and moves the player has not encountered yet."""
+"""Hide items and Pokémon the player has not encountered yet."""
 
 from __future__ import annotations
 
@@ -212,7 +212,7 @@ def is_spoiler(conn, kind: str, name: str, record: dict | None = None) -> bool:
     if not label:
         return False
     if group == "move":
-        return not move_known(conn, record or {"name": label})
+        return False
     if group == "item":
         return not item_seen_in_game(conn, label)
     if group == "skill":
@@ -226,6 +226,10 @@ def item_seen_in_game(conn, name: str) -> bool:
     if not label:
         return False
     if is_encountered(conn, "item", label):
+        return True
+    from grabber.shop_stock import is_shop_catalog_item
+
+    if is_shop_catalog_item(label):
         return True
     row = conn.execute(
         """
@@ -269,9 +273,8 @@ def visible_skill(conn, name: str) -> bool:
 
 
 def visible_move(conn, record: dict) -> bool:
-    if not hide_unseen(conn):
-        return True
-    return move_known(conn, record)
+    """Move lists stay visible. Spoilers only keep the Items and Pokémon tabs short."""
+    return True
 
 
 def move_known(conn, record: dict) -> bool:
@@ -296,10 +299,7 @@ def backfill_spoilers(conn) -> int:
     for row in conn.execute("SELECT species FROM pokedex_info"):
         tag_spoiler(conn, "pokemon", row["species"], "catalog")
     clear_skill_spoilers(conn)
-    from grabber.moves import move_catalog
-
-    for record in move_catalog(conn):
-        tag_spoiler(conn, "move", record.get("name") or record.get("identifier") or "", "catalog")
+    clear_move_spoilers(conn)
     conn.commit()
     after = conn.execute("SELECT COUNT(*) FROM spoiler_tags").fetchone()[0]
     return max(0, after - before)
@@ -309,6 +309,13 @@ def clear_skill_spoilers(conn) -> None:
     """Drop skill spoiler tags. Skills are public in the game and on the official site."""
     ensure_spoiler_tables(conn)
     conn.execute("DELETE FROM spoiler_tags WHERE kind = 'skill'")
+    connection_state(conn).pop("spoiler_sets", None)
+
+
+def clear_move_spoilers(conn) -> None:
+    """Drop move spoiler tags. Move Sets stay visible."""
+    ensure_spoiler_tables(conn)
+    conn.execute("DELETE FROM spoiler_tags WHERE kind = 'move'")
     connection_state(conn).pop("spoiler_sets", None)
 
 

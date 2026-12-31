@@ -14,7 +14,7 @@
       {
         id: "readme",
         label: "Open readme",
-        note: "Opens README.txt for this grabber install.\n\nThe readme covers first-time setup, watch and loot-popup timing, scans, wiki login, and the Log, Items, Skills, Crafting, Pokémon, Shunting, Move Sets, Abilities, and Drafts tabs.",
+        note: "Opens README.txt for this grabber install.\n\nThe readme covers first-time setup, watch and loot-popup timing, scans, wiki login, and the Log, Items, Skills, Crafting, Pokémon, Training, Map, Shunting, Move Sets, Abilities, and Drafts tabs.",
       },
       {
         id: "updates",
@@ -36,12 +36,12 @@
       {
         id: "player",
         label: "Player mode",
-        note: "Switch to Player mode to use Journal Mode or Wiki Mode. The Player or Editor button at the top right opens the same choice. Player mode keeps new log rows raw, hides confirm and draft tools, and removes log pictures after the keep time. Harvest items, battle loot, and Pokémon still show from those raw rows.\n\nJournal Mode shows only items, Pokémon, and moves you have encountered. Starter-pack samples stay hidden until you meet them. Skills and Crafting stay visible. Wiki Mode can show starter, pack, and wiki data you have never seen. Journal Mode keeps Hide Spoilers on.",
+        note: "Switch to Player mode to use Journal Mode or Wiki Mode. The Player or Editor button at the top right opens the same choice. Player mode keeps new log rows raw, hides confirm and draft tools, and removes log pictures after the keep time. Harvest items, battle loot, and Pokémon still show from those raw rows.\n\nJournal Mode shows only items and Pokémon you have encountered. Starter-pack samples stay hidden until you meet them. Skills, Crafting, Move Sets, and Abilities stay visible. Wiki Mode can show starter, pack, and wiki data you have never seen. Journal Mode keeps Hide Spoilers on.",
       },
       {
         id: "spoilers",
         label: "Hide Spoilers",
-        note: "Hide Spoilers starts on. It hides items, Pokémon, and moves you have not encountered yet. Skills and Crafting stay visible.\n\nAfter you meet one in game, it can stay visible. Turn this off in Wiki Mode or Editor mode if you want to browse imported data you have not seen.",
+        note: "Hide Spoilers starts on. It hides items and Pokémon you have not encountered yet on the Items and Pokémon tabs. Other tabs stay visible.\n\nAfter you meet one in game, it can stay visible. Turn this off in Wiki Mode or Editor mode if you want to browse imported data you have not seen.",
       },
       {
         id: "retention",
@@ -95,7 +95,7 @@
       {
         id: "import",
         label: "Import from Wiki",
-        note: "Pulls wiki records into the grabber for Items, Pokémon, Skills, and Move Sets. You choose which of those catalogs to import. You can keep browsing while it runs. The installer does not ship those catalogs, sprites, or game text.\n\nItem and skill imports also download a missing icon from the wiki. Imported items, Pokémon, and moves stay hidden until you encounter them if Hide Spoilers or Journal Mode is on. Skills and Crafting stay visible.",
+        note: "Pulls wiki records into the grabber for Items, Pokémon, Skills, and Move Sets. You choose which of those catalogs to import. You can keep browsing while it runs. The installer does not ship those catalogs, sprites, or game text.\n\nItem and skill imports also download a missing icon from the wiki. Imported items and Pokémon stay hidden until you encounter them if Hide Spoilers or Journal Mode is on. Skills, Crafting, Move Sets, and Abilities stay visible.",
       },
       {
         id: "publish",
@@ -265,6 +265,34 @@
     setupDetail: document.getElementById("setup-detail"),
   };
 
+  let mapReady = null;
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error("The map could not be loaded."));
+      document.body.appendChild(script);
+    });
+  }
+  function ensureMapReady() {
+    if (window.FieldLedgerMap) return Promise.resolve();
+    if (!mapReady) {
+      mapReady = (async () => {
+        const view = document.getElementById("view-map");
+        if (view && !view.querySelector(".browse")) view.innerHTML = `<p class="muted">Loading map…</p>`;
+        await loadScript("map/data.js");
+        await loadScript("map/edits.js");
+        await loadScript("map/outline.js");
+        await loadScript("js/map.js");
+      })().catch((error) => {
+        mapReady = null;
+        throw error;
+      });
+    }
+    return mapReady;
+  }
+
   async function showView(name, options) {
     if (compactLookup() && name === "drafts") name = "dashboard";
     if (!(options && options.keepBack)) state.backStack = [];
@@ -276,11 +304,24 @@
     document.querySelectorAll("#nav button").forEach((node) => {
       node.classList.toggle("active", node.dataset.view === name);
     });
-    document.querySelector(".app").classList.toggle("no-rail", name === "logs");
+    document.querySelector(".app").classList.toggle("no-rail", name === "logs" || name === "training" || name === "map");
     if (name === "dashboard") {
       document.getElementById("view-dashboard").classList.add("active");
       await loadSetup();
       applyCompactChrome();
+      return;
+    }
+    if (name === "training") {
+      document.getElementById("view-training").classList.add("active");
+      applyCompactChrome();
+      await FieldLedgerTraining.open(state.status?.revision);
+      return;
+    }
+    if (name === "map") {
+      document.getElementById("view-map").classList.add("active");
+      applyCompactChrome();
+      await ensureMapReady();
+      FieldLedgerMap.open();
       return;
     }
     if (!(options && options.keepSearch)) state.tabSearch = "";
@@ -306,6 +347,8 @@
   }
 
   function currentPlace() {
+    if (state.view === "training") return { view: "training", label: "Training" };
+    if (state.view === "map") return { view: "map", label: "Map" };
     if (state.view === "dashboard" || !state.shownRecord || state.shownRecord.view !== state.view) return null;
     return { ...state.shownRecord, search: state.tabSearch, grid: els.browseGrid.scrollTop, detail: els.browseDetail.scrollTop };
   }
@@ -327,6 +370,14 @@
     const place = state.backStack.pop();
     paintBack();
     if (!place) return;
+    if (place.view === "training") {
+      await showView("training", { keepBack: true });
+      return;
+    }
+    if (place.view === "map") {
+      await showView("map", { keepBack: true });
+      return;
+    }
     if (place.view === "logs") {
       await openLoggedEvent(place.name, true);
       return;
@@ -1113,7 +1164,7 @@
     } else if (current === "battles") {
       const rows = (detail.battles || []).map((row) => ({
         id: row.id,
-        cells: [row.ally, row.amount, (row.opponents || []).join(", "), row.location, shortWhen(row.logged_at)],
+        cells: [row.ally_label || row.ally, row.amount, (row.opponent_labels || row.opponents || []).join(", "), row.location, shortWhen(row.logged_at)],
       }));
       body = rows.length ? detailTable(["Your Pokémon", "Exp.", "Wild Pokémon", "Route", "Logged at"], rows, (row) => row.id ? `data-open-log="${escapeHtml(row.id)}"` : "") : `<p class="muted">No wild battles logged yet.</p>`;
     } else {
@@ -1883,6 +1934,11 @@
   }
 
   async function loadBrowse(view, live = false) {
+    if (view === "training") return FieldLedgerTraining.open(state.status?.revision);
+    if (view === "map") {
+      await ensureMapReady();
+      return FieldLedgerMap.open();
+    }
     resetLookupFilters();
     const request = ++state.browseRequest;
     const revision = state.status?.revision;
@@ -1895,8 +1951,8 @@
       crafting: ["Crafting", "Recipes, materials, XP, and plant growth"],
       pokemon: ["Pokémon", "Species saved in the local Pokédex"],
       shunting: ["Shunting", "Shiny hunts you start yourself"],
-      moves: ["Move Sets", "Saved moves from the game pack and edits"],
-      abilities: ["Abilities", "Ability names from the game pack and Pokédex"],
+      moves: ["Move Sets", "Saved moves and edits"],
+      abilities: ["Abilities", "Ability names from the Pokédex"],
       drafts: ["Drafts", "Pages the grabber can already name"],
     };
     const [title, meta] = titles[view] || ["Browse", ""];
@@ -3384,7 +3440,7 @@
     }
     state.selected = detail.identifier || detail.name;
     const contact = detail.contact === true ? "Yes" : detail.contact === false ? "No" : "—";
-    const pack = (detail.pack_diff || []).length ? ` Game pack differs: ${(detail.pack_diff || []).join(", ")}.` : "";
+    const pack = (detail.pack_diff || []).length ? ` Saved values differ: ${(detail.pack_diff || []).join(", ")}.` : "";
     if (compactLookup()) {
       els.browseDetail.innerHTML = `
       <h2>${escapeHtml(detail.name)}</h2>
@@ -3698,7 +3754,7 @@
       ${live ? "" : `<p class="muted">Preview can browse. Actions run in the grabber window.</p>`}
       <div class="mode-choice">
         ${choice("Editor Mode", "Confirm, Reject, Drafts, and Publish wiki changes.", { mode: "editor" }, !player)}
-        ${choice("Journal Mode", "Player mode. Shows only items, Pokémon, and moves you have encountered.", { mode: "player", player_view: "journal" }, player && !wiki)}
+        ${choice("Journal Mode", "Player mode. Shows only items and Pokémon you have encountered.", { mode: "player", player_view: "journal" }, player && !wiki)}
         ${choice("Wiki Mode", "Player mode. Can show starter, pack, and wiki data you have never seen.", { mode: "player", player_view: "wiki" }, player && wiki)}
       </div>
       <div class="action-row"><button type="button" data-close-modal="1">Close</button></div>
@@ -4038,7 +4094,7 @@
       </div>
       <div class="action-row">
         <button class="primary" type="button" data-save-move-full="${escapeHtml(record.identifier || name)}">Save</button>
-        ${record.pack_values ? `<button type="button" data-restore-move="${escapeHtml(record.identifier || name)}">Use pack values</button>` : ""}
+        ${record.pack_values ? `<button type="button" data-restore-move="${escapeHtml(record.identifier || name)}">Use imported values</button>` : ""}
         <button type="button" data-close-modal="1">Cancel</button>
       </div>
     `);
@@ -4185,6 +4241,16 @@
     }
     if (event.target.closest("#publish-pill")) {
       runAction("publish_preview").catch((error) => showError(error.message));
+      return;
+    }
+    const reportBug = event.target.closest("#report-bug");
+    if (reportBug) {
+      event.preventDefault();
+      if (window.pywebview && window.pywebview.api) {
+        runAction("open_bug_report").catch((error) => showError(error.message));
+      } else {
+        window.open(reportBug.href, "_blank", "noopener,noreferrer");
+      }
       return;
     }
     if (event.target.closest("[data-close-modal]")) {
@@ -5472,13 +5538,14 @@
       loadBrowse("items", true).catch((error) => setText("footer-status", error.message || "Could not refresh new items"));
     }, 30 * 60 * 1000);
     setInterval(async () => {
-      if (polling) return;
+      if (polling || document.hidden) return;
       polling = true;
       try {
         const status = await GrabberApi.call("get_status");
         renderStatus(status);
         maybeShowLootNotice(status);
-        if (!state.busy && state.view !== "dashboard" && state.browseRevision !== null && state.browseRevision !== status.revision) {
+        if (state.view === "training") await FieldLedgerTraining.refresh(status.revision);
+        else if (state.view !== "map" && !state.busy && state.view !== "dashboard" && state.browseRevision !== null && state.browseRevision !== status.revision) {
           await loadBrowse(state.view, true);
         }
         if (window.GrabberTour) GrabberTour.refresh();

@@ -24,6 +24,36 @@ class GrabberApi:
     def list_items(self, options: dict | None = None) -> list[dict]:
         return self._session.list_items(options)
 
+    def list_shop_inventory(self, options: dict | None = None) -> dict:
+        return self._session.list_shop_inventory(options)
+
+    def list_map_notes(self, options: dict | None = None) -> dict:
+        return self._session.list_map_notes(options)
+
+    def save_map_note(self, options: dict | None = None) -> dict:
+        return self._session.save_map_note(options)
+
+    def delete_map_note(self, options: dict | None = None) -> dict:
+        return self._session.delete_map_note(options)
+
+    def list_map_pins(self, options: dict | None = None) -> dict:
+        return self._session.list_map_pins(options)
+
+    def save_map_pin(self, options: dict | None = None) -> dict:
+        return self._session.save_map_pin(options)
+
+    def delete_map_pin(self, options: dict | None = None) -> dict:
+        return self._session.delete_map_pin(options)
+
+    def list_map_traces(self, options: dict | None = None) -> dict:
+        return self._session.list_map_traces(options)
+
+    def save_map_trace(self, options: dict | None = None) -> dict:
+        return self._session.save_map_trace(options)
+
+    def delete_map_trace(self, options: dict | None = None) -> dict:
+        return self._session.delete_map_trace(options)
+
     def get_item(self, name: str) -> dict:
         return self._session.get_item(name)
 
@@ -62,6 +92,15 @@ class GrabberApi:
 
     def delete_pokemon_note(self, options: dict | None = None) -> dict:
         return web_actions.delete_pokemon_note(self._session, options)
+
+    def list_training(self, options: dict | None = None) -> dict:
+        return self._session.list_training(options)
+
+    def get_training(self, options: dict | None = None) -> dict:
+        return self._session.get_training(options)
+
+    def save_training(self, options: dict | None = None) -> dict:
+        return self._session.save_training(options)
 
     def list_shunts(self, options: dict | None = None) -> list[dict]:
         return self._session.list_shunts(options)
@@ -160,6 +199,9 @@ class GrabberApi:
 
     def open_readme(self, options: dict | None = None) -> dict:
         return web_actions.open_readme(self._session, options)
+
+    def open_bug_report(self, options: dict | None = None) -> dict:
+        return web_actions.open_bug_report(self._session, options)
 
     def check_updates(self, options: dict | None = None) -> dict:
         return web_actions.check_updates(self._session, options)

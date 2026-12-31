@@ -42,7 +42,7 @@ TOUR_STEPS = (
         "body": (
             "File: Opens the data folder, the harvest spreadsheet, and the readme, checks for updates, and restarts the tool.\n"
             "View: Switches dark mode, Player mode with Journal Mode or Wiki Mode, and Editor mode.\n"
-            "Client: Rescans the game files and exports packs.\n"
+            "Client: Rescans the client files and exports packs.\n"
             "Wiki: Updates page titles, imports wiki records, publishes ready pages, and saves your wiki login.\n"
             "Hotkeys: Lists Screenshot, Item scan, and Pokédex scan. Open one and choose Rebind to set a new shortcut.\n"
             "The window keeps the size and place you last used."
@@ -50,7 +50,7 @@ TOUR_STEPS = (
         "player_body": (
             "File: Opens the data folder, the harvest spreadsheet, and the readme, checks for updates, and restarts the tool.\n"
             "View: Switches dark mode, Player mode with Journal Mode or Wiki Mode, Editor mode, and how long pictures are kept.\n"
-            "Client: Rescans the game files and exports packs.\n"
+            "Client: Rescans the client files and exports packs.\n"
             "Wiki: Updates the wiki page titles and imports wiki records.\n"
             "Hotkeys: Lists Screenshot, Item scan, and Pokédex scan. Open one and choose Rebind to set a new shortcut.\n"
             "The window keeps the size and place you last used."
@@ -63,7 +63,7 @@ TOUR_STEPS = (
         "body": (
             "The Editor or Player button at the top right opens Editor Mode, Journal Mode, or Wiki Mode. View on the Dashboard has the same choice. The choice is remembered.\n"
             "Player mode: Opens Journal Mode or Wiki Mode. Keeps new log rows raw, hides confirm and draft tools, and removes log pictures after 1 hour, 1 day, or 3 days, or does not save them.\n"
-            "Journal Mode: Shows only items, Pokémon, and moves you have encountered, including hiding starter-pack samples until you meet them. Skills and Crafting stay visible.\n"
+            "Journal Mode: Shows only items and Pokémon you have encountered, including hiding starter-pack samples until you meet them. Skills, Crafting, Move Sets, and Abilities stay visible.\n"
             "Wiki Mode: Can show starter, pack, and wiki data you have never seen.\n"
             "Preserve editor photos starts checked, so Player mode leaves pictures saved in Editor mode.\n"
             "Editor mode: Keeps Confirm, Drafts, and Publish wiki changes.\n"
@@ -75,7 +75,7 @@ TOUR_STEPS = (
     {
         "title": "Hide Spoilers",
         "body": (
-            "Hide Spoilers starts on. It hides items, Pokémon, and moves you have not encountered yet. Skills and Crafting stay visible. "
+            "Hide Spoilers starts on. It hides items and Pokémon you have not encountered yet on the Items and Pokémon tabs. Other tabs stay visible. "
             "After you meet one in game, it can stay visible. Journal Mode keeps this on. "
             "Turn it off in Wiki Mode or Editor mode if you want to browse imported data you have not seen."
         ),
@@ -266,9 +266,9 @@ TOUR_STEPS = (
     {
         "title": "Pokédex scan",
         "body": (
-            "Client → Import Pokédex from game pack fills stats, moves, and evolutions from the installed game files through #649. "
-            "Client → Import items from game pack fills legitimate item names, descriptions, sell values, and sprites. "
-            "Client → Import moves from game pack fills move stats and descriptions. "
+            "Client → Import Pokédex fills stats, moves, and evolutions through #649. "
+            "Client → Import items fills legitimate item names, descriptions, sell values, and sprites. "
+            "Client → Import moves fills move stats and descriptions. "
             "Click Pokédex scan, or press Alt+2, open a Pokémon's details in the game, and switch Stats & Abilities, Moveset, and Evolution. "
             "The scan saves the stats, moves, and evolution. The grabber adds the six scanned base stats for the total. The Pokémon tab lists each of those fields on its own line. Edit Pokédex, or double-click the Pokédex details, to correct a missed or misread field. Check all entries for errors, or Check for Errors, can correct a misspelled move without opening the full editor."
         ),
@@ -278,7 +278,7 @@ TOUR_STEPS = (
     {
         "title": "Move Sets tab",
         "body": (
-            "The Move Sets tab lists described moves imported from the game pack, with type, power, accuracy, PP, and wiki status. Moves with no description are kept in moves-without-descriptions.json. Hide Spoilers and Journal Mode show a move after you encounter a Pokémon that learns it. Wiki → Import from Wiki can fill move details from wiki pages and Pokémon learnsets. "
+            "The Move Sets tab lists described saved moves, with type, power, accuracy, PP, and wiki status. Moves with no description are kept in moves-without-descriptions.json. Hide Spoilers and Journal Mode show a move after you encounter a Pokémon that learns it. Wiki → Import from Wiki can fill move details from wiki pages and Pokémon learnsets. "
             "Search, type, and category filters make the list easier to sort before a wiki upload. "
             "Edit move can correct a field after a game change. Check all entries for errors checks every move. "
             "Check for Errors checks only the selected move. Preview wiki page shows the MoveInfobox draft. "

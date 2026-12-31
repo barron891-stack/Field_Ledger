@@ -1,0 +1,47 @@
+.train-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; margin-top: 12px; flex: 1; min-height: 0; }
+.train-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.train-side input, .train-form input { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #0b1422; color: var(--text); min-width: 0; }
+.train-list { overflow: auto; flex: 1; min-height: 0; padding-right: 4px; }
+.train-list h3 { margin: 12px 4px 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.train-item { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--text); text-align: left; font-size: 14px; }
+.train-item small { color: var(--muted); white-space: nowrap; }
+.train-item:hover { background: rgba(61, 220, 132, 0.08); }
+.train-item.active { background: rgba(224, 180, 74, 0.12); border-color: var(--gold-dim); }
+.train-hint { margin: 12px 4px; }
+.train-main { overflow: auto; min-height: 0; padding-right: 6px; container-type: inline-size; }
+.train-head h2 { margin: 0; }
+.train-head .meta { align-items: center; }
+.train-evo { margin: 8px 0 0; font-size: 13px; }
+.train-main h3 { margin: 20px 0 8px; font-size: 14px; }
+.train-actions { display: flex; gap: 6px; margin-top: 8px; }
+.train-bar { height: 6px; border-radius: 3px; background: #1b2a40; overflow: hidden; margin: 4px 0 6px; }
+.train-bar i { display: block; height: 100%; background: var(--blue); }
+.train-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
+.train-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.train-form input { width: 130px; }
+.train-form input[name="to_next"] { width: 200px; }
+.train-form button { height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #122033; color: var(--text); font-size: 13px; }
+.train-form button.primary { background: rgba(61, 220, 132, 0.16); color: var(--green); border-color: rgba(61, 220, 132, 0.35); }
+.train-note { font-size: 14px; max-width: 640px; }
+.train-error { color: var(--danger); font-size: 13px; }
+.train-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 24px; }
+@container (min-width: 1000px) { .train-main:not(.no-plan) .train-cols { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); } }
+.train-main.no-plan .train-cols { max-width: 640px; }
+.train-advice { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.train-advice section { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); }
+.train-advice h4 { margin: 8px 0 6px; font-size: 16px; }
+.train-advice p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.train-scroll { overflow-x: auto; }
+.train-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.train-table th, .train-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.train-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.train-table tr.mark td { background: rgba(90, 167, 255, 0.08); }
+.train-table .good { color: var(--green); }
+.train-table .bad { color: var(--danger); }
+.train-stats { display: grid; grid-template-columns: 64px 36px minmax(0, 1fr); gap: 6px 8px; align-items: center; font-size: 13px; margin-bottom: 12px; }
+.train-stats span { color: var(--muted); }
+.train-stats .train-bar { margin: 0; }
+.train-stats .train-bar i { background: var(--green-dim); }
+@media (max-width: 800px) {
+  .train-body { grid-template-columns: 1fr; grid-template-rows: 180px minmax(0, 1fr); }
+}

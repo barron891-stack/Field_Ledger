@@ -25,7 +25,7 @@ from grabber.moves import move_catalog, move_record
 from grabber.review import move_review_flags
 from grabber.skills import item_skill_unlocks
 from grabber.paths import data_dir
-from grabber.spoilers import is_spoiler, move_known
+from grabber.spoilers import is_spoiler
 from grabber.review import clean_description, declined_move_words, item_review_flags
 from grabber.wiki_auth import load_login, reserved_account, wiki_account
 from grabber.wiki_cache import cached_item, refresh_item_snapshots, wiki_item_status, wiki_move_status
@@ -361,18 +361,8 @@ def _plan_spoilers(conn, plan: dict) -> dict[str, list[str]]:
         is_spoiler(conn, "skill", record.get("skill") or "") for record in skill_draft_records(conn)
     ):
         spoilers["skills_updates"] = list(plan.get("skills_updates") or [])
-    move_titles = {}
-    for record in move_catalog(conn):
-        title = record.get("wiki_page") or record.get("name") or ""
-        move_titles[title.casefold()] = record
-        move_titles[(record.get("name") or "").casefold()] = record
     for key in ("move_creates", "move_updates"):
-        held = []
-        for title in plan.get(key) or []:
-            record = move_titles.get(title.casefold()) or {"name": title}
-            if not move_known(conn, record):
-                held.append(title)
-        spoilers[key] = held
+        spoilers[key] = []
     return spoilers
 
 

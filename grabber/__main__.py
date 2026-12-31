@@ -28,9 +28,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", help="Export folder")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("scan", help="Read logs and the encounter tracker")
-    sub.add_parser("import-pokedex", help="Import Pokédex data from the installed game pack")
-    sub.add_parser("import-items", help="Import legitimate items and sprites from the installed game pack")
-    sub.add_parser("import-moves", help="Import move stats and descriptions from the installed game pack")
+    sub.add_parser("import-pokedex", help="Import Pokédex data")
+    sub.add_parser("import-items", help="Import legitimate items and sprites")
+    sub.add_parser("import-moves", help="Import move stats and descriptions")
     saved_dex = sub.add_parser("import-pokedex-file", help="Import Pokédex data from a saved JSON file")
     saved_dex.add_argument("path", help="JSON file of Pokédex records")
     sub.add_parser("pages", help="Download the wiki's page titles into the local database")
@@ -205,6 +205,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             while True:
                 new_ids = watch_once(conn, client)
+                plates: list[dict] = []
                 try:
                     (
                         banner_lines,
@@ -217,7 +218,7 @@ def main(argv: list[str] | None = None) -> None:
                         area_lines,
                         hud_image,
                         area_image,
-                    ) = read_toast()
+                    ) = read_toast(plates)
                     seen = parse_area(hud_lines, area_lines)
                     if seen is not None:
                         seen["area"] = place_title(seen["area"], title_index(conn))
@@ -229,7 +230,7 @@ def main(argv: list[str] | None = None) -> None:
                         ):
                             print(area_parsed["summary"])
                     fresh_battle, battle_shot = tracker.take_battle(
-                        parse_battle(battle_lines), battle_lines, battle_image
+                        parse_battle(battle_lines), battle_lines, battle_image, plates
                     )
                     saved_ids = store_battles(
                         conn, fresh_battle, battle_shot, db_path.parent / "screenshots", title_index(conn)

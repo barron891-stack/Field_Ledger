@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Field Ledger · PF Map</title>
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="stylesheet" href="css/site.css?v=1b222e5018">
+</head>
+<body>
+  <header class="site-top">
+    <a class="site-brand" href="index.html">
+      <img src="logo.png" alt="">
+      <div><strong>PF Map</strong><span>Field Ledger</span></div>
+    </a>
+    <nav class="site-nav">
+      <a href="index.html">Home</a>
+      <a href="map.html">Map</a>
+      <a href="training.html">Training</a>
+      <a class="active" href="ledger.html">Field Ledger</a>
+      <a href="wiki.html">Wiki</a>
+      <a href="contact.html">Contact me</a>
+    </nav>
+  </header>
+  <main class="site-main">
+    <article class="showcase wide">
+      <h1>Field Ledger</h1>
+      <p>Field Ledger is an unofficial Windows tool for PokéForce players and wiki editors. It reads your own game client and turns play into local notes. Players can keep a journal of items, Pokémon, skills, harvests, and battles. Editors can review those notes, preview wiki drafts, and publish ready pages under their own wiki account.</p>
+      <p>Field Ledger is free to use. It is not an official PokéForce program, and it never publishes wiki edits on its own.</p>
+      <p>The Johto map and training calculator are also on this site. Logs, hunt counts, notes, dropped markers, and traces stay in the desktop app.</p>
+
+      <h2>Download</h2>
+      <p>Download the Windows installer from GitHub. The installer does not need Python. Windows 10 or later is required. Field Ledger uses Windows OCR and the PokéForce client folder.</p>
+      <ul class="link-list">
+        <li><a href="https://github.com/barron891-stack/Field_Ledger/releases/latest">Latest installer, FieldLedgerSetup.exe</a></li>
+        <li><a href="https://github.com/barron891-stack/Field_Ledger">Field Ledger on GitHub</a></li>
+        <li><a href="https://www.youtube.com/watch?v=eq2SGQgKwbo">Video showcase on YouTube</a></li>
+        <li><a href="https://pokeforce.fandom.com/wiki/Field_Ledger">Field Ledger on the PokeForce wiki</a></li>
+        <li><a href="map.html">Johto map</a> and <a href="training.html">training calculator</a></li>
+        <li><a href="https://github.com/barron891-stack/Field_Ledger/issues">Bug reports on GitHub</a></li>
+      </ul>
+      <a class="button-link" href="https://github.com/barron891-stack/Field_Ledger/releases/latest">Download the latest installer</a>
+
+      <h2>Install</h2>
+      <ol>
+        <li>Download <code>FieldLedgerSetup.exe</code> from the latest GitHub release.</li>
+        <li>Run the installer. It installs for the current Windows user.</li>
+        <li>Leave Create a desktop shortcut checked if you want one.</li>
+        <li>Finish the installer. You can open Field Ledger when setup ends.</li>
+        <li>Open Field Ledger from the Start menu or the desktop.</li>
+      </ol>
+      <p>The installed app keeps its database, pictures, and exports in <code>%LOCALAPPDATA%\Field Ledger\</code>. If an older install already saved data under <code>%LOCALAPPDATA%\PokeForce Wiki Grabber\</code>, Field Ledger moves that folder the first time it opens. Uninstalling the app leaves the data folder in place.</p>
+      <p>A new install starts with the map and shop lists. Use Wiki → Import from Wiki to fill the Items, Pokémon, Skills, and Move Sets catalogs from the wiki. Imported rows are not marked as encountered.</p>
+
+      <h2>First launch</h2>
+      <ol>
+        <li>Open PokéForce Settings, choose Gameplay, and set Loot popup duration to about 1.7 seconds. A time from 1.5 to 2 seconds lets Field Ledger read the loot popup and keeps that loot from being saved with the next action. The game default is 9.2 seconds.</li>
+        <li>Open Field Ledger and leave Watch while playing checked.</li>
+        <li>Use Wiki → Import from Wiki if you want the catalogs filled from the wiki.</li>
+        <li>Leave Hide Spoilers on if you do not want unseen items, Pokémon, or moves shown yet. Skills stay visible.</li>
+        <li>Play normally with the Field Ledger window open. New map loads, area names, tracker changes, skill XP, loot, failed harvests, and combat-log lines are saved on their own.</li>
+      </ol>
+
+      <h2>What Field Ledger records</h2>
+      <p>Field Ledger uses files the game already writes for map loads and the in-game shiny tracker. While the window is open it can also read area names, skill XP banners, loot popups, failed-harvest sentences, the left combat log, item tooltips, the selected shop item during an item scan, the open skills panel during a skill scan, and the open Pokédex details screen during a Pokédex scan.</p>
+      <p>A shop scan saves that store and the buy cost charged there. A skill scan saves the skill's general info and the unlocks currently on screen. A Pokédex scan saves the type, stats, moves, and evolution currently on screen.</p>
+
+      <h2>For players</h2>
+      <ul>
+        <li>Keep a local journal of harvests, items, Pokémon encounters, skills, and battle loot.</li>
+        <li>Use Journal Mode to see only items, Pokémon, and moves you have encountered yourself.</li>
+        <li>Use Wiki Mode to browse imported wiki data you have not met yet.</li>
+        <li>Open the harvest spreadsheet for average XP, harvest counts, and failure notes.</li>
+        <li>Filter Pokémon by route, type, or stolen battle loot.</li>
+        <li>Check a selected item for harvest locations and Average XP/hr.</li>
+        <li>Use Compact Wheel to keep a small searchable window above the game.</li>
+      </ul>
+      <p>Players do not need a wiki account to use Field Ledger.</p>
+
+      <h2>Map, Training, and Shunting</h2>
+      <p>The Map tab shows the Johto overworld and interiors. Drag to move and scroll to zoom. Search for an NPC, place, or Pokémon. Filter by time of day and blockage level. Click a marker or encounter zone for details. Encounter outlines follow the spawn tiles for that area, such as tall grass, dust tiles with small rocks, rocky ground, sand, mud, and cave floor tiles with brown rocks. Click a shop clerk for that store's inventory. Double-click an entrance to go inside.</p>
+      <p>The shipped map includes markers, trees, rock and tree blockages, NPCs, quest givers, trainers, taxis, job boards, entrances, and encounter zones. Add note, Add marker, and Trace area stay on that computer.</p>
+      <p>The Training tab plans the next levels for a Pokémon. The public training calculator uses levels you enter. The Shunting tab keeps shiny-hunt counts from the in-game tracker.</p>
+      <p><a href="map.html">Open the map</a> · <a href="training.html">Open the training calculator</a></p>
+
+      <h2>For wiki editors</h2>
+      <p>After you review the saved notes, Field Ledger can preview wiki drafts for item, shop, location, Pokémon, skill, and move pages. Publish wiki changes lists ready pages and publishes only the pages you check, as the signed-in editor.</p>
+      <ol>
+        <li>Sign in on the wiki in a browser.</li>
+        <li>Open <a href="https://pokeforce.fandom.com/wiki/Special:BotPasswords">Special:BotPasswords</a>.</li>
+        <li>Create a bot password named Grabber.</li>
+        <li>In Field Ledger, use Wiki → Wiki login and enter the generated username and password. The username looks like YourName@Grabber.</li>
+        <li>Review the drafts, then publish the pages you want to send.</li>
+      </ol>
+      <p>Fandom does not accept a Google password or a normal wiki password in Field Ledger. The bot password stays on that computer, and Field Ledger never shows it.</p>
+
+      <h2>Sending logs</h2>
+      <p>Players and editors can send confirmed rows to the wiki admin at BarronDevWorks@gmail.com.</p>
+      <ol>
+        <li>Open Wiki → Send confirmed logs.</li>
+        <li>Enter a name.</li>
+        <li>Use Send to write the zip and open an email draft, or use Copy email and attach the zip from another mail app.</li>
+      </ol>
+      <p>The zip includes the confirmed rows and harvest spreadsheet. Pictures, raw rows, rejected rows, and User rows stay on that computer.</p>
+
+      <h2>Updating</h2>
+      <p>When Field Ledger opens, it checks GitHub for a newer installer. If one is there, it shows a notice and can open the download. File → Check for updates runs that check again. Field Ledger does not install the new copy by itself. Download the new <code>FieldLedgerSetup.exe</code> and run it.</p>
+
+      <h2>Contact</h2>
+      <p>Bug reports go to <a href="https://github.com/barron891-stack/Field_Ledger/issues">GitHub issues</a>. On the PokeForce Discord, the username is Zacatecatl. This site also has a <a href="contact.html">Contact me</a> page.</p>
+
+      <h2>Video</h2>
+      <p><a href="https://www.youtube.com/watch?v=eq2SGQgKwbo">Field Ledger - the unofficial tool for players and wiki editors for PokeForce.</a></p>
+    </article>
+  </main>
+  <footer class="site-foot">Windows 10 or later. The installer is hosted on GitHub. <a href="contact.html">Contact me</a></footer>
+</body>
+</html>

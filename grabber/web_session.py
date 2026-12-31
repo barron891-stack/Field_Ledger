@@ -27,11 +27,13 @@ from grabber.items import (
     without_crafting_place,
     named_place,
     parse_shops,
+    shop_services,
     shops_summary,
 )
 from grabber.wiki_cache import item_wiki_compare, wiki_cache_map
 from grabber.review import declined_move_list, declined_move_words, item_review_flags, move_review_flags, pokemon_review_flags
 from grabber.skills import item_skill_unlock_text
+from grabber.shop_stock import catalog_for_store
 from grabber.paths import data_dir, readme_path
 from grabber.spoilers import HIDE_SPOILERS_KEY, JOURNAL_MODE, PLAYER_VIEW_KEY, WIKI_MODE, player_view
 from grabber.store import (
@@ -48,6 +50,19 @@ from grabber.share import SHARE_EMAIL
 from grabber.wiki_auth import saved_username
 
 _SAFE_SKILL = re.compile(r"[^\w .()-]+", re.UNICODE)
+_SHOP_ITEM_KEY = re.compile(r"[^a-z0-9]+")
+
+
+def _shop_item_key(name: str) -> str:
+    """Match shop names that differ only by punctuation or spacing."""
+    return _SHOP_ITEM_KEY.sub("", (name or "").casefold())
+
+
+def _shop_price_key(row: dict, name_key: str) -> tuple:
+    """Sort shop rows from the lowest price to the highest."""
+    cost = row.get("cost")
+    price = cost if isinstance(cost, int) else 10**12
+    return (price, str(row.get(name_key) or "").casefold())
 
 
 def _skill_thumb(db_path: Path, skill: str) -> Path:
@@ -665,7 +680,7 @@ class WebSession:
             mark_unobserved_tracker_locations,
             stamp_new_tracker_locations,
         )
-        from grabber.screenshot import capture_for_events, capture_for_tracker_events
+        from grabber.screenshot import capture_for_events
         from grabber.xp_watch import (
             attach_loot,
             attach_note,
@@ -702,12 +717,6 @@ class WebSession:
             if place and self._xp_watch is not None:
                 self._xp_watch._tracker.area = place
             taken, error = capture_for_events(self.conn, new_ids, self.db_path.parent / "screenshots")
-            tracker_taken, tracker_error = capture_for_tracker_events(
-                self.conn, new_ids, self.db_path.parent / "screenshots"
-            )
-            taken += tracker_taken
-            if tracker_error and not error:
-                error = tracker_error
             xp_notes = []
             battles_changed = False
             saved_battle_ids: list[int] = []
@@ -875,6 +884,10 @@ class WebSession:
             seen = self._encountered("item")
         if label.casefold() in seen:
             return True
+        from grabber.shop_stock import is_shop_catalog_item
+
+        if is_shop_catalog_item(label):
+            return True
         if row is None:
             row = self.conn.execute(
                 """
@@ -943,12 +956,7 @@ class WebSession:
         return found
 
     def _move_visible(self, name: str, learners: dict[str, set[str]], seen_pokemon: set[str], seen_moves: set[str]) -> bool:
-        if not self._hide_unseen():
-            return True
-        key = " ".join((name or "").split()).casefold()
-        if key in seen_moves:
-            return True
-        return bool(learners.get(key, set()) & seen_pokemon)
+        return True
 
     def _compact_wheel_enabled(self) -> bool:
         overlay = self.overlay
@@ -1079,6 +1087,123 @@ class WebSession:
     def list_items(self, options: dict | None = None) -> list[dict]:
         with self._lock:
             return self._item_cards(str((options or {}).get("search") or ""))
+
+    def list_shop_inventory(self, options: dict | None = None) -> dict:
+        """Full buy list and unlocks for one shop."""
+        store = " ".join(str((options or {}).get("store") or "").split())
+        if not store:
+            return {"store": "", "items": [], "services": []}
+        wanted = store.casefold()
+        with self._lock:
+            scanned = []
+            if self._table("item_info"):
+                rows = self.conn.execute(
+                    "SELECT item, shops FROM item_info ORDER BY item COLLATE NOCASE"
+                ).fetchall()
+                for row in rows:
+                    for shop in parse_shops(row["shops"]):
+                        if str(shop.get("store") or "").casefold() != wanted:
+                            continue
+                        scanned.append({
+                            "item": row["item"],
+                            "cost": shop.get("cost"),
+                        })
+                        break
+            services = [
+                {
+                    "offer": service["offer"],
+                    "cost": service["cost"],
+                    "note": service["note"],
+                }
+                for service in shop_services(self.conn)
+                if str(service.get("store") or "").casefold() == wanted
+            ]
+        catalog = catalog_for_store(store)
+        if catalog:
+            scanned_by_key = {_shop_item_key(row["item"]): row for row in scanned}
+            items = []
+            seen_services = {_shop_item_key(row["offer"]) for row in services}
+            for row in catalog:
+                name = row["item"]
+                key = _shop_item_key(name)
+                if row.get("service"):
+                    if key in seen_services:
+                        continue
+                    services.append({
+                        "offer": name,
+                        "cost": row.get("cost"),
+                        "note": "",
+                    })
+                    seen_services.add(key)
+                    continue
+                match = scanned_by_key.get(key)
+                cost = row.get("cost") if row.get("cost") is not None else (match.get("cost") if match else None)
+                items.append({
+                    "item": name,
+                    "cost": cost,
+                })
+        else:
+            items = scanned
+        items.sort(key=lambda row: _shop_price_key(row, "item"))
+        services.sort(key=lambda row: _shop_price_key(row, "offer"))
+        return {"store": store, "items": items, "services": services}
+
+    def list_map_notes(self, options: dict | None = None) -> dict:
+        from grabber.map_notes import list_map_notes
+
+        with self._lock:
+            return {"notes": list_map_notes(self.conn)}
+
+    def save_map_note(self, options: dict | None = None) -> dict:
+        from grabber.map_notes import save_map_note
+
+        with self._lock:
+            return save_map_note(self.conn, options)
+
+    def delete_map_note(self, options: dict | None = None) -> dict:
+        from grabber.map_notes import delete_map_note
+
+        with self._lock:
+            delete_map_note(self.conn, (options or {}).get("id"))
+        return {"ok": True}
+
+    def list_map_pins(self, options: dict | None = None) -> dict:
+        from grabber.map_pins import catalog, list_map_pins
+
+        with self._lock:
+            return {"pins": list_map_pins(self.conn), "kinds": catalog()}
+
+    def save_map_pin(self, options: dict | None = None) -> dict:
+        from grabber.map_pins import save_map_pin
+
+        with self._lock:
+            return save_map_pin(self.conn, options)
+
+    def delete_map_pin(self, options: dict | None = None) -> dict:
+        from grabber.map_pins import delete_map_pin
+
+        with self._lock:
+            delete_map_pin(self.conn, (options or {}).get("id"))
+        return {"ok": True}
+
+    def list_map_traces(self, options: dict | None = None) -> dict:
+        from grabber.map_traces import list_map_traces
+
+        with self._lock:
+            return {"traces": list_map_traces(self.conn)}
+
+    def save_map_trace(self, options: dict | None = None) -> dict:
+        from grabber.map_traces import save_map_trace
+
+        with self._lock:
+            return save_map_trace(self.conn, options)
+
+    def delete_map_trace(self, options: dict | None = None) -> dict:
+        from grabber.map_traces import delete_map_trace
+
+        with self._lock:
+            delete_map_trace(self.conn, (options or {}).get("id"))
+        return {"ok": True}
 
     def get_item(self, name: str) -> dict:
         with self._lock:
@@ -1244,14 +1369,9 @@ class WebSession:
         from grabber.shunting import shunt_cards
 
         with self._lock:
-            hide = self._hide_unseen()
-            self._seen_pokemon = self._encountered("pokemon") if hide else set()
             cards = []
             for row in shunt_cards(self.conn):
-                if hide and not self._pokemon_visible(row["species"]) and not row.get("active"):
-                    continue
                 cards.append(row)
-            self._seen_pokemon = None
             return cards
 
     def get_shunt(self, name: str) -> dict:
@@ -1264,10 +1384,39 @@ class WebSession:
             detail = shunt_detail(self.conn, species)
             if not detail:
                 return {}
-            if self._hide_unseen() and not self._pokemon_visible(species) and not detail.get("active"):
-                return {}
             detail["pokemon_links"] = self._pokemon_links([detail["species"]])
             return detail
+
+    def _training_visible(self):
+        return lambda name: True
+
+    def list_training(self, options: dict | None = None) -> dict:
+        from grabber.training import roster
+
+        with self._lock:
+            return roster(self.conn, self._training_visible())
+
+    def get_training(self, options: dict | None = None) -> dict:
+        from grabber.pokedex import pokedex_record
+        from grabber.training import training_detail
+
+        with self._lock:
+            detail = training_detail(self.conn, str((options or {}).get("species") or ""), self._training_visible())
+            if detail:
+                record = pokedex_record(self.conn, detail["species"])
+                links = self._pokedex_cross_links(detail["species"], record, [])
+                names = [detail["species"]]
+                for group in ("solo_targets", "switch_targets"):
+                    names += [t["name"] for t in (detail["plan"] or {}).get(group, [])]
+                links["pokemon"] = {**links["pokemon"], **self._pokemon_links(names)}
+                detail["links"] = links
+            return detail
+
+    def save_training(self, options: dict | None = None) -> dict:
+        from grabber.training import save_training
+
+        with self._lock:
+            return save_training(self.conn, options or {})
 
     def _pokemon_links(self, names) -> dict[str, str]:
         """Map names to visible Pokédex entries that can be opened."""
@@ -1427,13 +1576,9 @@ class WebSession:
             record = self._ability_index().get(key)
             if not record:
                 return {}
-            hide = self._hide_unseen()
-            seen = self._encountered("pokemon") if hide else set()
             holders = []
             for holder in record.get("holders") or []:
                 species = str(holder.get("species") or "")
-                if hide and species.casefold() not in seen:
-                    continue
                 holders.append(
                     {
                         "species": species,
@@ -1441,8 +1586,6 @@ class WebSession:
                         "method": ", ".join(holder.get("methods") or []),
                     }
                 )
-            if hide and not holders:
-                return {}
             return {
                 "name": record["name"],
                 "description": record.get("description") or "",
@@ -1465,11 +1608,9 @@ class WebSession:
             if row is None:
                 return {}
             key = " ".join(row["name"].split()).casefold()
-            hide = self._hide_unseen()
-            seen = self._encountered("pokemon") if hide else set()
             learners: dict[str, list[str]] = {}
             for move, species, group, entry in self._learnset_entries():
-                if move != key or (hide and species.casefold() not in seen):
+                if move != key:
                     continue
                 if group == "tm":
                     method = str(entry.get("tm") or "TM")
@@ -1479,8 +1620,6 @@ class WebSession:
                 methods = learners.setdefault(species, [])
                 if method not in methods:
                     methods.append(method)
-            if hide and not learners and key not in self._encountered("move"):
-                return {}
             from grabber.moves import default_move_wiki_page, move_record
             from grabber.wiki_cache import wiki_move_status
             from grabber.wiki_text import move_page_text
@@ -1763,14 +1902,7 @@ class WebSession:
                     pokemon_ready += 1
         moves = 0
         if self._table("move_info"):
-            if hide:
-                learners = self._move_learners()
-                seen_moves = self._encountered("move")
-                for row in self.conn.execute("SELECT name FROM move_info"):
-                    if self._move_visible(row["name"], learners, self._seen_pokemon, seen_moves):
-                        moves += 1
-            else:
-                moves = self.conn.execute("SELECT COUNT(*) FROM move_info").fetchone()[0]
+            moves = self.conn.execute("SELECT COUNT(*) FROM move_info").fetchone()[0]
         places = set()
         for row in self.conn.execute(
             "SELECT subject, summary FROM events WHERE kind = 'location'"
@@ -2315,17 +2447,9 @@ class WebSession:
 
     def _ability_cards(self, search: str) -> list[dict]:
         needle = search.casefold().strip()
-        hide = self._hide_unseen()
-        seen = self._encountered("pokemon") if hide else set()
         cards = []
         for record in self._ability_index().values():
-            holders = [
-                holder
-                for holder in record.get("holders") or []
-                if not hide or str(holder.get("species") or "").casefold() in seen
-            ]
-            if hide and not holders:
-                continue
+            holders = list(record.get("holders") or [])
             hay = f"{record['name']} {record.get('description') or ''} {record.get('effect') or ''}".casefold()
             if needle and needle not in hay:
                 continue

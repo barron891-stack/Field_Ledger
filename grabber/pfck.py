@@ -24,7 +24,7 @@ def default_clientlib_path() -> Path:
 def read_pack(path: Path | None = None) -> tuple[bytes, list[dict]]:
     pack = Path(path) if path else default_pack_path()
     if not pack.is_file():
-        raise FileNotFoundError(f"Game pack not found: {pack}")
+        raise FileNotFoundError(f"Catalog file not found: {pack}")
     data = pack.read_bytes()
     if data[:4] != b"PFCK":
         raise ValueError(f"{pack.name} is not a PokéForce PFCK pack.")
@@ -36,7 +36,7 @@ def parse_directory(data: bytes) -> list[dict]:
     if marker < _HEADER:
         marker = data.find(b"definitions/")
     if marker < _HEADER:
-        raise ValueError("The game pack directory was not found.")
+        raise ValueError("The catalog directory was not found.")
     start = _directory_start(data, marker)
     entries = []
     pos = start
@@ -57,7 +57,7 @@ def parse_directory(data: bytes) -> list[dict]:
         )
         pos += _HEADER + path_len
     if not entries:
-        raise ValueError("The game pack directory was empty.")
+        raise ValueError("The catalog directory was empty.")
     return entries
 
 
@@ -114,7 +114,7 @@ def _decompress(blob: bytes) -> bytes:
         from compression import zstd
     except ImportError as exc:
         raise RuntimeError(
-            "Reading the game pack needs the zstandard package. Install it with: python -m pip install zstandard"
+            "Reading the catalog needs the zstandard package. Install it with: python -m pip install zstandard"
         ) from exc
     return zstd.decompress(blob)
 

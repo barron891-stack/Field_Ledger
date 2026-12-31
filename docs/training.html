@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Training calculator · PF Map</title>
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="stylesheet" href="css/app.css?v=1b222e5018">
+  <link rel="stylesheet" href="css/training.css?v=1b222e5018">
+  <link rel="stylesheet" href="css/site.css?v=1b222e5018">
+</head>
+<body class="tool-page">
+  <header class="site-top">
+    <a class="site-brand" href="index.html">
+      <img src="logo.png" alt="">
+      <div><strong>PF Map</strong><span>Training calculator</span></div>
+    </a>
+    <nav class="site-nav">
+      <a href="index.html">Home</a>
+      <a href="map.html">Map</a>
+      <a class="active" href="training.html">Training</a>
+      <a href="ledger.html">Field Ledger</a>
+      <a href="wiki.html">Wiki</a>
+      <a href="contact.html">Contact me</a>
+    </nav>
+  </header>
+  <main class="site-main">
+    <div class="state-bar">
+      <button type="button" id="state-export">Export levels</button>
+      <button type="button" id="state-import">Import levels</button>
+      <input id="state-file" type="file" accept="application/json" hidden>
+      <span class="muted">Levels stay in this browser until you export them.</span>
+    </div>
+    <section id="view-training" class="view active"></section>
+  </main>
+  <script src="js/state.js?v=1b222e5018"></script>
+  <script src="js/training.js?v=1b222e5018"></script>
+  <script>
+    document.getElementById("state-export").onclick = () => PfmapState.exportState();
+    document.getElementById("state-import").onclick = () => document.getElementById("state-file").click();
+    document.getElementById("state-file").onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      PfmapState.importState(file).then(() => location.reload()).catch((err) => alert(err.message || "Could not import that file."));
+    };
+  </script>
+</body>
+</html>

@@ -7,6 +7,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from grabber.battle_levels import foe_labels, with_level
 from grabber.items import location_before, named_place
 from grabber.pokemon import usable_route
 from grabber.store import delete_events, insert_event, player_mode, update_event
@@ -69,11 +70,17 @@ def with_zone(summary: str, location: str) -> str:
     return f"{text} {place}."
 
 
-def xp_battle_summary(subject: str, amount, battle_type: str, wild: list[str], location: str) -> str:
+def xp_battle_summary(subject: str, amount, battle_type: str, wild: list[str], location: str,
+                      fields: dict | None = None) -> str:
+    fields = fields or {}
+    who = with_level(subject, fields.get("level"))
     if battle_type == "wild":
-        summary = f"{subject} gained {amount} Exp. Points. Wild battle: {', '.join(wild)}."
+        summary = f"{who} gained {amount} Exp. Points. Wild battle: {', '.join(foe_labels(wild, fields))}."
     else:
-        summary = f"{subject} gained {amount} Exp. Points. Trainer battle."
+        foes = [str(f["name"]) for f in fields.get("foe_levels") or [] if isinstance(f, dict) and f.get("name")]
+        foes = list(dict.fromkeys(foes))
+        against = f": {', '.join(foe_labels(foes, fields))}" if foes else ""
+        summary = f"{who} gained {amount} Exp. Points. Trainer battle{against}."
     return with_zone(summary, location)
 
 
@@ -100,7 +107,7 @@ def item_battle_summary(row, fields: dict, location: str) -> str:
 def catch_battle_summary(row, fields: dict, location: str) -> str:
     species = str(fields.get("species") or row["subject"] or "").strip()
     if species and species != "Caught Pokémon":
-        summary = f"{species} was caught."
+        summary = f"{with_level(species, fields.get('level'))} was caught."
     else:
         summary = "A Pokémon was caught."
     return with_zone(summary, location)
@@ -535,11 +542,14 @@ def associate_battles(conn, only_ids: set[int] | None = None) -> int:
                 named.append(species)
         if named:
             wild = [name for name in wild if name in named] or named
+        # In a horde the faint line before this award names the opponent that gave it.
+        if fields.get("foe") and fields.get("foe_level_estimated") and fields["foe"] not in wild:
+            wild = [*wild, fields["foe"]]
         if not wild:
             wild = _wild_from_nearby_fight(battles, row, previous_xp_at)
         battle_type = "wild" if wild else "trainer"
         amount = fields.get("amount")
-        summary = row["summary"] if fields.get("summary_edited") else xp_battle_summary(row["subject"], amount, battle_type, wild, location)
+        summary = row["summary"] if fields.get("summary_edited") else xp_battle_summary(row["subject"], amount, battle_type, wild, location, fields)
         changed = (
             fields.get("battle_type") != battle_type
             or fields.get("wild_species") != wild
@@ -603,26 +613,31 @@ def drop_bad_battle_items(conn, only_ids: set[int] | None = None) -> int:
 
 
 def _save_battle_loot_picture(conn, image: Path | None, folder: Path) -> list[str]:
-    """Keep the loot-log picture on the latest battle row when the item name was missed."""
+    """Keep the loot-log picture on the latest battle row when the item name was missed.
+
+    A row that is confirmed, or is about to be confirmed automatically, gets no picture.
+    """
+    from grabber.confirm_match import will_auto_confirm
+
     if image is None or not image.is_file():
         if image is not None:
             image.unlink(missing_ok=True)
         return []
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-    folder.mkdir(parents=True, exist_ok=True)
-    dest = folder / f"{stamp}-battle-loot.png"
-    image.replace(dest)
     row = conn.execute(
         """
-        SELECT id, subject, summary, fields_json, evidence
+        SELECT id, subject, summary, fields_json, evidence, status
         FROM events
         WHERE kind = 'battle'
         ORDER BY id DESC LIMIT 1
         """
     ).fetchone()
-    if row is None:
-        dest.unlink(missing_ok=True)
+    if row is None or row["status"] == "confirmed" or will_auto_confirm(conn, int(row["id"])):
+        image.unlink(missing_ok=True)
         return []
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / f"{stamp}-battle-loot.png"
+    image.replace(dest)
     fields = _fields(row)
     fields["loot_screenshot"] = str(dest)
     update_event(

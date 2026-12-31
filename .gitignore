@@ -1,4 +1,4 @@
-data/
+/data/
 out/
 build/
 dist/
@@ -16,3 +16,7 @@ packaging/starter/skill_thumbs/
 moves-without-descriptions.json
 pokedex-after-649.json
 wiki/
+game-extracts/
+map_archive/
+tests/
+*.code-workspace

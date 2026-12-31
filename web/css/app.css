@@ -513,6 +513,20 @@ input[type="checkbox"] {
   font-size: 12px;
   border-width: 1px 0 0;
 }
+.footer-bug {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: #122033;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 3px 10px;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.footer-bug:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
 .text-btn { color: var(--green); padding-left: 0; }
 .action-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .action-row button, .setup-actions button, .modal-card button, .filters button {

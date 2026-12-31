@@ -103,6 +103,15 @@ def connect(db_path: Path, *, prepare: bool = True, check_same_thread: bool = Tr
     from grabber.pokemon_notes import ensure_pokemon_note_tables
 
     ensure_pokemon_note_tables(conn)
+    from grabber.map_notes import ensure_map_note_tables
+
+    ensure_map_note_tables(conn)
+    from grabber.map_pins import ensure_map_pin_tables
+
+    ensure_map_pin_tables(conn)
+    from grabber.map_traces import ensure_map_trace_tables
+
+    ensure_map_trace_tables(conn)
     _ensure_lookup_indexes(conn)
     _reset_item_wiki_pages(conn)
     backfill_encountered(conn)

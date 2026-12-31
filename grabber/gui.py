@@ -449,9 +449,9 @@ class GrabberApp:
         )
         self.client_menu = Menu(menu_bar, tearoff=0)
         self.client_menu.add_command(label="Rescan client files", command=self.rescan)
-        self.client_menu.add_command(label="Import Pokédex from game pack", command=self.import_pokedex_pack)
-        self.client_menu.add_command(label="Import items from game pack", command=self.import_item_pack)
-        self.client_menu.add_command(label="Import moves from game pack", command=self.import_move_pack)
+        self.client_menu.add_command(label="Import Pokédex", command=self.import_pokedex_pack)
+        self.client_menu.add_command(label="Import items", command=self.import_item_pack)
+        self.client_menu.add_command(label="Import moves", command=self.import_move_pack)
         self.client_menu.add_command(label="Export packs", command=self.export)
         self.client_menu.add_separator()
         self.client_menu.add_checkbutton(
@@ -2320,7 +2320,7 @@ class GrabberApp:
         if flags:
             lines.append("Needs review: " + flags)
         if row.get("pack_diff"):
-            lines.append("Game pack differs: " + ", ".join(row["pack_diff"]))
+            lines.append("Saved values differ: " + ", ".join(row["pack_diff"]))
         self.move_stats_var.set("\n".join(lines))
         self.move_description.delete("1.0", END)
         self.move_description.insert("1.0", row.get("description") or "")
@@ -2337,7 +2337,7 @@ class GrabberApp:
         self.move_learners.configure(state="disabled")
 
     def _clear_move_detail(self) -> None:
-        self.move_stats_var.set("Choose a move, or import moves from the game pack.")
+        self.move_stats_var.set("Choose a move, or import moves.")
         self.move_description.delete("1.0", END)
         self.move_learners.configure(state="normal")
         self.move_learners.delete("1.0", END)
@@ -2416,7 +2416,7 @@ class GrabberApp:
         if record.get("pack_diff"):
             ttk.Label(
                 form,
-                text="Game pack differs: " + ", ".join(record["pack_diff"]),
+                text="Saved values differ: " + ", ".join(record["pack_diff"]),
                 wraplength=360,
             ).grid(row=len(labels) + 1, column=1, sticky="w", pady=(8, 0))
 
@@ -2438,17 +2438,17 @@ class GrabberApp:
             try:
                 apply_pack_move(self.conn, record["identifier"])
             except ValueError as exc:
-                messagebox.showwarning("Could not restore pack values", str(exc), parent=dialog)
+                messagebox.showwarning("Could not restore imported values", str(exc), parent=dialog)
                 return
             dialog.destroy()
             self._refresh_moves_tab()
-            self.status_var.set(f"Restored pack values for {record.get('name') or record['identifier']}.")
+            self.status_var.set(f"Restored imported values for {record.get('name') or record['identifier']}.")
 
         buttons = ttk.Frame(form)
         buttons.grid(row=len(labels) + 2, column=1, sticky="e", pady=(12, 0))
         ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side=LEFT)
         if record.get("pack_values"):
-            ttk.Button(buttons, text="Use pack values", command=use_pack).pack(side=LEFT, padx=(8, 0))
+            ttk.Button(buttons, text="Use imported values", command=use_pack).pack(side=LEFT, padx=(8, 0))
         ttk.Button(buttons, text="Save", command=save).pack(side=LEFT, padx=(8, 0))
         form.columnconfigure(1, weight=1)
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
@@ -4517,7 +4517,7 @@ class GrabberApp:
 
         if not messagebox.askyesno(
             "Import Pokédex",
-            "Import stats, moves, and evolutions from the installed game pack?\n\n"
+            "Import stats, moves, and evolutions?\n\n"
             "This fills species #001 through #649. Saved Pokédex descriptions are kept.",
         ):
             return
@@ -4528,7 +4528,7 @@ class GrabberApp:
             return
         self._refresh_pokemon_tab()
         self.status_var.set(
-            f"Imported Pokédex data for {result['saved']} species from the game pack."
+            f"Imported Pokédex data for {result['saved']} species."
         )
 
     def import_item_pack(self) -> None:
@@ -4536,7 +4536,7 @@ class GrabberApp:
 
         if not messagebox.askyesno(
             "Import items",
-            "Import legitimate items and sprites from the installed game pack?\n\n"
+            "Import legitimate items and sprites?\n\n"
             "Empty shell records and duplicate leftovers are left out. Saved shop prices are kept.",
         ):
             return
@@ -4547,7 +4547,7 @@ class GrabberApp:
             return
         self._refresh_items_tab()
         self.status_var.set(
-            f"Imported {result['saved']} items from the game pack. Left out {result['skipped']} shell or duplicate records. "
+            f"Imported {result['saved']} items. Left out {result['skipped']} shell or duplicate records. "
             "Items whose names match a main-series item, including renamed official items, are tagged Copyright."
         )
 
@@ -4556,8 +4556,8 @@ class GrabberApp:
 
         if not messagebox.askyesno(
             "Import moves",
-            "Import move stats and descriptions from the installed game pack?\n\n"
-            "Edited moves keep their saved fields. A later pack change is flagged so you can review it.",
+            "Import move stats and descriptions?\n\n"
+            "Edited moves keep their saved fields. A later catalog change is flagged so you can review it.",
         ):
             return
         try:
@@ -4568,7 +4568,7 @@ class GrabberApp:
         self._refresh_moves_tab()
         self._refresh_drafts_tab()
         self.status_var.set(
-            f"Imported {result['saved']} moves from the game pack. "
+            f"Imported {result['saved']} moves. "
             f"{result['missing_descriptions']} moves with no description were saved to moves-without-descriptions.json."
         )
 

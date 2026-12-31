@@ -182,10 +182,10 @@ def move_review_flags(record: dict | None, *, check_spelling: bool = False) -> l
         if OCR_WORDS.search(description):
             flags.append("possible OCR typo")
     if details.get("in_pack") is False:
-        flags.append("missing from game pack")
+        flags.append("missing from catalog")
     changed = details.get("pack_diff") or []
     if changed:
-        flags.append("game pack differs: " + ", ".join(changed))
+        flags.append("saved values differ: " + ", ".join(changed))
     return flags
 
 

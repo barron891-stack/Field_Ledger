@@ -182,17 +182,21 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
     """Screenshot the game window for new facts whose kind is enabled.
 
     The picture is stored on the row. A log citation already in evidence is left as it is.
-    Location rows are logged without a picture. Tracker rows get one shared picture from capture_for_tracker_events.
+    Location and tracker rows are logged without a picture. So is any row that is, or is about to be, confirmed.
     """
+    from grabber.confirm_match import will_auto_confirm
+
     enabled = auto_screenshot_kinds(conn)
     taken = 0
     error = None
     for event_id in event_ids:
         row = conn.execute(
-            "SELECT kind, evidence, fields_json FROM events WHERE id = ?",
+            "SELECT kind, status, evidence, fields_json FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
         if row is None or row["kind"] not in enabled or row["kind"] in {"location", "tracker"}:
+            continue
+        if row["status"] == "confirmed" or will_auto_confirm(conn, event_id):
             continue
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         dest = folder / f"{stamp}-{row['kind']}-{event_id}.png"
@@ -219,44 +223,6 @@ def capture_for_events(conn, event_ids: list[int], folder: Path) -> tuple[int, s
     if taken:
         conn.commit()
     return taken, error
-
-
-def capture_for_tracker_events(conn, event_ids: list[int], folder: Path) -> tuple[int, str | None]:
-    """Save one game picture for new shiny-tracker rows from this watch pass."""
-    rows = []
-    for event_id in event_ids:
-        row = conn.execute(
-            "SELECT id, kind, subject, evidence, fields_json FROM events WHERE id = ?",
-            (event_id,),
-        ).fetchone()
-        if row is None or row["kind"] != "tracker" or str(row["subject"] or "") == "Shiny log":
-            continue
-        fields = _fields(row["fields_json"])
-        if fields.get("screenshot"):
-            continue
-        rows.append(row)
-    if not rows:
-        return 0, None
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    dest = folder / f"{stamp}-tracker.png"
-    try:
-        capture(dest)
-    except RuntimeError as exc:
-        return 0, str(exc)
-    taken = 0
-    for row in rows:
-        fields = _fields(row["fields_json"])
-        fields["screenshot"] = str(dest)
-        fields = stamp_picture_mode(conn, fields, row["evidence"] or str(dest))
-        conn.execute(
-            "UPDATE events SET fields_json = ? WHERE id = ?",
-            (json.dumps(fields, ensure_ascii=False), row["id"]),
-        )
-        taken += 1
-    if taken:
-        compress_event_pictures(conn, [int(row["id"]) for row in rows])
-        conn.commit()
-    return taken, None
 
 
 def pictures_for_event(evidence: str | None, fields_json: str | None) -> list[tuple[str, Path]]:
@@ -433,6 +399,33 @@ def release_pictures(conn, folder: Path, event_ids: list[int] | None = None) -> 
     if targets:
         conn.commit()
     return deleted
+
+
+def release_leftover_pictures(conn, db_path: Path) -> int:
+    """In Editor mode, drop automatic pictures still attached to confirmed rows."""
+    if player_mode(conn):
+        return 0
+    ids = []
+    for row in conn.execute(
+        """
+        SELECT id, evidence, fields_json FROM events
+        WHERE status = 'confirmed'
+          AND (fields_json LIKE '%.png%' OR fields_json LIKE '%.webp%'
+               OR evidence LIKE '%.png' OR evidence LIKE '%.webp')
+        """
+    ):
+        fields = _fields(row["fields_json"])
+        if _picture_paths(row["evidence"], fields) and not _user_picture(row["evidence"], fields):
+            ids.append(int(row["id"]))
+    if not ids:
+        return 0
+    from grabber.items import fill_base_thumbnails_from_quality, keep_item_thumbnails, remember_loot_icons_for
+
+    remember_loot_icons_for(conn, db_path, ids)
+    conn.commit()
+    keep_item_thumbnails(conn, db_path)
+    fill_base_thumbnails_from_quality(conn, db_path)
+    return release_pictures(conn, db_path.parent / "screenshots", ids)
 
 
 def expire_player_pictures(conn, folder: Path, db_path: Path) -> int:

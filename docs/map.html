@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Johto map · PF Map</title>
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="stylesheet" href="css/app.css?v=1b222e5018">
+  <link rel="stylesheet" href="css/map.css?v=1b222e5018">
+  <link rel="stylesheet" href="css/site.css?v=1b222e5018">
+</head>
+<body class="tool-page">
+  <header class="site-top">
+    <a class="site-brand" href="index.html">
+      <img src="logo.png" alt="">
+      <div><strong>PF Map</strong><span>Johto map</span></div>
+    </a>
+    <nav class="site-nav">
+      <a href="index.html">Home</a>
+      <a class="active" href="map.html">Map</a>
+      <a href="training.html">Training</a>
+      <a href="ledger.html">Field Ledger</a>
+      <a href="wiki.html">Wiki</a>
+      <a href="contact.html">Contact me</a>
+    </nav>
+  </header>
+  <main class="site-main">
+    <section id="view-map" class="view active"></section>
+  </main>
+  <script src="js/state.js?v=1b222e5018"></script>
+  <script src="map/data.js?v=1b222e5018"></script>
+  <script src="map/edits.js?v=1b222e5018"></script>
+  <script src="map/outline.js?v=1b222e5018"></script>
+  <script src="data/shops.js?v=1b222e5018"></script>
+  <script src="js/map.js?v=1b222e5018"></script>
+  <script>
+    FieldLedgerMap.open();
+    (function () {
+      const time = document.getElementById("map-time");
+      const lvl = document.getElementById("map-lvl");
+      if (!time || !window.PfmapState) return;
+      const saved = PfmapState.load();
+      if (saved.map.time != null) time.value = saved.map.time;
+      if (saved.map.level) lvl.value = saved.map.level;
+      const persist = () => {
+        const state = PfmapState.load();
+        state.map.time = time.value;
+        state.map.level = lvl.value;
+        PfmapState.save(state);
+      };
+      time.addEventListener("change", persist);
+      lvl.addEventListener("change", persist);
+      persist();
+      time.dispatchEvent(new Event("change"));
+    })();
+  </script>
+</body>
+</html>

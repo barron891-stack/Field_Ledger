@@ -1,0 +1,1034 @@
+{
+  "Azalea Farmers Market": [
+    {
+      "item": "Oran Seed",
+      "category": "Seeds",
+      "cost": 7,
+      "service": false
+    },
+    {
+      "item": "Pecha Seed",
+      "category": "Seeds",
+      "cost": 11,
+      "service": false
+    },
+    {
+      "item": "Chesto Seed",
+      "category": "Seeds",
+      "cost": 13,
+      "service": false
+    },
+    {
+      "item": "Rawst Seed",
+      "category": "Seeds",
+      "cost": 15,
+      "service": false
+    },
+    {
+      "item": "Red Apricorn",
+      "category": "Apricorn",
+      "cost": 9,
+      "service": false
+    },
+    {
+      "item": "Green Apricorn",
+      "category": "Apricorn",
+      "cost": 24,
+      "service": false
+    },
+    {
+      "item": "Blue Apricorn",
+      "category": "Apricorn",
+      "cost": 39,
+      "service": false
+    },
+    {
+      "item": "Pink Apricorn",
+      "category": "Apricorn",
+      "cost": 68,
+      "service": false
+    },
+    {
+      "item": "Black Apricorn",
+      "category": "Apricorn",
+      "cost": 91,
+      "service": false
+    },
+    {
+      "item": "White Apricorn",
+      "category": "Apricorn",
+      "cost": 134,
+      "service": false
+    },
+    {
+      "item": "Yellow Apricorn",
+      "category": "Apricorn",
+      "cost": 440,
+      "service": false
+    },
+    {
+      "item": "Orange Apricorn",
+      "category": "Apricorn",
+      "cost": 368,
+      "service": false
+    },
+    {
+      "item": "Brown Apricorn",
+      "category": "Apricorn",
+      "cost": 630,
+      "service": false
+    },
+    {
+      "item": "Purple Apricorn",
+      "category": "Apricorn",
+      "cost": 840,
+      "service": false
+    },
+    {
+      "item": "Poke Ball",
+      "category": "Catching",
+      "cost": 100,
+      "service": false
+    }
+  ],
+  "Bike Shop": [
+    {
+      "item": "Mach Bike",
+      "category": "Vehicle",
+      "cost": 250000,
+      "service": false
+    }
+  ],
+  "Cherrygrove Boat House": [
+    {
+      "item": "Boat",
+      "category": "Service",
+      "cost": 1000000,
+      "service": true
+    }
+  ],
+  "Cherrygrove Mart": [
+    {
+      "item": "Repel",
+      "category": "Other",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "Escape Rope",
+      "category": "Other",
+      "cost": 825,
+      "service": false
+    },
+    {
+      "item": "Super Repel",
+      "category": "Other",
+      "cost": 750,
+      "service": false
+    },
+    {
+      "item": "Max Repel",
+      "category": "Other",
+      "cost": 1050,
+      "service": false
+    },
+    {
+      "item": "Poke Doll",
+      "category": "Other",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Orange Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Harbor Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Glitter Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Mech Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Wood Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Wave Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Bead Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Shadow Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Dream Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Fab Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Retro Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Antidote",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Paralyze Heal",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Awakening",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Burn Heal",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Potion",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Ice Heal",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Super Potion",
+      "category": "Healing",
+      "cost": 1050,
+      "service": false
+    },
+    {
+      "item": "Full Heal",
+      "category": "Healing",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Revive",
+      "category": "Healing",
+      "cost": 1150,
+      "service": false
+    },
+    {
+      "item": "Hyper Potion",
+      "category": "Healing",
+      "cost": 2250,
+      "service": false
+    },
+    {
+      "item": "X Attack",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Defense",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Speed",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Accuracy",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Sp. Atk",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "Dire Hit",
+      "category": "Supplement",
+      "cost": 975,
+      "service": false
+    },
+    {
+      "item": "Guard Spec.",
+      "category": "Supplement",
+      "cost": 1050,
+      "service": false
+    },
+    {
+      "item": "Ether",
+      "category": "Supplement",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Poke Ball",
+      "category": "Catching",
+      "cost": 200,
+      "service": false
+    },
+    {
+      "item": "Great Ball",
+      "category": "Catching",
+      "cost": 600,
+      "service": false
+    },
+    {
+      "item": "Heal Ball",
+      "category": "Catching",
+      "cost": 800,
+      "service": false
+    },
+    {
+      "item": "Nest Ball",
+      "category": "Catching",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Net Ball",
+      "category": "Catching",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Luxury Ball",
+      "category": "Catching",
+      "cost": 10500,
+      "service": false
+    }
+  ],
+  "Silph Co Department Store": [
+    {
+      "item": "Watering Can (Squirtle)",
+      "category": "Other",
+      "cost": 5500,
+      "service": false
+    },
+    {
+      "item": "Watering Can (Psyduck)",
+      "category": "Other",
+      "cost": 5500,
+      "service": false
+    },
+    {
+      "item": "Watering Can (Lotad)",
+      "category": "Other",
+      "cost": 5500,
+      "service": false
+    },
+    {
+      "item": "Recycler's Kit",
+      "category": "Other",
+      "cost": 4000,
+      "service": false
+    },
+    {
+      "item": "Climbing Claws",
+      "category": "Other",
+      "cost": 100000,
+      "service": false
+    },
+    {
+      "item": "Repel",
+      "category": "Other",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "Escape Rope",
+      "category": "Other",
+      "cost": 825,
+      "service": false
+    },
+    {
+      "item": "Super Repel",
+      "category": "Other",
+      "cost": 750,
+      "service": false
+    },
+    {
+      "item": "Max Repel",
+      "category": "Other",
+      "cost": 1050,
+      "service": false
+    },
+    {
+      "item": "Poke Doll",
+      "category": "Other",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Orange Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Harbor Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Glitter Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Mech Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Wood Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Wave Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Bead Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Shadow Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Tropic Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Dream Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Fab Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Retro Mail",
+      "category": "Mail",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Antidote",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Paralyze Heal",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Awakening",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Burn Heal",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Potion",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Ice Heal",
+      "category": "Healing",
+      "cost": 300,
+      "service": false
+    },
+    {
+      "item": "Super Potion",
+      "category": "Healing",
+      "cost": 1050,
+      "service": false
+    },
+    {
+      "item": "Full Heal",
+      "category": "Healing",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Revive",
+      "category": "Healing",
+      "cost": 1150,
+      "service": false
+    },
+    {
+      "item": "Hyper Potion",
+      "category": "Healing",
+      "cost": 2250,
+      "service": false
+    },
+    {
+      "item": "Max Potion",
+      "category": "Healing",
+      "cost": 3750,
+      "service": false
+    },
+    {
+      "item": "Max Revive",
+      "category": "Healing",
+      "cost": 6000,
+      "service": false
+    },
+    {
+      "item": "X Attack",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Defense",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Speed",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Accuracy",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "X Sp. Atk",
+      "category": "Supplement",
+      "cost": 525,
+      "service": false
+    },
+    {
+      "item": "Dire Hit",
+      "category": "Supplement",
+      "cost": 975,
+      "service": false
+    },
+    {
+      "item": "Guard Spec.",
+      "category": "Supplement",
+      "cost": 1050,
+      "service": false
+    },
+    {
+      "item": "Ether",
+      "category": "Supplement",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Max Ether",
+      "category": "Supplement",
+      "cost": 3000,
+      "service": false
+    },
+    {
+      "item": "Elixir",
+      "category": "Supplement",
+      "cost": 4500,
+      "service": false
+    },
+    {
+      "item": "Carbos",
+      "category": "Supplement",
+      "cost": 14700,
+      "service": false
+    },
+    {
+      "item": "HP Up",
+      "category": "Supplement",
+      "cost": 14700,
+      "service": false
+    },
+    {
+      "item": "Iron",
+      "category": "Supplement",
+      "cost": 14700,
+      "service": false
+    },
+    {
+      "item": "Protein",
+      "category": "Supplement",
+      "cost": 14700,
+      "service": false
+    },
+    {
+      "item": "Zinc",
+      "category": "Supplement",
+      "cost": 14700,
+      "service": false
+    },
+    {
+      "item": "Max Elixir",
+      "category": "Supplement",
+      "cost": 6750,
+      "service": false
+    },
+    {
+      "item": "Poke Ball",
+      "category": "Catching",
+      "cost": 200,
+      "service": false
+    },
+    {
+      "item": "Great Ball",
+      "category": "Catching",
+      "cost": 600,
+      "service": false
+    },
+    {
+      "item": "Heal Ball",
+      "category": "Catching",
+      "cost": 800,
+      "service": false
+    },
+    {
+      "item": "Nest Ball",
+      "category": "Catching",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Net Ball",
+      "category": "Catching",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Luxury Ball",
+      "category": "Catching",
+      "cost": 10500,
+      "service": false
+    },
+    {
+      "item": "Dusk Ball",
+      "category": "Catching",
+      "cost": 1200,
+      "service": false
+    },
+    {
+      "item": "Repeat Ball",
+      "category": "Catching",
+      "cost": 2100,
+      "service": false
+    },
+    {
+      "item": "Timer Ball",
+      "category": "Catching",
+      "cost": 1000,
+      "service": false
+    },
+    {
+      "item": "Dive Ball",
+      "category": "Catching",
+      "cost": 1200,
+      "service": false
+    },
+    {
+      "item": "Quick Ball",
+      "category": "Catching",
+      "cost": 1200,
+      "service": false
+    },
+    {
+      "item": "Ultra Ball",
+      "category": "Catching",
+      "cost": 6900,
+      "service": false
+    }
+  ],
+  "Violet Market": [
+    {
+      "item": "Oran Seed",
+      "category": "Seeds",
+      "cost": 7,
+      "service": false
+    },
+    {
+      "item": "Pecha Seed",
+      "category": "Seeds",
+      "cost": 11,
+      "service": false
+    },
+    {
+      "item": "Chesto Seed",
+      "category": "Seeds",
+      "cost": 13,
+      "service": false
+    },
+    {
+      "item": "Rawst Seed",
+      "category": "Seeds",
+      "cost": 15,
+      "service": false
+    },
+    {
+      "item": "Cheri Seed",
+      "category": "Seeds",
+      "cost": 20,
+      "service": false
+    },
+    {
+      "item": "Aspear Seed",
+      "category": "Seeds",
+      "cost": 18,
+      "service": false
+    },
+    {
+      "item": "Leppa Seed",
+      "category": "Seeds",
+      "cost": 24,
+      "service": false
+    },
+    {
+      "item": "Persim Seed",
+      "category": "Seeds",
+      "cost": 22,
+      "service": false
+    },
+    {
+      "item": "Razz Seed",
+      "category": "Seeds",
+      "cost": 29,
+      "service": false
+    },
+    {
+      "item": "Bluk Seed",
+      "category": "Seeds",
+      "cost": 31,
+      "service": false
+    },
+    {
+      "item": "Nanab Seed",
+      "category": "Seeds",
+      "cost": 33,
+      "service": false
+    },
+    {
+      "item": "Wepear Seed",
+      "category": "Seeds",
+      "cost": 35,
+      "service": false
+    },
+    {
+      "item": "Pinap Seed",
+      "category": "Seeds",
+      "cost": 37,
+      "service": false
+    },
+    {
+      "item": "Lum Seed",
+      "category": "Seeds",
+      "cost": 26,
+      "service": false
+    },
+    {
+      "item": "Sitrus Seed",
+      "category": "Seeds",
+      "cost": 4100,
+      "service": false
+    },
+    {
+      "item": "Figy Seed",
+      "category": "Seeds",
+      "cost": 5125,
+      "service": false
+    },
+    {
+      "item": "Wiki Seed",
+      "category": "Seeds",
+      "cost": 5125,
+      "service": false
+    },
+    {
+      "item": "Mago Seed",
+      "category": "Seeds",
+      "cost": 5125,
+      "service": false
+    },
+    {
+      "item": "Aguav Seed",
+      "category": "Seeds",
+      "cost": 5125,
+      "service": false
+    },
+    {
+      "item": "Iapapa Seed",
+      "category": "Seeds",
+      "cost": 5125,
+      "service": false
+    },
+    {
+      "item": "Corn Seed",
+      "category": "Seeds",
+      "cost": 40,
+      "service": false
+    },
+    {
+      "item": "Magost Seed",
+      "category": "Seeds",
+      "cost": 44,
+      "service": false
+    },
+    {
+      "item": "Egg",
+      "category": "Ingredient",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Moomoo Milk",
+      "category": "Ingredient",
+      "cost": 150,
+      "service": false
+    },
+    {
+      "item": "Spice Mix",
+      "category": "Ingredient",
+      "cost": 75,
+      "service": false
+    },
+    {
+      "item": "Bread",
+      "category": "Ingredient",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Packaged Pasta",
+      "category": "Ingredient",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Salad Mix",
+      "category": "Ingredient",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Sausages",
+      "category": "Ingredient",
+      "cost": 150,
+      "service": false
+    },
+    {
+      "item": "Mixed Mushrooms",
+      "category": "Ingredient",
+      "cost": 100,
+      "service": false
+    },
+    {
+      "item": "Fresh Water",
+      "category": "Ingredient",
+      "cost": 200,
+      "service": false
+    },
+    {
+      "item": "Bob's Food Tin",
+      "category": "Other",
+      "cost": 200,
+      "service": false
+    },
+    {
+      "item": "Bach's Food Tin",
+      "category": "Other",
+      "cost": 200,
+      "service": false
+    },
+    {
+      "item": "Watering Can (Squirtle)",
+      "category": "Other",
+      "cost": 5500,
+      "service": false
+    },
+    {
+      "item": "Watering Can (Psyduck)",
+      "category": "Other",
+      "cost": 5500,
+      "service": false
+    },
+    {
+      "item": "Watering Can (Lotad)",
+      "category": "Other",
+      "cost": 5500,
+      "service": false
+    },
+    {
+      "item": "Compost Bin",
+      "category": "Other",
+      "cost": 250,
+      "service": false
+    },
+    {
+      "item": "Oak Spade",
+      "category": "Other",
+      "cost": 5000,
+      "service": false
+    },
+    {
+      "item": "Red Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 128,
+      "service": false
+    },
+    {
+      "item": "Green Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 700,
+      "service": false
+    },
+    {
+      "item": "Blue Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 1400,
+      "service": false
+    },
+    {
+      "item": "Pink Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 2100,
+      "service": false
+    },
+    {
+      "item": "Black Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 2800,
+      "service": false
+    },
+    {
+      "item": "White Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 3500,
+      "service": false
+    },
+    {
+      "item": "Yellow Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 6400,
+      "service": false
+    },
+    {
+      "item": "Orange Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 4800,
+      "service": false
+    },
+    {
+      "item": "Brown Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 7560,
+      "service": false
+    },
+    {
+      "item": "Purple Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 8400,
+      "service": false
+    },
+    {
+      "item": "Silver Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 35000,
+      "service": false
+    },
+    {
+      "item": "Gold Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 76800,
+      "service": false
+    },
+    {
+      "item": "Master Apricorn Seed",
+      "category": "Apricorn",
+      "cost": 512500,
+      "service": false
+    }
+  ]
+}

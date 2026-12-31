@@ -1,0 +1,31 @@
+/*
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/css/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/map/*.png
+  Cache-Control: public, max-age=31536000, immutable
+
+/map/tiles/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/map/images/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/map/nodes/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/map/*.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/data/*
+  Cache-Control: public, max-age=300, must-revalidate
+
+/logo.png
+  Cache-Control: public, max-age=86400

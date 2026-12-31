@@ -619,6 +619,15 @@ def open_readme(session, options: dict | None = None) -> dict:
     return _ok("Opened the readme.")
 
 
+BUG_REPORT_URL = "https://github.com/barron891-stack/Field_Ledger/issues"
+
+
+def open_bug_report(session, options: dict | None = None) -> dict:
+    """Open the Field Ledger GitHub issues page."""
+    webbrowser.open(BUG_REPORT_URL)
+    return _ok("Opened the bug report page.")
+
+
 def check_updates(session, options: dict | None = None) -> dict:
     with _busy(session, "Checking GitHub for a new version..."):
         try:
@@ -718,7 +727,7 @@ def set_hide_spoilers_flag(session, options: dict | None = None) -> dict:
             set_hide_spoilers(session.conn, True)
             hidden = True
     if hidden:
-        return _ok("Hide Spoilers is on. Unseen items, Pokémon, and moves stay hidden.")
+        return _ok("Hide Spoilers is on. Unseen items and Pokémon stay hidden on those tabs.")
     return _ok("Hide Spoilers is off. Imported and starter entries can show before you encounter them.")
 
 
@@ -1431,7 +1440,7 @@ def restore_pack_move(session, options: dict | None = None) -> dict:
             apply_pack_move(session.conn, identifier)
     except ValueError as exc:
         return _fail(str(exc))
-    return _ok(f"Restored pack values for {identifier}.")
+    return _ok(f"Restored imported values for {identifier}.")
 
 
 def delete_saved_move(session, options: dict | None = None) -> dict:
@@ -1979,24 +1988,8 @@ def preview_move_wiki(session, options: dict | None = None) -> dict:
         if title.casefold() == record["name"].casefold():
             title = default_move_wiki_page(session.conn, record["name"])
         learners = record.get("learners")
-        hidden = False
-        # Editors see the full wiki text that would be published.
-        if player_mode(session.conn) and session._hide_unseen():
-            seen = session._encountered("pokemon")
-            filtered = {}
-            for group, rows in (learners or {}).items():
-                if isinstance(rows, list):
-                    filtered[group] = [
-                        row for row in rows if str(row.get("species") or "").casefold() in seen
-                    ]
-                    hidden = hidden or len(filtered[group]) != len(rows)
-                else:
-                    filtered[group] = rows
-            learners = filtered
         proposed = move_page_text(record, learners)
         current = _wiki_current(session, title)
-        if hidden:
-            proposed += "\n\n(Pokémon you have not seen are left out while Hide Spoilers is on.)"
     return {"ok": True, "title": title, "proposed": proposed, "current": current}
 
 
@@ -2225,14 +2218,6 @@ def check_all_move_errors(session, options: dict | None = None) -> dict:
     results = []
     with session._lock:
         catalog = move_catalog(session.conn)
-        if session._hide_unseen():
-            learners = session._move_learners()
-            seen_pokemon = session._encountered("pokemon")
-            seen_moves = session._encountered("move")
-            catalog = [
-                record for record in catalog
-                if session._move_visible(record.get("name") or "", learners, seen_pokemon, seen_moves)
-            ]
         for record in catalog:
             flags = move_review_flags(record, check_spelling=True)
             session._error_checks[("move", record["identifier"].casefold())] = list(flags)

@@ -7,6 +7,8 @@
   <link rel="icon" href="logo.png" type="image/png">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/wheel.css">
+  <link rel="stylesheet" href="css/training.css">
+  <link rel="stylesheet" href="css/map.css">
 </head>
 <body>
   <div class="app">
@@ -59,6 +61,8 @@
         <button data-view="skills">Skills</button>
         <button data-view="crafting">Crafting</button>
         <button data-view="pokemon">Pokémon</button>
+        <button data-view="training">Training</button>
+        <button data-view="map">Map</button>
         <button data-view="shunting">Shunting</button>
         <button data-view="moves">Move Sets</button>
         <button data-view="abilities">Abilities</button>
@@ -90,6 +94,10 @@
           </div>
         </div>
       </section>
+
+      <section id="view-training" class="view"></section>
+
+      <section id="view-map" class="view"></section>
 
       <section id="view-browse" class="view">
         <div class="browse">
@@ -123,6 +131,7 @@
     </aside>
 
     <footer class="footer">
+      <a class="footer-bug" id="report-bug" href="https://github.com/barron891-stack/Field_Ledger/issues" target="_blank" rel="noopener noreferrer">Report Bug</a>
       <span id="footer-status">Opening local database…</span>
       <span id="footer-db">Database —</span>
       <span id="footer-cache">Wiki cache —</span>
@@ -139,6 +148,7 @@
   <script src="js/api.js"></script>
   <script src="js/wheel.js"></script>
   <script src="js/tour.js"></script>
+  <script src="js/training.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
