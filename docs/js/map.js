@@ -198,10 +198,17 @@
     return M.box;
   };
 
+  function tileHitsPlay(cx, cy) {
+    if (!cut) return true;
+    const t = T[mid];
+    if (!t?.closed) return true;
+    for (let y = cy; y <= cy + TILE; y += 2) for (let x = cx; x <= cx + TILE; x += 2) if (inPlay(x + 0.5, y + 0.5)) return true;
+    return false;
+  }
   function tileImg(cx, cy) {
     const k = cx + "_" + cy;
     let im = tiles.get(k);
-    if (!im) { im = new Image(); im.onload = drawSoon; im.src = "map/tiles/" + k + ".png"; tiles.set(k, im); }
+    if (!im) { im = new Image(); im.onload = drawSoon; im.src = "map/tiles/" + k + ".png?v=fac83ba51b"; tiles.set(k, im); }
     return im;
   }
   function drawMap() {
@@ -216,6 +223,7 @@
     const keep = new Set();
     for (let cy = y0; cy < y1; cy += TILE) for (let cx = x0; cx < x1; cx += TILE) {
       if (cx + TILE < bx || cy + TILE < by || cx > bx + bw || cy > by + bh) continue;
+      if (!tileHitsPlay(cx, cy)) continue;
       keep.add(cx + "_" + cy);
       const im = tileImg(cx, cy);
       if (im.complete && im.naturalWidth) g.drawImage(im, X(cx), Y(cy), TILE * s, TILE * s);
