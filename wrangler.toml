@@ -1,3 +1,16 @@
 name = "pfmap"
 compatibility_date = "2026-12-31"
-pages_build_output_dir = "docs"
+workers_dev = true
+
+[assets]
+directory = "./docs"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+
+[[routes]]
+pattern = "pfmap.app"
+custom_domain = true
+
+[[routes]]
+pattern = "www.pfmap.app"
+custom_domain = true

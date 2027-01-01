@@ -6,7 +6,7 @@ The public map and training calculator are in `docs/` for [pfmap.app](https://pf
 
 ## Public site
 
-Cloudflare Pages should publish the `docs` folder. Leave the build command empty after `docs/` is generated, and set the output directory to `docs`. Rebuild the site with `python scripts/build_pfmap.py` before publishing a map or training change.
+Cloudflare Workers serves the `docs` folder as static assets. Pushes to `master` deploy through `.github/workflows/deploy.yml`. Rebuild the site with `python scripts/build_pfmap.py` before publishing a map or training change.
 
 ## Install
 

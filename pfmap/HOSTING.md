@@ -1,13 +1,13 @@
 # PF Map hosting
 
-The public site is the static folder `docs/`. Cloudflare Pages should publish that folder for `pfmap.app`. No Worker, database, or live API is required.
+The public site is the static folder `docs/`. Cloudflare Workers serves that folder as static assets for `pfmap.app`. No Worker script, database, or live API is required.
 
-## Cloudflare Pages
+## Cloudflare Workers
 
-1. Connect the Field Ledger GitHub repo.
-2. Leave the build command empty if `docs/` is already generated and committed. Run `python scripts/build_pfmap.py` locally first, because the training catalog is exported from the local Pokédex database.
-3. Set the output directory to `docs`.
-4. Attach the custom domain `pfmap.app`.
+1. Keep `wrangler.toml` at the repo root. It names the Worker `pfmap`, sets the compatibility date, and points `assets.directory` at `docs`.
+2. Store `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub Actions secrets.
+3. Push to `master`. `.github/workflows/deploy.yml` runs `wrangler deploy`.
+4. Rebuild the site with `python scripts/build_pfmap.py` before publishing a map or training change, because the training catalog is exported from the local Pokédex database.
 
 The Free plan limits that this site is built to stay inside:
 
