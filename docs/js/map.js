@@ -13,7 +13,7 @@
   const ONE = { rock_smash: "Rock blockage", cut_tree: "Tree blockage", tree: "Harvestable tree", ore: "Ore", npc: "NPC", quest_npc: "Quest giver", trainer: "Trainer", taxi: "Taxi stop", job_board: "Job board", door: "Entrance", note: "Note" };
   const ZC = { Grass: "#4ade80", Cave: "#c4a484", Water: "#38bdf8", Rocky: "#f59e0b", Beach: "#fde68a", Mud: "#a16207", Den: "#c084fc", Enraged: "#ff3b3b" };
   const WATER_METHODS = new Set(["Fishing", "Rafting", "Surf"]);
-  const AREA_LABELS = new Set(["Union Forest", "Union Beach", "New Bark Beach", "South Cherry Beach", "Old Bark Forest", "New Bark Woods", "South Union Forest", "Cherry Coast", "Cherrybay Coastline"]);
+  const AREA_LABELS = new Set(["Union Forest", "Union Beach", "New Bark Beach", "South Cherry Beach", "South Cherry Cape", "Old Bark Forest", "New Bark Woods", "South Union Forest", "Cherry Coast", "Cherrybay Coastline"]);
   const WATER_SOURCE = { "Cherry Coast": "Route 32" };
   const waterOnlyPlaces = (() => {
     const kinds = {};
