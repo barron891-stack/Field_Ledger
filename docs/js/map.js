@@ -9,10 +9,11 @@
     if (!t) continue;
     T[k] = { pts: t.pts || [], closed: Boolean(t.closed), holes: (t.holes || []).map((h) => ({ pts: h.pts || [], closed: Boolean(h.closed) })) };
   }
-  const LAYERS = { rock_smash: ["Rock blockages", "#e08a4a", "R"], cut_tree: ["Tree blockages", "#b5d64a", "C"], tree: ["Harvestable trees", "#7dce6a", "W"], npc: ["NPCs", "#5aa7ff", "N"], quest_npc: ["Quest givers", "#ffd23f", "!"], trainer: ["Trainers", "#ff5d5d", "T"], taxi: ["Taxis", "#2fd6c8", "X"], job_board: ["Job boards", "#c79bff", "J"], door: ["Entrances", "#f2f5fa", "⌂"], note: ["Notes", "#f6c453", "✎"], zone: ["Encounter zones", "#3ddc84", ""] };
+  const LAYERS = { rock_smash: ["Rock blockages", "#e08a4a", "R"], cut_tree: ["Tree blockages", "#b5d64a", "C"], tree: ["Harvestable trees", "#7dce6a", "W"], npc: ["NPCs", "#5aa7ff", "N"], quest_npc: ["Quest givers", "#ffd23f", "!"], trainer: ["Trainers", "#ff5d5d", "T"], taxi: ["Taxis", "#2fd6c8", "X"], job_board: ["Job boards", "#c79bff", "J"], door: ["Entrances", "#f2f5fa", "⌂"], zone: ["Encounter zones", "#3ddc84", ""] };
   const ONE = { rock_smash: "Rock blockage", cut_tree: "Tree blockage", tree: "Harvestable tree", ore: "Ore", npc: "NPC", quest_npc: "Quest giver", trainer: "Trainer", taxi: "Taxi stop", job_board: "Job board", door: "Entrance", note: "Note" };
   const ZC = { Grass: "#4ade80", Cave: "#c4a484", Water: "#38bdf8", Rocky: "#f59e0b", Beach: "#fde68a", Mud: "#a16207", Den: "#c084fc", Enraged: "#ff3b3b" };
   const WATER_METHODS = new Set(["Fishing", "Rafting", "Surf"]);
+  const AREA_LABELS = new Set(["Union Forest", "Union Beach", "New Bark Beach", "South Cherry Beach", "Old Bark Forest", "New Bark Woods", "South Union Forest", "Cherry Coast", "Cherrybay Coastline"]);
   const WATER_SOURCE = { "Cherry Coast": "Route 32" };
   const waterOnlyPlaces = (() => {
     const kinds = {};
@@ -20,13 +21,20 @@
     return new Set(Object.entries(kinds).filter(([, types]) => types.size === 1 && types.has("Water")).map(([place]) => place));
   })();
   const spawnPlace = (z) => WATER_SOURCE[z.p] || z.p;
-  const recordedMethods = (row) => (row.m || []).filter(Boolean);
+  const spawnTable = (z) => {
+    const group = z && z.g && DATA.groups && DATA.groups[z.g];
+    return group || DATA.spawns[spawnPlace(z)] || {};
+  };
+  const recordedMethods = (row) => {
+    const nested = Array.isArray(row.n) ? row.n.flatMap((rule) => rule.m || []) : [];
+    return [...new Set([...(row.m || []), ...nested].filter(Boolean))];
+  };
   const waterEncounter = (place, row) => {
     const methods = recordedMethods(row);
     return !!row.water || methods.some((m) => WATER_METHODS.has(m)) || (!methods.length && !row.water && waterOnlyPlaces.has(place));
   };
   const zoneHasMon = (z, name) => {
-    const place = spawnPlace(z), row = DATA.spawns[place]?.[name];
+    const place = spawnPlace(z), row = spawnTable(z)?.[name];
     if (!row) return false;
     return z.type === "Water" ? waterEncounter(place, row) : !row.water;
   };
@@ -36,8 +44,10 @@
   let started = false, mid = "0", M, img, s = 1, ox = 0, oy = 0, sel = null, hist = [], W = 0, H = 0, mon = "", cut = false, drag = null, res = [];
   let notes = [], placing = false;
   let pins = [], kinds = [], pinKind = "", placingPin = false, pickingPin = false;
-  let seeingObjects = false, seenObject = "";
+  let seeingObjects = false, seenObject = "", routePlace = "";
   let traces = [], tracing = false, tracePlace = "", tracePts = [];
+  let devMap = false, spawnNames = [], spawnMethods = {}, editMon = "", addAllMons = false;
+  const TIME_CYCLES = ["DAWN", "DAY", "DUSK", "NIGHT"];
   const SHOPS = {
     "88|pokemart clerk": "Silph Co Department Store",
     "104|market clerk": "Violet Market",
@@ -64,7 +74,7 @@
     const x = X(Math.floor(o.x) + 0.5), y = Y(Math.floor(o.y) + 1);
     return { im, x: x - w / 2, y: y - h, w, h };
   };
-  let cv, g;
+  let cv, g, labelLayout = [];
 
   function shell() {
     if (root.querySelector(".browse")) return;
@@ -396,14 +406,38 @@
       for (const [type, list] of groups) {
         g.beginPath();
         for (const z of list) trace(z);
-        g.globalAlpha = mon ? .12 : .35; g.fillStyle = ZC[type]; g.fill("evenodd");
-        g.globalAlpha = mon ? .3 : 1; g.strokeStyle = ZC[type]; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
+        g.globalAlpha = mon ? .08 : .35; g.fillStyle = ZC[type]; g.fill("evenodd");
+        g.globalAlpha = mon ? .2 : 1; g.strokeStyle = ZC[type]; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
       }
       for (const z of hot) {
-        const hit = sel && sel.k === "zone" && sel === z;
+        const hit = sel && sel.k === "zone" && sel === z, match = mon && zoneHasMon(z, mon);
         g.beginPath(); trace(z);
-        g.globalAlpha = .65; g.fillStyle = ZC[z.type]; g.fill("evenodd");
-        g.globalAlpha = 1; g.strokeStyle = hit ? "#fff" : ZC[z.type]; g.lineWidth = hit ? 2 : 1; g.stroke();
+        if (match) {
+          g.globalAlpha = .82; g.fillStyle = "#ffe14a"; g.fill("evenodd");
+          g.globalAlpha = 1; g.strokeStyle = "#111827"; g.lineWidth = 3; g.stroke();
+          g.strokeStyle = "#fff7ae"; g.lineWidth = 1.5; g.stroke();
+        } else {
+          g.globalAlpha = .65; g.fillStyle = ZC[z.type]; g.fill("evenodd");
+          g.globalAlpha = 1; g.strokeStyle = hit ? "#fff" : ZC[z.type]; g.lineWidth = hit ? 2 : 1; g.stroke();
+        }
+      }
+      if (mon) {
+        for (const z of hot) {
+          if (!zoneHasMon(z, mon)) continue;
+          const [mx, my] = zoneAnchor(z);
+          if (clipped && !inPlay(mx, my)) continue;
+          const x = X(mx), y = Y(my), size = Math.max(12, Math.min(20, 10 + s));
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x - size * 0.55, y - size);
+          g.lineTo(x + size * 0.55, y - size);
+          g.closePath();
+          g.fillStyle = "#ffe14a";
+          g.strokeStyle = "#111827";
+          g.lineWidth = 2;
+          g.fill();
+          g.stroke();
+        }
       }
     }
     if (tracing && tracePts.length) {
@@ -446,16 +480,14 @@
     if (clipped) paintFog(t, holes);
     if (mid === "0" && s < 5) {
       g.font = "600 13px Segoe UI"; g.lineWidth = 4; g.strokeStyle = "rgba(7,13,22,.9)"; g.fillStyle = "#fff";
-      for (const [n, [x, y]] of Object.entries(DATA.labels)) {
-        if (clipped && !inPlay(x, y)) continue;
-        const name = labelOf(n); if (!name) continue;
-        const town = n === "New Bark Town" || n === "Power Relay Station";
-        g.textAlign = town ? "center" : "left";
-        g.textBaseline = town ? "middle" : "alphabetic";
-        g.strokeText(name, X(x), Y(y)); g.fillText(name, X(x), Y(y));
+      labelLayout = layoutMapLabels(clipped);
+      for (const item of labelLayout) {
+        g.textAlign = item.area ? "center" : "left";
+        g.textBaseline = item.area ? "middle" : "alphabetic";
+        g.strokeText(item.name, item.sx, item.sy); g.fillText(item.name, item.sx, item.sy);
       }
       g.textAlign = "left"; g.textBaseline = "alphabetic";
-    }
+    } else labelLayout = [];
   }
   function draw() {
     if (!g || !M) return;
@@ -517,7 +549,7 @@
   function openMap(id, at, keep = true) {
     if (!DATA.maps[id]) return;
     if (keep && M && id !== mid) hist.push({ mid, s, ox, oy });
-    mid = id; M = DATA.maps[id]; sel = null; setPlacingPin(false); setTracing(false); setSeeingObjects(false);
+    mid = id; M = DATA.maps[id]; sel = null; routePlace = ""; setPlacingPin(false); setTracing(false); setSeeingObjects(false);
     cut = !!T[id]?.closed || holesOf(id).length > 0;
     $("map-tip").style.display = "none";
     img = new Image(); img.onload = drawSoon; img.src = mid === "0" ? "map/overworld.png" : M.img;
@@ -539,21 +571,124 @@
   }
   const row = (a, b) => b ? `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>` : "";
   const cap = (t) => t[0] + t.slice(1).toLowerCase();
-  function zoneMons(z) {
+  function spawnRules(row) {
+    const nested = Array.isArray(row && row.nest) ? row.nest : (Array.isArray(row && row.n) ? row.n : []);
+    const rules = nested.map((rule) => ({
+      t: [...new Set((rule.t || []).map((item) => String(item || "").toUpperCase()))].filter((item) => TIME_CYCLES.includes(item)),
+      m: [...new Set(rule.m || [])].filter(Boolean),
+    })).filter((rule) => rule.m.length);
+    if (rules.length) return rules;
+    return [{
+      t: [...new Set(((row && row.t) || []).map((item) => String(item || "").toUpperCase()))].filter((item) => TIME_CYCLES.includes(item)),
+      m: [...new Set((row && row.m) || [])].filter(Boolean),
+    }];
+  }
+  function sideRules(z, row) {
+    return spawnRules(row).map((rule) => ({
+      t: rule.t,
+      m: z.type === "Water" ? rule.m.filter((m) => WATER_METHODS.has(m)) : rule.m.filter((m) => !WATER_METHODS.has(m)),
+    })).filter((rule) => rule.m.length);
+  }
+  function ruleAtTime(rule, when) {
+    return !when || !rule.t || !rule.t.length || rule.t.includes(when);
+  }
+  function zoneMons(z, allTimes) {
     const ed = E.zones[zoneKey(z)] || {}, hide = new Set(ed.hide || []), methods = ed.methods || {};
     const names = ed.names || {};
     const place = spawnPlace(z);
+    const table = spawnTable(z);
     const when = $("map-time") && $("map-time").value.toUpperCase();
-    const timed = (v) => !when || !v.t || !v.t.length || v.t.includes(when);
-    const detail = (v) => {
-      const recorded = [...new Set(v.m || [])].filter(Boolean);
-      const shown = z.type === "Water" ? recorded.filter((m) => WATER_METHODS.has(m)) : recorded;
-      const method = methods[v.src] ?? (shown.join(", ") || "Method not recorded");
-      const times = (v.t || []).map(cap).join(", ");
-      return times ? method + " · " + times : method;
+    const timed = (v) => {
+      if (allTimes || !when) return true;
+      const rules = sideRules(z, v);
+      if (!rules.length) return !v.t || !v.t.length || v.t.includes(when);
+      return rules.some((rule) => ruleAtTime(rule, when));
     };
-    const base = Object.entries(DATA.spawns[place] || {}).filter(([n, v]) => !hide.has(n) && timed(v) && (z.type === "Water" ? waterEncounter(place, v) : !v.water)).map(([n, v]) => ({ n: names[n] || n, src: n, log: v.log, m: v.m, t: v.t }));
+    const detail = (v) => {
+      const rules = sideRules(z, v);
+      const matching = allTimes || !when ? rules : rules.filter((rule) => ruleAtTime(rule, when));
+      const shown = matching.length ? matching : rules;
+      if (methods[v.src]) return [methods[v.src]];
+      const lines = shown.map((rule) => {
+        const method = rule.m.join(", ") || "Method not recorded";
+        const times = (rule.t || []).map(cap).join(", ");
+        return times ? times + ": " + method : method;
+      }).filter(Boolean);
+      if (lines.length) return lines;
+      const recorded = [...new Set(v.m || [])].filter(Boolean);
+      const fallback = z.type === "Water" ? recorded.filter((m) => WATER_METHODS.has(m)) : recorded;
+      return [fallback.join(", ") || "Method not recorded"];
+    };
+    const base = Object.entries(table).filter(([n, v]) => !hide.has(n) && timed(v) && (z.type === "Water" ? waterEncounter(place, v) : !v.water)).map(([n, v]) => ({ n: names[n] || n, src: n, log: v.log, m: v.m, t: v.t, nest: v.n }));
     return base.concat((ed.extra || []).filter((x) => x.n && !hide.has(x.n)).map((x) => ({ ...x, src: x.n }))).map((v) => ({ ...v, m: detail(v) }));
+  }
+  function zonesForPlace(place) {
+    const want = spawnPlace({ p: place });
+    return Object.values(DATA.maps).flatMap((map) => (map.zones || []).filter((z) => z.p === place || spawnPlace(z) === want));
+  }
+  function mergeRouteRow(into, row) {
+    const rules = spawnRules(row);
+    for (const rule of rules) {
+      const key = (rule.t || []).join(",") + "|" + (rule.m || []).join(",");
+      if (!into.keys.has(key)) {
+        into.keys.add(key);
+        into.n.push({ t: [...(rule.t || [])], m: [...(rule.m || [])] });
+      }
+    }
+    into.m = [...new Set(into.n.flatMap((rule) => rule.m || []))];
+    const times = [...new Set(into.n.flatMap((rule) => rule.t || []))];
+    into.t = into.n.some((rule) => !(rule.t && rule.t.length)) ? [] : times;
+    if (row.log) into.log = row.log;
+    if (row.water && into.n.every((rule) => (rule.m || []).every((m) => WATER_METHODS.has(m)))) into.water = 1;
+    else delete into.water;
+  }
+  function routeMons(place, allTimes) {
+    const when = $("map-time") && $("map-time").value.toUpperCase();
+    const merged = {};
+    const take = (name, row) => {
+      if (!merged[name]) merged[name] = { n: [], m: [], t: [], keys: new Set() };
+      mergeRouteRow(merged[name], row);
+    };
+    const zones = zonesForPlace(place);
+    if (zones.length) {
+      for (const z of zones) {
+        const table = spawnTable(z);
+        for (const [name, row] of Object.entries(table)) {
+          if (z.type === "Water" ? waterEncounter(spawnPlace(z), row) : !row.water) take(name, row);
+        }
+      }
+    } else {
+      for (const [name, row] of Object.entries(DATA.spawns[spawnPlace({ p: place })] || DATA.spawns[place] || {})) take(name, row);
+    }
+    return Object.entries(merged).map(([name, row]) => {
+      const rules = spawnRules({ n: row.n, m: row.m, t: row.t });
+      const matching = allTimes || !when ? rules : rules.filter((rule) => ruleAtTime(rule, when));
+      if (!allTimes && when && !matching.length) return null;
+      const shown = matching.length ? matching : rules;
+      const lines = shown.map((rule) => {
+        const method = rule.m.join(", ") || "Method not recorded";
+        const times = (rule.t || []).map(cap).join(", ");
+        return times ? times + ": " + method : method;
+      }).filter(Boolean);
+      return { n: name, src: name, m: lines.length ? lines : ["Method not recorded"] };
+    }).filter(Boolean).sort((a, b) => a.n.localeCompare(b.n, undefined, { sensitivity: "base" }));
+  }
+  function routePanel(place) {
+    const mons = routeMons(place);
+    return `<p><button type="button" class="map-clear" id="map-route-back">← Places</button></p>
+      <h2>${esc(labelOf(place))}</h2>
+      <h3>${esc(ui("route.mons", "Pokémon known on this route"))}</h3>
+      ${mons.length ? mons.map((v) => `<div class="map-mon${monMethodLines(v).length > 1 ? " nested" : ""}" data-mon="${esc(v.src)}"><span>${esc(v.n)}</span>${monMethodsHtml(v)}</div>`).join("") : `<p>${esc(ui("zone.none", "No Pokémon recorded in this area yet."))}</p>`}
+      <p class="map-zone-hint">Click a patch on the map for the Pokémon in that spot.</p>`;
+  }
+  function monMethodLines(v) {
+    if (Array.isArray(v.m)) return v.m.filter(Boolean);
+    return v.m ? [v.m] : [];
+  }
+  function monMethodsHtml(v) {
+    const lines = monMethodLines(v);
+    if (lines.length <= 1) return `<span>${esc(lines[0] || "")}</span>`;
+    return `<span class="map-mon-methods">${lines.map((line) => `<span>${esc(line)}</span>`).join("")}</span>`;
   }
   function side() {
     const el = $("map-side");
@@ -577,14 +712,23 @@
       el.innerHTML = `<h2>See objects</h2><p>These are the blockage, harvestable tree, and ore images, with the tool and level for each. Choosing one shows its details and does not place it on the map.</p>` + (groups.length ? groups.map((group) => `<h3>${esc(group.name)}</h3><div class="map-pin-list">${group.rows.map((row) => `<button type="button" data-see-object="${esc(row.id)}">${row.img ? `<img src="${esc(row.img)}" alt="">` : ""}<span>${esc(row.n)}${objectInfo(row) ? `<small>${esc(objectInfo(row))}</small>` : ""}</span></button>`).join("")}</div>`).join("") : `<p>Object images are not loaded yet.</p>`);
       return;
     }
+    if (tracing) {
+      const places = unzonedPlaces();
+      el.innerHTML = `<h2>Trace area</h2><p>Pick an area that has no zone yet, then click the map to trace its outline. These traces stay on this computer until they are added to the map.</p><p id="map-trace-status">${tracePlace ? "Click the map to outline " + esc(tracePlace) + ". Use Finish when the outline is closed." : ""}</p>` + (places.length ? `<div class="map-pin-list">${places.map((p) => `<button type="button" class="${p === tracePlace ? "on" : ""}" data-trace="${esc(p)}">${esc(p)}</button>`).join("")}</div>` : `<p>Every known area already has a zone or a trace.</p>`) + (tracePlace ? `<div class="map-note-actions"><button type="button" id="map-trace-finish">Finish</button><button type="button" id="map-trace-undo">Undo point</button><button type="button" id="map-trace-cancel">Cancel</button></div>` : "");
+      return;
+    }
     if (!sel) {
       let h = "";
+      if (routePlace && !mon) {
+        el.innerHTML = routePanel(routePlace);
+        return;
+      }
       if (mon) {
-        const ps = Object.keys(DATA.spawns).filter((p) => DATA.spawns[p][mon]);
+        const ps = [...new Set([...Object.keys(DATA.spawns).filter((p) => DATA.spawns[p][mon]), ...Object.values(DATA.maps).flatMap((map) => (map.zones || []).filter((z) => spawnTable(z)[mon]).map((z) => spawnPlace(z)))])];
         h += `<h2>${esc(mon)}</h2><p>${esc(ui("mon.help", `Highlighted areas are places where ${mon} is known.`))}</p><div class="map-list">${ps.map((p) => `<button type="button" data-go="${esc(p)}"><span>${esc(labelOf(p))}</span><span>→</span></button>`).join("")}</div><p><button type="button" class="map-clear" id="map-clear">Clear highlight</button></p>`;
       } else {
         h = `<h2>${esc(mapName(mid))}</h2><p>${esc(ui("side.help", "Click a marker for details, or a colored encounter zone to see the Pokémon known in that area. See objects shows blockage, tree, and ore images. Double-click an entrance to go inside."))}</p>`;
-        if (mid === "0") h += `<h3>${esc(ui("jump.title", "Jump to"))}</h3><div class="map-list">${Object.keys(DATA.labels).sort().map((p) => `<button type="button" data-go="${esc(p)}"><span>${esc(labelOf(p))}</span><span>→</span></button>`).join("")}</div>`;
+        if (mid === "0") h += `<h3>${esc(ui("jump.title", "Jump to"))}</h3><div class="map-list">${jumpPlaces().map((p) => `<button type="button" data-go="${esc(p)}"><span>${esc(labelOf(p))}</span><span>→</span></button>`).join("")}</div>`;
         else {
           const ds = [...new Map(M.objs.filter((o) => o.to).map((o) => [o.to, o])).values()];
           if (ds.length) h += `<h3>${esc(ui("exits.title", "Exits"))}</h3><div class="map-list">${ds.map((o) => `<button type="button" data-door="${M.objs.indexOf(o)}">${esc(nameOf(o))}<span>→</span></button>`).join("")}</div>`;
@@ -619,8 +763,8 @@
       <h2 style="margin-top:10px">${esc(ed.place ?? (o.p || "Wild area"))}</h2>
       <dl>${row("Terrain", ed.ter ?? o.ter)}</dl>
       ${ed.note ? `<p>${esc(ed.note)}</p>` : ""}
-      <h3>${esc(ui("zone.mons", "Pokémon known in " + (o.p || "this area")))}</h3>
-      ${mons.length ? mons.map((v) => `<div class="map-mon" data-mon="${esc(v.src)}"><span>${esc(v.n)}</span><span>${esc(v.m || "")}</span></div>`).join("") : `<p>${esc(ui("zone.none", "No Pokémon recorded in this area yet."))}</p>`}
+      <h3>${esc(ui("zone.mons", "Pokémon known in this " + (o.type || "encounter") + " patch"))}</h3>
+      ${devMap && !o.trace ? zoneEditor(o, zoneMons(o, true)) : (mons.length ? mons.map((v) => `<div class="map-mon${monMethodLines(v).length > 1 ? " nested" : ""}" data-mon="${esc(v.src)}"><span>${esc(v.n)}</span>${monMethodsHtml(v)}</div>`).join("") : `<p>${esc(ui("zone.none", "No Pokémon recorded in this area yet."))}</p>`)}
       ${o.trace ? `<p>This area stays on this computer until it is added to the map.</p><div class="map-note-actions"><button type="button" id="map-trace-delete">Delete</button></div><p id="map-trace-status"></p>` : ""}`;
       return;
     }
@@ -634,6 +778,142 @@
     ${shopStore(o) ? `<div class="map-stock" id="map-stock"><p>Loading inventory…</p></div>` : ""}
     ${o.to ? `<button type="button" data-door="${M.objs.indexOf(o)}">Enter ${esc(nameOf(o))} →</button>` : ""}`;
     if (shopStore(o)) loadStock(o);
+  }
+  function patchRules(o, species) {
+    const row = (spawnTable(o) || {})[species] || {};
+    const rules = sideRules(o, row);
+    return rules.length ? rules : [{ t: [], m: defaultMethods(o) }];
+  }
+  function defaultMethods(o) {
+    return (spawnMethods[o.type] || []).slice(0, 1);
+  }
+  function methodChoices(o, extra) {
+    const names = [...(spawnMethods[o.type] || [])];
+    for (const name of extra || []) if (name && !names.includes(name) && (o.type === "Water" ? WATER_METHODS.has(name) : !WATER_METHODS.has(name))) names.push(name);
+    return names;
+  }
+  function methodBoxes(o, checked) {
+    const on = new Set(checked || []);
+    const names = methodChoices(o, checked);
+    return `<div class="map-zone-methods" data-methods>${names.map((name) => `<label><input type="checkbox" value="${esc(name)}"${on.has(name) ? " checked" : ""}> ${esc(name)}</label>`).join("")}</div>`;
+  }
+  function timeBoxes(checked) {
+    const on = new Set(checked || []);
+    return `<div class="map-zone-methods" data-times>${TIME_CYCLES.map((name) => `<label><input type="checkbox" value="${name}"${on.has(name) ? " checked" : ""}> ${esc(cap(name))}</label>`).join("")}</div>`;
+  }
+  function rulesFrom(prefix) {
+    const box = $(prefix);
+    if (!box) return [];
+    return [...box.querySelectorAll("[data-rule]")].map((card) => ({
+      t: [...card.querySelectorAll("[data-times] input:checked")].map((box) => box.value),
+      m: [...card.querySelectorAll("[data-methods] input:checked")].map((box) => box.value),
+    }));
+  }
+  function rulesHtml(prefix, o, rules) {
+    const list = rules.length ? rules : [{ t: [], m: defaultMethods(o) }];
+    return `<div class="map-zone-rules" id="${prefix}">${list.map((rule, i) => `<div class="map-zone-rule" data-rule="${i}">
+      <span class="map-note-label">Time</span>
+      ${timeBoxes(rule.t)}
+      <span class="map-note-label">Method</span>
+      ${methodBoxes(o, rule.m)}
+      ${list.length > 1 ? `<button type="button" data-remove-rule="${i}">Remove</button>` : ""}
+    </div>`).join("")}
+      <button type="button" data-add-rule="${esc(prefix)}">Add nested method</button>
+      <p class="map-zone-hint">Leave every time unchecked for any time. Add a nested method when the time changes the method, such as Night with Trees and Day with Tall Grass.</p>
+    </div>`;
+  }
+  function paintRules(prefix, o, rules) {
+    const box = $(prefix);
+    if (!box || !o) return;
+    const wrap = document.createElement("div");
+    wrap.innerHTML = rulesHtml(prefix, o, rules);
+    box.replaceWith(wrap.firstElementChild);
+  }
+  function routeKnownNames(o) {
+    const place = spawnPlace(o);
+    const names = new Set(Object.keys(DATA.spawns[place] || {}));
+    const groups = new Set();
+    for (const map of Object.values(DATA.maps)) {
+      for (const z of map.zones || []) if (spawnPlace(z) === place && z.g) groups.add(z.g);
+    }
+    for (const group of groups) {
+      for (const name of Object.keys((DATA.groups && DATA.groups[group]) || {})) names.add(name);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }
+  function addableNames(o, here) {
+    const pool = addAllMons ? spawnNames : routeKnownNames(o);
+    return pool.filter((name) => !here.has(name));
+  }
+  function fillAddSelect(o) {
+    const select = $("map-zone-add"), button = $("map-zone-add-btn");
+    if (!select || !o) return;
+    const here = new Set(zoneMons(o, true).map((v) => v.src));
+    const addable = addableNames(o, here);
+    select.innerHTML = addable.length ? addable.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("") : `<option value="">None left to add</option>`;
+    if (button) button.disabled = !addable.length;
+  }
+  function zoneEditor(o, mons) {
+    if (!devMap || o.trace) return "";
+    const here = new Set(mons.map((v) => v.src));
+    const addable = addableNames(o, here);
+    if (editMon && !here.has(editMon)) editMon = "";
+    const list = mons.length ? mons.map((v) => {
+      const open = editMon === v.src;
+      return `<div class="map-zone-entry${open ? " open" : ""}">
+        <button type="button" class="map-mon${monMethodLines(v).length > 1 ? " nested" : ""}" data-edit-mon="${esc(v.src)}"><span>${esc(v.n)}</span>${monMethodsHtml(v)}</button>
+        ${open ? `<div class="map-zone-edit">
+          ${rulesHtml("map-zone-rules", o, patchRules(o, v.src))}
+          <div class="map-note-actions"><button type="button" id="map-zone-save">Save</button><button type="button" id="map-zone-delete">Delete</button></div>
+          <p class="map-zone-status"></p>
+        </div>` : ""}
+      </div>`;
+    }).join("") : `<p>${esc(ui("zone.none", "No Pokémon recorded in this area yet."))}</p>`;
+    return `${list}<div class="map-zone-edit">
+      <label class="map-note-label" for="map-zone-add">Add Pokémon</label>
+      <select id="map-zone-add">${addable.length ? addable.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("") : `<option value="">None left to add</option>`}</select>
+      <label class="map-zone-all"><input type="checkbox" id="map-zone-add-all"${addAllMons ? " checked" : ""}> Select from all</label>
+      ${rulesHtml("map-zone-add-rules", o, [{ t: [], m: defaultMethods(o) }])}
+      <div class="map-note-actions"><button type="button" id="map-zone-add-btn"${addable.length ? "" : " disabled"}>Add</button></div>
+      <p id="map-zone-status"></p>
+    </div>`;
+  }
+  async function loadDevMap() {
+    devMap = false; spawnNames = []; spawnMethods = {};
+    if (!window.GrabberApi) return;
+    try {
+      const data = await GrabberApi.call("map_spawn_editor", {});
+      devMap = !!data.enabled;
+      spawnNames = data.names || [];
+      spawnMethods = data.methods || {};
+    } catch (err) {
+      devMap = false;
+    }
+    const traceBtn = $("map-trace");
+    if (traceBtn) traceBtn.hidden = !devMap;
+    if (!devMap && tracing) setTracing(false);
+  }
+  async function editZoneSpawn(action) {
+    if (!devMap || !sel || sel.k !== "zone" || sel.trace || !window.GrabberApi) return;
+    const setStatus = (text) => { for (const node of document.querySelectorAll("#map-zone-status, .map-zone-status")) node.textContent = text; };
+    const species = action === "add" ? ($("map-zone-add") && $("map-zone-add").value) : editMon;
+    const rules = action === "add" ? rulesFrom("map-zone-add-rules") : rulesFrom("map-zone-rules");
+    if (!species) { setStatus("Choose a Pokémon."); return; }
+    if (action !== "delete" && (!rules.length || rules.some((rule) => !rule.m.length))) { setStatus("Choose a method."); return; }
+    try {
+      const call = action === "delete" ? "delete_map_spawn" : action === "update" ? "update_map_spawn" : "add_map_spawn";
+      const saved = await GrabberApi.call(call, { place: spawnPlace(sel), terrain: sel.type, species, group: sel.g, rules: rules.map((rule) => ({ methods: rule.m, times: rule.t })) });
+      if (!DATA.groups) DATA.groups = {};
+      DATA.groups[saved.group] = saved.spawns || {};
+      if (action === "delete") editMon = "";
+      if (action === "add") editMon = species;
+      const message = action === "delete" ? species + " was removed from this patch." : action === "update" ? species + " was saved." : species + " was added to this patch.";
+      refresh();
+      side();
+      setStatus(message);
+    } catch (err) {
+      setStatus(err.message || "That patch could not be updated.");
+    }
   }
   function loadStock(o) {
     const store = shopStore(o), boxId = "map-stock";
@@ -650,10 +930,22 @@
   }
   function pick(o, move) {
     if (o) setSeeingObjects(false);
+    if (!o || o !== sel) { editMon = ""; addAllMons = false; }
+    routePlace = "";
     sel = o;
     if (o) { on[o.k] = true; if (o.pin && !shownPin(o)) { $("map-lvl").value = "99"; } else if (o.k !== "zone" && o.k !== "note" && !o.pin && !shown(o)) { $("map-time").value = ""; $("map-lvl").value = "99"; } refresh(); }
     if (move) { s = Math.max(s, mid === "0" ? 6 : s); center(o.x, o.y); } else draw();
     side();
+  }
+  function zoneAnchor(z) {
+    if (inside(z, z.x, z.y)) return [z.x, z.y];
+    const pts = partsOf(z).flatMap((part) => part.poly || []);
+    if (!pts.length) return [z.x, z.y];
+    const ax = pts.reduce((sum, p) => sum + p[0], 0) / pts.length;
+    const ay = pts.reduce((sum, p) => sum + p[1], 0) / pts.length;
+    if (inside(z, ax, ay)) return [ax, ay];
+    const hit = pts.find((p) => inside(z, p[0], p[1])) || pts[0];
+    return [hit[0], hit[1]];
   }
   function insideRing(p, x, y) {
     let c = false;
@@ -688,8 +980,51 @@
     }
     return best || (on.zone && zonesHere().find((z) => inside(z, mx, my))) || null;
   }
+  function labelBox(name, sx, sy, area) {
+    const w = g.measureText(name).width, h = 13;
+    if (area) return { l: sx - w / 2, t: sy - h / 2, r: sx + w / 2, b: sy + h / 2 };
+    return { l: sx, t: sy - h, r: sx + w, b: sy + 2 };
+  }
+  function boxesOverlap(a, b, pad = 3) {
+    return !(a.r + pad < b.l || b.r + pad < a.l || a.b + pad < b.t || b.b + pad < a.t);
+  }
+  function layoutMapLabels(clipped) {
+    g.font = "600 13px Segoe UI";
+    const items = [];
+    for (const [n, [x, y]] of Object.entries(DATA.labels)) {
+      if (clipped && !inPlay(x, y)) continue;
+      const name = labelOf(n); if (!name) continue;
+      const town = n === "New Bark Town" || n === "Power Relay Station";
+      items.push({ n, name, x, y, sx: X(x), sy: Y(y), area: town || AREA_LABELS.has(n), movable: AREA_LABELS.has(n) });
+    }
+    const placed = [];
+    const fixed = items.filter((item) => !item.movable);
+    const movable = items.filter((item) => item.movable).sort((a, b) => b.name.length - a.name.length);
+    for (const item of fixed) {
+      item.box = labelBox(item.name, item.sx, item.sy, item.area);
+      placed.push(item);
+    }
+    const shifts = [[0, 0], [0, 16], [0, -16], [0, 32], [0, -32], [22, 16], [-22, 16], [22, -16], [-22, -16], [0, 48], [0, -48], [36, 0], [-36, 0], [36, 24], [-36, 24], [36, -24], [-36, -24], [0, 64], [48, 16], [-48, 16], [0, 80], [0, -80], [56, 0], [-56, 0], [56, 32], [-56, 32], [56, -32], [-56, -32], [0, 96], [72, 24], [-72, 24]];
+    for (const item of movable) {
+      let chosen = null;
+      for (const [dx, dy] of shifts) {
+        const sx = item.sx + dx, sy = item.sy + dy;
+        const box = labelBox(item.name, sx, sy, true);
+        if (placed.some((other) => boxesOverlap(box, other.box))) continue;
+        chosen = { sx, sy, box };
+        break;
+      }
+      if (!chosen) chosen = { sx: item.sx, sy: item.sy, box: labelBox(item.name, item.sx, item.sy, true) };
+      item.sx = chosen.sx; item.sy = chosen.sy; item.box = chosen.box;
+      placed.push(item);
+    }
+    return placed;
+  }
   function hitLabel(x, y) {
     if (mid !== "0" || s >= 5) return null;
+    for (const item of labelLayout) {
+      if (x >= item.box.l - 2 && x <= item.box.r + 2 && y >= item.box.t - 2 && y <= item.box.b + 2) return item.n;
+    }
     let best = null, bd = 18;
     for (const [n, [lx, ly]] of Object.entries(DATA.labels)) {
       if (cut && !inPlay(lx, ly)) continue;
@@ -697,13 +1032,36 @@
     }
     return best;
   }
+  function showRoute(p) {
+    routePlace = p;
+    sel = null;
+    editMon = "";
+    addAllMons = false;
+    mon = "";
+    side();
+  }
+  function jumpPlaces() {
+    const names = new Set(Object.keys(DATA.labels));
+    for (const z of DATA.maps["0"]?.zones || []) if (z.p) names.add(z.p);
+    for (const z of traces) if (z.map === "0" && z.p) names.add(z.p);
+    return [...names].sort();
+  }
+  function jumpPoint(p) {
+    if (DATA.labels[p]) return DATA.labels[p];
+    const zone = (DATA.maps["0"]?.zones || []).find((row) => row.p === p);
+    if (zone && zone.x != null) return [zone.x, zone.y];
+    const traced = traces.find((row) => row.p === p && row.map === "0");
+    if (traced) return [traced.x, traced.y];
+    return null;
+  }
   function go(p) {
-    const l = DATA.labels[p];
-    if (l) { if (mid !== "0") openMap("0"); s = 5; center(l[0], l[1]); return; }
+    const point = jumpPoint(p);
+    if (point) { if (mid !== "0") openMap("0"); s = 5; center(point[0], point[1]); showRoute(p); return; }
     const traced = traces.find((z) => z.p === p);
     if (traced) { if (traced.map !== mid) openMap(traced.map); s = Math.max(s, 5); center(traced.x, traced.y); pick(traced, false); return; }
     const id = Object.keys(DATA.maps).find((i) => DATA.maps[i].zones.some((z) => z.p === p));
     if (id && id !== mid) openMap(id);
+    showRoute(p);
   }
   function bind() {
     const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -730,7 +1088,11 @@
         if (placing) placeNote(...at(e));
         else if (placingPin) placePin(...at(e));
         else if (tracing && tracePlace) addTracePoint(...at(e));
-        else pick(hit(...at(e)));
+        else {
+          const lab = hitLabel(...at(e));
+          if (lab) go(lab);
+          else pick(hit(...at(e)));
+        }
       }
       drag = null; cv.className = placing || placingPin || (tracing && tracePlace) ? "place" : "";
     };
@@ -745,27 +1107,63 @@
       const b = e.target.closest("button"); if (!b) return;
       on[b.dataset.l] = !on[b.dataset.l]; if (sel && (sel.pin ? !shownPin(sel) : sel.k === "note" ? !shownNote(sel) && sel.id : !on[sel.k])) { sel = null; side(); } refresh();
     };
-    $("map-time").onchange = $("map-lvl").onchange = () => { if (sel && sel.pin && !shownPin(sel)) { sel = null; side(); } else if (sel && sel.k !== "zone" && sel.k !== "note" && !sel.pin && !shown(sel)) { sel = null; side(); } refresh(); if (sel && sel.k === "zone") side(); };
-    ($("map-add-note") || {}).onclick = () => { setSeeingObjects(false); setPlacing(!placing); };
-    $("map-see-objects").onclick = () => { setPlacing(false); sel = null; seenObject = ""; setSeeingObjects(!seeingObjects); side(); };
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && placing) setPlacing(false); if (e.key === "Escape" && seeingObjects) { seenObject = ""; setSeeingObjects(false); side(); } });
+    $("map-time").onchange = $("map-lvl").onchange = () => { if (sel && sel.pin && !shownPin(sel)) { sel = null; side(); } else if (sel && sel.k !== "zone" && sel.k !== "note" && !sel.pin && !shown(sel)) { sel = null; side(); } refresh(); if ((sel && sel.k === "zone") || (!sel && routePlace)) side(); };
+    ($("map-add-note") || {}).onclick = () => { setSeeingObjects(false); setTracing(false); setPlacing(!placing); };
+    ($("map-trace") || {}).onclick = () => {
+      if (!devMap) return;
+      setPlacing(false); setSeeingObjects(false);
+      if (tracing) { setTracing(false); sel = null; side(); }
+      else { sel = null; routePlace = ""; setTracing(true); side(); }
+    };
+    $("map-see-objects").onclick = () => { setPlacing(false); setTracing(false); sel = null; routePlace = ""; seenObject = ""; setSeeingObjects(!seeingObjects); side(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && placing) setPlacing(false); if (e.key === "Escape" && seeingObjects) { seenObject = ""; setSeeingObjects(false); side(); } if (e.key === "Escape" && tracing) { setTracing(false); side(); } });
     $("map-back").onclick = () => { const h = hist.pop(); openMap(h.mid, null, false); ({ s, ox, oy } = h); clampView(); draw(); };
+    $("map-side").onchange = (e) => {
+      if (e.target && e.target.id === "map-zone-add-all") {
+        addAllMons = !!e.target.checked;
+        if (sel && sel.k === "zone") fillAddSelect(sel);
+      }
+    };
     $("map-side").onclick = (e) => {
+      const editRow = e.target.closest("[data-edit-mon]");
+      if (editRow) { editMon = editMon === editRow.dataset.editMon ? "" : editRow.dataset.editMon; side(); return; }
       const monRow = e.target.closest("[data-mon]");
-      if (monRow) { mon = monRow.dataset.mon; sel = null; on.zone = true; if (mid !== "0") openMap("0"); refresh(); fit(); side(); return; }
+      if (monRow) { mon = monRow.dataset.mon; sel = null; routePlace = ""; on.zone = true; if (mid !== "0") openMap("0"); refresh(); fit(); side(); return; }
       const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.addRule) {
+        const prefix = b.dataset.addRule, rules = rulesFrom(prefix);
+        rules.push({ t: [], m: defaultMethods(sel) });
+        paintRules(prefix, sel, rules);
+        return;
+      }
+      if (b.dataset.removeRule != null) {
+        const box = b.closest(".map-zone-rules"), prefix = box && box.id;
+        const rules = rulesFrom(prefix);
+        rules.splice(+b.dataset.removeRule, 1);
+        paintRules(prefix, sel, rules.length ? rules : [{ t: [], m: defaultMethods(sel) }]);
+        return;
+      }
       if (b.id === "map-clear") { mon = ""; draw(); side(); }
+      else if (b.id === "map-route-back") { routePlace = ""; side(); }
       else if (b.id === "map-note-save") saveNote();
       else if (b.id === "map-note-delete") deleteNote();
       else if (b.id === "map-pin-delete") deletePin();
+      else if (b.id === "map-zone-delete") editZoneSpawn("delete");
+      else if (b.id === "map-zone-save") editZoneSpawn("update");
+      else if (b.id === "map-zone-add-btn") editZoneSpawn("add");
       else if (b.id === "map-objects-back") { seenObject = ""; side(); }
       else if (b.dataset.seeObject) { seenObject = b.dataset.seeObject; side(); }
+      else if (b.dataset.trace) chooseTrace(b.dataset.trace);
+      else if (b.id === "map-trace-finish") finishTrace();
+      else if (b.id === "map-trace-undo") { tracePts.pop(); draw(); side(); }
+      else if (b.id === "map-trace-cancel") { setTracing(false); side(); }
+      else if (b.id === "map-trace-delete") deleteTrace();
       else if (b.dataset.door) { const o = M.objs[b.dataset.door]; openMap(o.to, o.at); }
       else if (b.dataset.go) go(b.dataset.go);
     };
     fillMaps();
     $("map-sel").onchange = (e) => openMap(e.target.value);
-    const IDX = [...Object.keys(DATA.labels).map((p) => ({ n: p, sub: "Place", f: () => go(p) }))];
+    const IDX = [...jumpPlaces().map((p) => ({ n: p, sub: "Place", f: () => go(p) }))];
     const seen = new Set();
     for (const [i, m] of Object.entries(DATA.maps)) {
       if (i !== "0") IDX.push({ n: m.name, sub: "Map", f: () => openMap(i) });
@@ -774,7 +1172,7 @@
         IDX.push({ n: o.n, sub: `${ONE[o.k]} · ${m.name}`, f: () => { if (i !== mid) openMap(i); if ((E.objs[i + ":" + m.objs.indexOf(o)] || {}).hide) return; pick(o, true); } });
       }
     }
-    for (const n of new Set(Object.values(DATA.spawns).flatMap(Object.keys))) IDX.push({ n, sub: "Pokémon", f: () => { mon = n; sel = null; on.zone = true; if (mid !== "0") openMap("0"); refresh(); fit(); side(); } });
+    for (const n of new Set([...Object.values(DATA.spawns).flatMap(Object.keys), ...Object.values(DATA.groups || {}).flatMap(Object.keys)])) IDX.push({ n, sub: "Pokémon", f: () => { mon = n; sel = null; routePlace = ""; on.zone = true; if (mid !== "0") openMap("0"); refresh(); fit(); side(); } });
     $("map-q").oninput = (e) => {
       const q = e.target.value.trim().toLowerCase();
       const found = q ? IDX.filter((r) => r.n.toLowerCase().includes(q) || labelOf(r.n).toLowerCase().includes(q)) : [];
@@ -803,6 +1201,7 @@
       bind();
       started = true;
       openMap("0");
+      loadDevMap().then(() => { if ((sel && sel.k === "zone") || tracing) side(); });
       loadNotes();
       loadPins();
       loadTraces();
@@ -834,13 +1233,14 @@
     if (cv) cv.className = placing || placingPin ? "place" : "";
   }
   function setTracing(onTrace) {
-    tracing = !!onTrace;
+    tracing = !!onTrace && devMap;
     if (!tracing) { tracePlace = ""; tracePts = []; }
     const btn = $("map-trace");
     if (btn) { btn.classList.toggle("on", tracing); btn.textContent = tracing && tracePlace ? "Click the map" : "Trace area"; }
     if (cv) cv.className = placing || placingPin || (tracing && tracePlace) ? "place" : "";
   }
   function chooseTrace(place) {
+    if (!devMap) return;
     if (!unzonedPlaces().includes(place) && place !== tracePlace) return;
     if (mid !== "0") openMap("0");
     tracePlace = place;

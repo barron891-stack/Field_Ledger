@@ -55,6 +55,20 @@ def areas_from_map(data: dict) -> dict[str, list[str]]:
         for name in mons:
             if place not in areas[name]:
                 areas[name].append(place)
+    group_places = {}
+    for mmap in (data.get("maps") or {}).values():
+        for zone in mmap.get("zones") or []:
+            group = str(zone.get("g") or "")
+            place = str(zone.get("p") or "")
+            if group and place:
+                group_places[group] = place
+    for group, mons in (data.get("groups") or {}).items():
+        place = group_places.get(group)
+        if not place:
+            continue
+        for name in mons:
+            if place not in areas[name]:
+                areas[name].append(place)
     return {name: sorted(places) for name, places in sorted(areas.items())}
 
 
@@ -155,6 +169,11 @@ def patch_map_js(text: str) -> str:
         "",
     )
     text = text.replace(
+        '          <button type="button" id="map-trace" hidden>Trace area</button>\n',
+        "",
+    )
+    text = text.replace(', note: ["Notes", "#f6c453", "✎"]', "")
+    text = text.replace(
         "Add note places a marker with your own note. See objects shows blockage, tree, and ore images. Double-click an entrance to go inside.",
         "See objects shows blockage, tree, and ore images. Double-click an entrance to go inside.",
     )
@@ -181,6 +200,7 @@ def patch_map_js(text: str) -> str:
         raise SystemExit("Could not patch shop inventory loading in map.js")
     text = text.replace(old_stock, new_stock)
     text = text.replace('$("map-add-note").onclick', '($("map-add-note") || {}).onclick')
+    text = text.replace('$("map-trace").onclick', '($("map-trace") || {}).onclick')
     if "list_shop_inventory" in text or "GrabberApi.call(\"list_shop_inventory\"" in text:
         raise SystemExit("Public map.js still loads shops from the local API")
     return text
@@ -226,10 +246,12 @@ def validate() -> None:
     if missing:
         raise SystemExit("Missing site files: " + ", ".join(missing))
     public_map = (DOCS / "js" / "map.js").read_text(encoding="utf-8")
-    if 'id="map-add-note"' in public_map or 'id="map-add-pin"' in public_map or 'id="map-trace"' in public_map:
+    if 'id="map-add-note"' in public_map or 'id="map-add-pin"' in public_map or ">Trace area</button>" in public_map:
         raise SystemExit("Public map still includes editor tools")
     if 'id="map-see-objects"' not in public_map:
         raise SystemExit("Public map is missing See objects")
+    if 'note: ["Notes"' in public_map:
+        raise SystemExit("Public map still includes the Notes filter")
     if "list_shop_inventory" in public_map:
         raise SystemExit("Public map still loads shops from the local API")
     catalog = json.loads((DOCS / "data" / "training.json").read_text(encoding="utf-8"))

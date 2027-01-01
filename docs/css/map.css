@@ -152,6 +152,33 @@
   cursor: pointer;
 }
 .map-mon span:last-child { color: var(--muted); font-size: 12px; text-align: right; }
+.map-mon.nested {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.map-mon.nested span:last-child,
+.map-mon-methods span {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+.map-mon-methods {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+}
+button.map-mon {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
 .map-mon em { font-style: normal; color: var(--green); }
 .map-stock { margin-top: 8px; }
 .map-stock-row {
@@ -201,7 +228,56 @@
   font-size: 13px;
 }
 .map-note-actions { display: flex; gap: 8px; margin-top: 10px; }
-#map-note-status, #map-pin-status { min-height: 1.2em; }
+.map-zone-entry.open .map-mon { color: var(--green); }
+.map-zone-hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.map-zone-rule {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 10px 10px;
+  margin: 8px 0;
+}
+.map-zone-rule .map-note-label { margin-top: 8px; }
+.map-zone-rule button,
+.map-zone-rules > button {
+  border: 1px solid var(--line);
+  background: #0b1422;
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  margin-top: 8px;
+}
+.map-zone-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.map-zone-edit select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  background: #0b1422;
+  color: var(--text);
+  border-radius: 12px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+}
+.map-zone-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.map-zone-methods label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+#map-note-status, #map-pin-status, #map-zone-status, .map-zone-status { min-height: 1.2em; }
 .map-pin-list { display: flex; flex-direction: column; gap: 4px; }
 .map-pin-list button {
   display: flex;
