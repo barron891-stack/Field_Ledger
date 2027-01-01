@@ -253,7 +253,7 @@ PICTURE_RETENTION = {
 
 
 def app_mode(conn: sqlite3.Connection) -> str:
-    mode = get_setting(conn, "app_mode", EDITOR_MODE)
+    mode = get_setting(conn, "app_mode", PLAYER_MODE)
     return PLAYER_MODE if mode == PLAYER_MODE else EDITOR_MODE
 
 

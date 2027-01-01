@@ -23,7 +23,7 @@ from grabber.skills import (
 from grabber.spoilers import tag_spoiler
 from grabber.store import connection_state
 from grabber.wiki_cache import cached_item, download_wiki_bytes, invalidate_wiki_cache, refresh_item_snapshots, wiki_image_urls
-from grabber.wiki_index import load_pages, page_count, refresh_pages
+from grabber.wiki_index import load_pages, refresh_pages
 from grabber.wiki_text import file_name, parse_item_page, skill_file_name
 
 _FILE_LINK = re.compile(r"\[\[File:([^|\]]+)", re.I)
@@ -113,10 +113,9 @@ def import_from_wiki(conn, kinds: list[str], progress=None, *, download_conn=Non
     fetch = download_conn if download_conn is not None else conn
     writer = _ImportWriter(conn, lock)
     wanted = {kind.casefold() for kind in kinds}
-    if page_count(fetch) == 0:
-        if progress:
-            progress("Downloading the wiki page list...")
-        refresh_pages(fetch)
+    if progress:
+        progress("Downloading the wiki page list...")
+    refresh_pages(fetch)
     pages = load_pages(fetch)
     with writer.hold():
         titles = _titles_for_kinds(conn, pages, wanted)
@@ -127,7 +126,7 @@ def import_from_wiki(conn, kinds: list[str], progress=None, *, download_conn=Non
         with writer.hold():
             invalidate_wiki_cache(conn)
             connection_state(conn).pop("wiki_store_names", None)
-    result = {"items": 0, "pokemon": 0, "skills": 0, "moves": 0}
+    result = {"items": 0, "pokemon": 0, "skills": 0, "moves": 0, "abilities": 0}
     if "items" in wanted:
         result["items"] = _import_items(writer, pages, progress)
     if "pokemon" in wanted:
@@ -136,6 +135,8 @@ def import_from_wiki(conn, kinds: list[str], progress=None, *, download_conn=Non
         result["skills"] = _import_skills(writer, pages, progress)
     if "moves" in wanted or "move sets" in wanted:
         result["moves"] = _import_moves(writer, pages, progress)
+    if "abilities" in wanted or "pokemon" in wanted:
+        result["abilities"] = _import_abilities(writer, progress)
     return result
 
 
@@ -314,6 +315,20 @@ def _import_skills(writer, pages: list[tuple[str, list[str]]], progress) -> int:
     with writer.hold():
         conn.commit()
     return saved
+
+
+def _import_abilities(writer, progress) -> int:
+    """Fill Generation 7 ability text for the names already on Pokédex rows."""
+    from grabber.abilities import pokedex_ability_index
+    from grabber.ability_info import ensure_ability_cache, refresh_ability_info
+
+    ensure_ability_cache()
+    with writer.hold():
+        names = [record["name"] for record in pokedex_ability_index(writer.conn).values()]
+    if progress:
+        progress(f"Importing {len(names)} ability descriptions...")
+    result = refresh_ability_info(names)
+    return int(result.get("saved") or 0)
 
 
 def _import_moves(writer, pages: list[tuple[str, list[str]]], progress) -> int:

@@ -9,7 +9,7 @@
     if (!t) continue;
     T[k] = { pts: t.pts || [], closed: Boolean(t.closed), holes: (t.holes || []).map((h) => ({ pts: h.pts || [], closed: Boolean(h.closed) })) };
   }
-  const LAYERS = { rock_smash: ["Rock blockages", "#e08a4a", "R"], cut_tree: ["Tree blockages", "#b5d64a", "C"], tree: ["Harvestable trees", "#7dce6a", "W"], ore: ["Ores", "#d7b56d", "O"], npc: ["NPCs", "#5aa7ff", "N"], quest_npc: ["Quest givers", "#ffd23f", "!"], trainer: ["Trainers", "#ff5d5d", "T"], taxi: ["Taxis", "#2fd6c8", "X"], job_board: ["Job boards", "#c79bff", "J"], door: ["Entrances", "#f2f5fa", "⌂"], note: ["Notes", "#f6c453", "✎"], zone: ["Encounter zones", "#3ddc84", ""] };
+  const LAYERS = { rock_smash: ["Rock blockages", "#e08a4a", "R"], cut_tree: ["Tree blockages", "#b5d64a", "C"], tree: ["Harvestable trees", "#7dce6a", "W"], npc: ["NPCs", "#5aa7ff", "N"], quest_npc: ["Quest givers", "#ffd23f", "!"], trainer: ["Trainers", "#ff5d5d", "T"], taxi: ["Taxis", "#2fd6c8", "X"], job_board: ["Job boards", "#c79bff", "J"], door: ["Entrances", "#f2f5fa", "⌂"], note: ["Notes", "#f6c453", "✎"], zone: ["Encounter zones", "#3ddc84", ""] };
   const ONE = { rock_smash: "Rock blockage", cut_tree: "Tree blockage", tree: "Harvestable tree", ore: "Ore", npc: "NPC", quest_npc: "Quest giver", trainer: "Trainer", taxi: "Taxi stop", job_board: "Job board", door: "Entrance", note: "Note" };
   const ZC = { Grass: "#4ade80", Cave: "#c4a484", Water: "#38bdf8", Rocky: "#f59e0b", Beach: "#fde68a", Mud: "#a16207", Den: "#c084fc", Enraged: "#ff3b3b" };
   const WATER_METHODS = new Set(["Fishing", "Rafting", "Surf"]);
@@ -36,6 +36,7 @@
   let started = false, mid = "0", M, img, s = 1, ox = 0, oy = 0, sel = null, hist = [], W = 0, H = 0, mon = "", cut = false, drag = null, res = [];
   let notes = [], placing = false;
   let pins = [], kinds = [], pinKind = "", placingPin = false, pickingPin = false;
+  let seeingObjects = false, seenObject = "";
   let traces = [], tracing = false, tracePlace = "", tracePts = [];
   const SHOPS = {
     "88|pokemart clerk": "Silph Co Department Store",
@@ -72,6 +73,7 @@
         <div><h1 id="map-title"></h1><p id="map-meta" style="margin:4px 0 0"></p></div>
         <div class="map-bar">
           <button type="button" id="map-back" hidden>← Back</button>
+          <button type="button" id="map-see-objects">See objects</button>
           <select id="map-sel" aria-label="Map"></select>
           <select id="map-time" aria-label="Time of day"><option value="">Any time</option><option>Dawn</option><option>Day</option><option>Dusk</option><option>Night</option></select>
           <select id="map-lvl" aria-label="Blockage level"><option value="99">All blockages</option><option value="10">Clearable at Lv 10</option><option value="20">Clearable at Lv 20</option><option value="35">Clearable at Lv 35</option></select>
@@ -141,7 +143,8 @@
     return Object.keys(DATA.spawns).filter((p) => !zoned.has(p) && !tracedPlaces().has(p)).sort();
   };
   const pinsHere = () => pins.filter((n) => n.map === mid);
-  const shownPin = (o) => on[o.k] && o.map === mid && inPlay(o.x, o.y) && !(o.lvl > +$("map-lvl").value);
+  const shownPin = (o) => o.k !== "ore" && on[o.k] && o.map === mid && inPlay(o.x, o.y) && !(o.lvl > +$("map-lvl").value);
+  const objectInfo = (row) => [row.tool, row.skill && row.lvl ? `${row.skill} level ${row.lvl}` : row.skill, row.tier ? `Tier ${row.tier}` : ""].filter(Boolean).join(" · ");
   const nameOf = (o) => o.pin ? o.n : o.k === "note" ? noteTitle(o.note) : o.k === "zone" ? (E.zones[zoneKey(o)]?.n ?? o.n) : (E.objs[objKey(o)]?.n ?? o.n);
   const mapName = (id) => E.ui["map." + id] ?? DATA.maps[id].name;
   const pointIn = (p, x, y) => {
@@ -160,7 +163,7 @@
   const hiddenObj = (o) => o && o.k !== "zone" && !!(E.objs[mid + ":" + M.objs.indexOf(o)] || {}).hide;
   const shown = (o) => {
     if (hiddenObj(o)) return false;
-    if (!on[o.k]) return false;
+    if (o.k === "ore" || !on[o.k]) return false;
     if (!inPlay(o.x, o.y)) return false;
     const t = $("map-time").value.toUpperCase();
     if (t && o.t && !o.t.includes(t)) return false;
@@ -514,7 +517,7 @@
   function openMap(id, at, keep = true) {
     if (!DATA.maps[id]) return;
     if (keep && M && id !== mid) hist.push({ mid, s, ox, oy });
-    mid = id; M = DATA.maps[id]; sel = null; setPlacingPin(false); setTracing(false);
+    mid = id; M = DATA.maps[id]; sel = null; setPlacingPin(false); setTracing(false); setSeeingObjects(false);
     cut = !!T[id]?.closed || holesOf(id).length > 0;
     $("map-tip").style.display = "none";
     img = new Image(); img.onload = drawSoon; img.src = mid === "0" ? "map/overworld.png" : M.img;
@@ -527,7 +530,7 @@
       const timed = (o) => { if (hiddenObj(o) || !inPlay(o.x, o.y)) return false; const t = $("map-time").value.toUpperCase(); if (t && o.t && !o.t.includes(t)) return false; return !(o.lvl > +$("map-lvl").value); };
       const cnt = k === "zone" ? zonesHere().length : k === "note" ? notesHere().filter((n) => inPlay(n.x, n.y)).length : M.objs.filter((o) => o.k === k && timed(o)).length + extra;
       const num = k === "zone" || k === "quest_npc" ? "" : ` <b>${cnt}</b>`;
-      return cnt || k === "note" || k === "tree" || k === "ore" ? `<button type="button" class="${on[k] ? "on" : ""}" data-l="${k}"><i style="background:${c}"></i><span>${esc(ui("layer." + k, n))}</span>${num}</button>` : "";
+      return cnt || k === "note" || k === "tree" ? `<button type="button" class="${on[k] ? "on" : ""}" data-l="${k}"><i style="background:${c}"></i><span>${esc(ui("layer." + k, n))}</span>${num}</button>` : "";
     }).join("");
     $("map-legend").innerHTML = on.zone ? [...new Set(zonesHere().map((z) => z.type))].map((t) => `<span><i class="map-sw" style="background:${ZC[t]}"></i><span>${esc(ui("terrain." + t, t))}</span></span>`).join("") : "";
     const n = M.objs.filter(shown).length + notesHere().filter(shownNote).length + pinsHere().filter(shownPin).length, auto = `${n} markers · ${new Set(zonesHere().map((z) => z.g)).size} encounter groups`;
@@ -554,19 +557,24 @@
   }
   function side() {
     const el = $("map-side");
-    if (tracing && !sel) {
-      const places = unzonedPlaces();
-      el.innerHTML = `<h2>Trace area</h2><p>Pick an area that has no zone yet, then click the map to trace its outline. These traces stay on this computer until they are added to the map.</p><p id="map-trace-status">${tracePlace ? "Click the map to outline " + esc(tracePlace) + ". Use Finish when the outline is closed." : ""}</p>` + (places.length ? `<div class="map-pin-list">${places.map((p) => `<button type="button" class="${p === tracePlace ? "on" : ""}" data-trace="${esc(p)}">${esc(p)}</button>`).join("")}</div>` : `<p>Every known area already has a zone or a trace.</p>`) + (tracePlace ? `<div class="map-note-actions"><button type="button" id="map-trace-finish">Finish</button><button type="button" id="map-trace-undo">Undo point</button><button type="button" id="map-trace-cancel">Cancel</button></div>` : "");
-      return;
-    }
-    if (pickingPin && !sel) {
+    if (seeingObjects && !sel) {
+      const chosen = kindOf(seenObject);
+      if (chosen) {
+        el.innerHTML = `<p><button type="button" id="map-objects-back">← Objects</button></p>
+        <span class="map-pill" style="color:${(LAYERS[chosen.k] || ["", "#d7b56d"])[1]};background:#0b1422">${esc(chosen.group || ONE[chosen.k] || "Object")}</span>
+        <h2 style="margin-top:10px">${esc(chosen.n)}</h2>
+        ${chosen.img ? `<div class="map-sprite"><img src="${esc(chosen.img)}" alt=""></div>` : ""}
+        <dl>${row("Tool", chosen.tool)}${row("Skill", chosen.skill && chosen.lvl ? `${chosen.skill} level ${chosen.lvl}` : chosen.skill)}${row("Tier", chosen.tier)}</dl>
+        ${chosen.k === "ore" ? `<p>Ore spawns at random in caves, so the map does not mark an exact spot.</p>` : ""}`;
+        return;
+      }
       const groups = [];
       for (const row of kinds) {
         let group = groups.find((item) => item.name === row.group);
         if (!group) { group = { name: row.group, rows: [] }; groups.push(group); }
         group.rows.push(row);
       }
-      el.innerHTML = `<h2>Add marker</h2><p>Pick a blockage, harvestable tree, or ore, then click the map. These markers stay on this computer until they are added to the map.</p><p id="map-pin-status">${placingPin && pinKind ? "Click the map to drop " + esc((kindOf(pinKind) || {}).n || "the marker") + "." : ""}</p>` + groups.map((group) => `<h3>${esc(group.name)}</h3><div class="map-pin-list">${group.rows.map((row) => `<button type="button" class="${row.id === pinKind ? "on" : ""}" data-pin="${esc(row.id)}">${row.img ? `<img src="${esc(row.img)}" alt="">` : ""}<span>${esc(row.n)}</span></button>`).join("")}</div>`).join("");
+      el.innerHTML = `<h2>See objects</h2><p>These are the blockage, harvestable tree, and ore images, with the tool and level for each. Choosing one shows its details and does not place it on the map.</p>` + (groups.length ? groups.map((group) => `<h3>${esc(group.name)}</h3><div class="map-pin-list">${group.rows.map((row) => `<button type="button" data-see-object="${esc(row.id)}">${row.img ? `<img src="${esc(row.img)}" alt="">` : ""}<span>${esc(row.n)}${objectInfo(row) ? `<small>${esc(objectInfo(row))}</small>` : ""}</span></button>`).join("")}</div>`).join("") : `<p>Object images are not loaded yet.</p>`);
       return;
     }
     if (!sel) {
@@ -575,7 +583,7 @@
         const ps = Object.keys(DATA.spawns).filter((p) => DATA.spawns[p][mon]);
         h += `<h2>${esc(mon)}</h2><p>${esc(ui("mon.help", `Highlighted areas are places where ${mon} is known.`))}</p><div class="map-list">${ps.map((p) => `<button type="button" data-go="${esc(p)}"><span>${esc(labelOf(p))}</span><span>→</span></button>`).join("")}</div><p><button type="button" class="map-clear" id="map-clear">Clear highlight</button></p>`;
       } else {
-        h = `<h2>${esc(mapName(mid))}</h2><p>${esc(ui("side.help", "Click a marker for details, or a colored encounter zone to see the Pokémon known in that area. Double-click an entrance to go inside."))}</p>`;
+        h = `<h2>${esc(mapName(mid))}</h2><p>${esc(ui("side.help", "Click a marker for details, or a colored encounter zone to see the Pokémon known in that area. See objects shows blockage, tree, and ore images. Double-click an entrance to go inside."))}</p>`;
         if (mid === "0") h += `<h3>${esc(ui("jump.title", "Jump to"))}</h3><div class="map-list">${Object.keys(DATA.labels).sort().map((p) => `<button type="button" data-go="${esc(p)}"><span>${esc(labelOf(p))}</span><span>→</span></button>`).join("")}</div>`;
         else {
           const ds = [...new Map(M.objs.filter((o) => o.to).map((o) => [o.to, o])).values()];
@@ -641,6 +649,7 @@
     paint(h + "</div>");
   }
   function pick(o, move) {
+    if (o) setSeeingObjects(false);
     sel = o;
     if (o) { on[o.k] = true; if (o.pin && !shownPin(o)) { $("map-lvl").value = "99"; } else if (o.k !== "zone" && o.k !== "note" && !o.pin && !shown(o)) { $("map-time").value = ""; $("map-lvl").value = "99"; } refresh(); }
     if (move) { s = Math.max(s, mid === "0" ? 6 : s); center(o.x, o.y); } else draw();
@@ -737,10 +746,9 @@
       on[b.dataset.l] = !on[b.dataset.l]; if (sel && (sel.pin ? !shownPin(sel) : sel.k === "note" ? !shownNote(sel) && sel.id : !on[sel.k])) { sel = null; side(); } refresh();
     };
     $("map-time").onchange = $("map-lvl").onchange = () => { if (sel && sel.pin && !shownPin(sel)) { sel = null; side(); } else if (sel && sel.k !== "zone" && sel.k !== "note" && !sel.pin && !shown(sel)) { sel = null; side(); } refresh(); if (sel && sel.k === "zone") side(); };
-    ($("map-add-note") || {}).onclick = () => { setPlacingPin(false); setPickingPin(false); setTracing(false); setPlacing(!placing); };
-    ($("map-add-pin") || {}).onclick = () => { setPlacing(false); setTracing(false); if (pickingPin || placingPin) { setPlacingPin(false); setPickingPin(false); sel = null; side(); } else { sel = null; setPickingPin(true); side(); } };
-    ($("map-trace") || {}).onclick = () => { setPlacing(false); setPlacingPin(false); setPickingPin(false); if (tracing) { setTracing(false); sel = null; side(); } else { sel = null; setTracing(true); side(); } };
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && placing) setPlacing(false); if (e.key === "Escape" && (placingPin || pickingPin)) { setPlacingPin(false); setPickingPin(false); side(); } if (e.key === "Escape" && tracing) { setTracing(false); side(); } });
+    ($("map-add-note") || {}).onclick = () => { setSeeingObjects(false); setPlacing(!placing); };
+    $("map-see-objects").onclick = () => { setPlacing(false); sel = null; seenObject = ""; setSeeingObjects(!seeingObjects); side(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && placing) setPlacing(false); if (e.key === "Escape" && seeingObjects) { seenObject = ""; setSeeingObjects(false); side(); } });
     $("map-back").onclick = () => { const h = hist.pop(); openMap(h.mid, null, false); ({ s, ox, oy } = h); clampView(); draw(); };
     $("map-side").onclick = (e) => {
       const monRow = e.target.closest("[data-mon]");
@@ -750,12 +758,8 @@
       else if (b.id === "map-note-save") saveNote();
       else if (b.id === "map-note-delete") deleteNote();
       else if (b.id === "map-pin-delete") deletePin();
-      else if (b.id === "map-trace-finish") finishTrace();
-      else if (b.id === "map-trace-undo") { tracePts.pop(); draw(); side(); }
-      else if (b.id === "map-trace-cancel") { setTracing(false); side(); }
-      else if (b.id === "map-trace-delete") deleteTrace();
-      else if (b.dataset.trace) chooseTrace(b.dataset.trace);
-      else if (b.dataset.pin) choosePin(b.dataset.pin);
+      else if (b.id === "map-objects-back") { seenObject = ""; side(); }
+      else if (b.dataset.seeObject) { seenObject = b.dataset.seeObject; side(); }
       else if (b.dataset.door) { const o = M.objs[b.dataset.door]; openMap(o.to, o.at); }
       else if (b.dataset.go) go(b.dataset.go);
     };
@@ -816,15 +820,17 @@
     if (btn) { btn.classList.toggle("on", placing); btn.textContent = placing ? "Click the map" : "Add note"; }
     if (cv) cv.className = placing || placingPin ? "place" : "";
   }
+  function setSeeingObjects(onSee) {
+    seeingObjects = !!onSee;
+    if (!seeingObjects) seenObject = "";
+    const btn = $("map-see-objects");
+    if (btn) btn.classList.toggle("on", seeingObjects);
+  }
   function setPickingPin(onPick) {
     pickingPin = !!onPick;
-    const btn = $("map-add-pin");
-    if (btn) btn.classList.toggle("on", pickingPin || placingPin);
   }
   function setPlacingPin(onPlace) {
     placingPin = !!onPlace && !!pinKind;
-    const btn = $("map-add-pin");
-    if (btn) { btn.classList.toggle("on", pickingPin || placingPin); btn.textContent = placingPin ? "Click the map" : "Add marker"; }
     if (cv) cv.className = placing || placingPin ? "place" : "";
   }
   function setTracing(onTrace) {
@@ -917,16 +923,20 @@
     }
   }
   async function loadPins() {
-    if (!window.GrabberApi) return;
-    try {
-      const data = await GrabberApi.call("list_map_pins", {});
-      kinds = data.kinds || [];
-      pins = (data.pins || []).map(pinObj);
-      if (sel?.pin && sel.id) sel = pins.find((n) => n.id === sel.id) || null;
-    } catch (err) {
+    if (window.GrabberApi) {
+      try {
+        const data = await GrabberApi.call("list_map_pins", {});
+        kinds = data.kinds || [];
+        pins = (data.pins || []).map(pinObj);
+        if (sel?.pin && sel.id) sel = pins.find((n) => n.id === sel.id) || null;
+      } catch (err) {
+        pins = [];
+      }
+    } else {
+      kinds = window.FL_PIN_KINDS || [];
       pins = [];
     }
-    if (started && M) { refresh(); if (!sel || sel.pin || pickingPin) side(); }
+    if (started && M) { refresh(); if (!sel || sel.pin || seeingObjects) side(); }
   }
   async function deletePin() {
     if (!sel || !sel.pin || !sel.id || !window.GrabberApi) return;

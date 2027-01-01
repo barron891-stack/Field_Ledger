@@ -50,7 +50,7 @@ def set_hide_spoilers(conn, hidden: bool) -> None:
 
 
 def player_view(conn) -> str:
-    view = get_setting(conn, PLAYER_VIEW_KEY, JOURNAL_MODE)
+    view = get_setting(conn, PLAYER_VIEW_KEY, WIKI_MODE)
     return WIKI_MODE if view == WIKI_MODE else JOURNAL_MODE
 
 

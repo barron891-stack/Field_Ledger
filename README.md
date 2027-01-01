@@ -16,7 +16,7 @@ The app stores its database, pictures, and exports in `%LOCALAPPDATA%\Field Ledg
 
 When the window opens, it checks GitHub for a newer installer. **File → Check for updates** runs that check again. Download and run the new installer yourself.
 
-A new install starts with the map and shop lists. Use **Wiki → Import from Wiki** to fill item, Pokémon, skill, and move catalogs. **Hide Spoilers** starts on, so imported items and Pokémon stay hidden on those two tabs until you encounter them.
+A new install starts in Player mode, Wiki Mode, with the map and shop lists. After the loot-duration notice, Field Ledger asks first-time users to open **Dashboard → Wiki**, then **Update wiki pages** and **Import from Wiki**. Import fills item, Pokémon, skill, move, and ability catalogs, including Generation 7 ability text. **Hide Spoilers** starts on, so imported items and Pokémon stay hidden on those two tabs until you encounter them.
 
 Before the first watch, set the game **Gameplay → Loot popup duration** to about 1.7 seconds.
 
@@ -49,13 +49,13 @@ Tabs:
 - **Crafting** — recipes and plants
 - **Pokémon** — encounters, Pokédex details, and locations
 - **Training** — level a Pokémon and see useful fights
-- **Map** — Johto map, markers, encounter zones that follow the spawn tiles, shop inventories, note markers, and markers you drop for blockages, harvestable trees, and ores
+- **Map** — Johto map, markers, encounter zones that follow the spawn tiles, shop inventories, note markers, and See objects for blockage, tree, and ore images
 - **Shunting** — shiny-hunt counts
 - **Move Sets** — saved moves
 - **Abilities** — ability text and holders
 - **Drafts** — wiki text built from saved data
 
-On the Map tab, drag to move and scroll to zoom. Click a marker or encounter zone for details. Click a shop clerk for that store's inventory. Double-click an entrance to go inside. Add note places a marker on your map. Open it, write the Note field, and Save. Those notes stay on this computer. Add marker lets you pick a blockage, harvestable tree, or ore and click the map to drop it. Those markers also stay on this computer. Trace area lets you pick a place that has no zone yet and click the map to outline it. Those traces stay on this computer.
+On the Map tab, drag to move and scroll to zoom. Click a marker or encounter zone for details. Click a shop clerk for that store's inventory. Double-click an entrance to go inside. Add note places a marker on your map. Open it, write the Note field, and Save. Those notes stay on this computer. See objects shows the blockage, harvestable tree, and ore images with their tool and level. Choosing one does not place it on the map. Ore spawns at random in caves, so the map does not mark exact ore spots.
 
 **Item scan** (`Alt+1`) reads an item tooltip or the selected shop item. **Pokédex scan** (`Alt+2`) reads an open Pokédex details window. **Skill scan** reads the open Skill Book page.
 

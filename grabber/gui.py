@@ -5143,12 +5143,14 @@ class GrabberApp:
             "pokemon": BooleanVar(value=True),
             "skills": BooleanVar(value=True),
             "moves": BooleanVar(value=True),
+            "abilities": BooleanVar(value=True),
         }
         for key, label in (
             ("items", "Items"),
             ("pokemon", "Pokémon"),
             ("skills", "Skills"),
             ("moves", "Move Sets"),
+            ("abilities", "Abilities"),
         ):
             ttk.Checkbutton(body, text=label, variable=choices[key]).pack(anchor="w", pady=(6, 0))
 
@@ -5202,7 +5204,8 @@ class GrabberApp:
             f"{saved.get('items', 0)} items, "
             f"{saved.get('pokemon', 0)} Pokémon, "
             f"{saved.get('skills', 0)} skills, "
-            f"{saved.get('moves', 0)} moves."
+            f"{saved.get('moves', 0)} moves, "
+            f"{saved.get('abilities', 0)} abilities."
         )
 
     def download_pages(self) -> None:
@@ -5756,6 +5759,7 @@ class GrabberApp:
         if self._closing:
             return
         self._show_loot_duration_notice()
+        self._show_wiki_setup_notice()
         self.check_updates(manual=False)
 
     def _show_loot_duration_notice(self) -> None:
@@ -5771,6 +5775,17 @@ class GrabberApp:
             parent=self.root,
         )
         set_setting(self.conn, "loot_duration_notice", "1")
+
+    def _show_wiki_setup_notice(self) -> None:
+        if get_setting(self.conn, "wiki_setup_notice", "") == "1":
+            return
+        messagebox.showinfo(
+            "Wiki catalogs",
+            "First time users should do this to get full functionality:\n\n"
+            "Dashboard > Wiki > Update wiki pages & Import from Wiki",
+            parent=self.root,
+        )
+        set_setting(self.conn, "wiki_setup_notice", "1")
 
     def check_updates(self, manual: bool = False) -> None:
         if self._closing or self._update_checking:

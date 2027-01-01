@@ -35,7 +35,7 @@ from grabber.review import declined_move_list, declined_move_words, item_review_
 from grabber.skills import item_skill_unlock_text
 from grabber.shop_stock import catalog_for_store
 from grabber.paths import data_dir, readme_path
-from grabber.spoilers import HIDE_SPOILERS_KEY, JOURNAL_MODE, PLAYER_VIEW_KEY, WIKI_MODE, player_view
+from grabber.spoilers import HIDE_SPOILERS_KEY, PLAYER_VIEW_KEY, WIKI_MODE, player_view
 from grabber.store import (
     EDITOR_MODE,
     PLAYER_MODE,
@@ -861,7 +861,7 @@ class WebSession:
         return row is not None
 
     def _hide_unseen(self) -> bool:
-        if player_mode(self.conn) and get_setting(self.conn, PLAYER_VIEW_KEY, JOURNAL_MODE) != WIKI_MODE:
+        if player_mode(self.conn) and get_setting(self.conn, PLAYER_VIEW_KEY, WIKI_MODE) != WIKI_MODE:
             return True
         return get_setting(self.conn, HIDE_SPOILERS_KEY, "1") != "0"
 
@@ -1017,6 +1017,7 @@ class WebSession:
                 "hide_locations": get_setting(self.conn, "hide_locations", "0") == "1",
                 "hide_sessions": get_setting(self.conn, "hide_sessions", "0") == "1",
                 "loot_notice": self.live and get_setting(self.conn, "loot_duration_notice", "") != "1",
+                "wiki_setup_notice": self.live and get_setting(self.conn, "wiki_setup_notice", "") != "1",
                 "tour_notice": get_setting(self.conn, "tour_notice", "") != "1",
                 "wiki_pages": wiki_pages,
                 "wiki_updated": wiki_updated or "not cached",

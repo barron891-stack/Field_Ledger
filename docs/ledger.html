@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Field Ledger · PF Map</title>
   <link rel="icon" href="logo.png" type="image/png">
-  <link rel="stylesheet" href="css/site.css?v=1b222e5018">
+  <link rel="stylesheet" href="css/site.css?v=347f5b9278">
 </head>
 <body>
   <header class="site-top">
@@ -27,7 +27,7 @@
       <h1>Field Ledger</h1>
       <p>Field Ledger is an unofficial Windows tool for PokéForce players and wiki editors. It reads your own game client and turns play into local notes. Players can keep a journal of items, Pokémon, skills, harvests, and battles. Editors can review those notes, preview wiki drafts, and publish ready pages under their own wiki account.</p>
       <p>Field Ledger is free to use. It is not an official PokéForce program, and it never publishes wiki edits on its own.</p>
-      <p>The Johto map and training calculator are also on this site. Logs, hunt counts, notes, dropped markers, and traces stay in the desktop app.</p>
+      <p>The Johto map and training calculator are also on this site. Logs, hunt counts, and notes stay in the desktop app.</p>
 
       <h2>Download</h2>
       <p>Download the Windows installer from GitHub. The current release is Field Ledger 1.0.12. The installer does not need Python. Windows 10 or later is required. Field Ledger uses Windows OCR and the PokéForce client folder.</p>
@@ -51,13 +51,13 @@
         <li>Open Field Ledger from the Start menu or the desktop.</li>
       </ol>
       <p>The installed app keeps its database, pictures, and exports in <code>%LOCALAPPDATA%\Field Ledger\</code>. If an older install already saved data under <code>%LOCALAPPDATA%\PokeForce Wiki Grabber\</code>, Field Ledger moves that folder the first time it opens. Uninstalling the app leaves the data folder in place.</p>
-      <p>A new install starts with the map and shop lists. Use Wiki → Import from Wiki to fill the Items, Pokémon, Skills, and Move Sets catalogs from the wiki. Imported rows are not marked as encountered.</p>
+      <p>A new install starts in Player mode, Wiki Mode, with the map and shop lists. After the loot-duration notice, Field Ledger asks first-time users to open Dashboard → Wiki, then Update wiki pages and Import from Wiki. Import fills the Items, Pokémon, Skills, Move Sets, and Abilities catalogs from the wiki, including Generation 7 ability text. Imported rows are not marked as encountered.</p>
 
       <h2>First launch</h2>
       <ol>
         <li>Open PokéForce Settings, choose Gameplay, and set Loot popup duration to about 1.7 seconds. A time from 1.5 to 2 seconds lets Field Ledger read the loot popup and keeps that loot from being saved with the next action. The game default is 9.2 seconds.</li>
         <li>Open Field Ledger and leave Watch while playing checked.</li>
-        <li>Use Wiki → Import from Wiki if you want the catalogs filled from the wiki.</li>
+        <li>Open Dashboard → Wiki, then use Update wiki pages and Import from Wiki if you want the catalogs filled from the wiki.</li>
         <li>Leave Hide Spoilers on if you do not want unseen items, Pokémon, or moves shown yet. Skills stay visible.</li>
         <li>Play normally with the Field Ledger window open. New map loads, area names, tracker changes, skill XP, loot, failed harvests, and combat-log lines are saved on their own.</li>
       </ol>
@@ -80,7 +80,7 @@
 
       <h2>Map, Training, and Shunting</h2>
       <p>The Map tab shows the Johto overworld and interiors. Drag to move and scroll to zoom. Search for an NPC, place, or Pokémon. Filter by time of day and blockage level. Click a marker or encounter zone for details. Encounter outlines follow the spawn tiles for that area, such as tall grass, dust tiles with small rocks, rocky ground, sand, mud, and cave floor tiles with brown rocks. Click a shop clerk for that store's inventory. Double-click an entrance to go inside.</p>
-      <p>The shipped map includes markers, trees, rock and tree blockages, NPCs, quest givers, trainers, taxis, job boards, entrances, and encounter zones. Add note, Add marker, and Trace area stay on that computer.</p>
+      <p>The shipped map includes markers, trees, rock and tree blockages, NPCs, quest givers, trainers, taxis, job boards, entrances, and encounter zones. See objects shows those blockage, tree, and ore images with their tool and level. Ore spawns at random in caves, so the map does not mark exact ore spots. Add note stays on that computer.</p>
       <p>The Training tab plans the next levels for a Pokémon. The public training calculator uses levels you enter. The Shunting tab keeps shiny-hunt counts from the in-game tracker.</p>
       <p><a href="map.html">Open the map</a> · <a href="training.html">Open the training calculator</a></p>
 

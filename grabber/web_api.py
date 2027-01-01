@@ -188,6 +188,9 @@ class GrabberApi:
     def dismiss_loot_notice(self, options: dict | None = None) -> dict:
         return web_actions.dismiss_loot_notice(self._session, options)
 
+    def dismiss_wiki_setup_notice(self, options: dict | None = None) -> dict:
+        return web_actions.dismiss_wiki_setup_notice(self._session, options)
+
     def dismiss_tour_notice(self, options: dict | None = None) -> dict:
         return web_actions.dismiss_tour_notice(self._session, options)
 

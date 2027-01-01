@@ -6,6 +6,7 @@ ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / "packaging" / "grabber.ico"
 STARTER_JSON = ROOT / "packaging" / "starter" / "starter.json"
 SHOP_JSON = ROOT / "grabber" / "shop_inventories.json"
+ABILITY_JSON = ROOT / "grabber" / "ability_gen7.json"
 VERSION = ROOT / "packaging" / "file_version_info.txt"
 README = ROOT / "README.txt"
 WEB = ROOT / "web"
@@ -17,6 +18,7 @@ a = Analysis(
     datas=(
         ([(str(STARTER_JSON), "starter")] if STARTER_JSON.is_file() else [])
         + ([(str(SHOP_JSON), "grabber")] if SHOP_JSON.is_file() else [])
+        + ([(str(ABILITY_JSON), "grabber")] if ABILITY_JSON.is_file() else [])
         + ([(str(README), ".")] if README.is_file() else [])
         + ([(str(WEB), "web")] if WEB.is_dir() else [])
     ),

@@ -95,7 +95,7 @@
       {
         id: "import",
         label: "Import from Wiki",
-        note: "Pulls wiki records into the grabber for Items, Pokémon, Skills, and Move Sets. You choose which of those catalogs to import. You can keep browsing while it runs. The installer does not ship those catalogs, sprites, or game text.\n\nItem and skill imports also download a missing icon from the wiki. Imported items and Pokémon stay hidden until you encounter them if Hide Spoilers or Journal Mode is on. Skills, Crafting, Move Sets, and Abilities stay visible.",
+        note: "Pulls wiki records into the grabber for Items, Pokémon, Skills, Move Sets, and Abilities. You choose which of those catalogs to import. You can keep browsing while it runs. The installer ships Generation 7 ability text. Item, Pokémon, skill, and move catalogs are imported from the wiki.\n\nItem and skill imports also download a missing icon from the wiki. Imported items and Pokémon stay hidden until you encounter them if Hide Spoilers or Journal Mode is on. Skills, Crafting, Move Sets, and Abilities stay visible.",
       },
       {
         id: "publish",
@@ -204,6 +204,7 @@
     logResumeIndex: null,
     logAnchorId: null,
     lootNoticeShown: false,
+    wikiSetupNoticeShown: false,
     tourNoticeDismissed: false,
     skillEditing: false,
     skillDetail: null,
@@ -1359,7 +1360,7 @@
     }
     if (group === "wiki") {
       if (id === "pages") return state.status ? plural(state.status.wiki_pages, "page") : "—";
-      if (id === "import") return "Items, Pokémon, Skills, Move Sets";
+      if (id === "import") return "Items, Pokémon, Skills, Move Sets, Abilities";
       if (id === "publish") return settings.wiki_login_saved ? "Ready" : "Login needed";
       if (id === "send") return "Confirmed logs";
       if (id === "login") return settings.wiki_login_saved ? settings.wiki_username : "Not saved";
@@ -3458,12 +3459,12 @@
       <p class="muted">Wiki: ${escapeHtml(detail.wiki_page || detail.name)} (${escapeHtml(detail.wiki_status || "unchecked")}).${escapeHtml(pack)}</p>
       <p id="move-review">${escapeHtml(catalogReviewLine(detail))}</p>
       <p class="body">${escapeHtml(detail.description || "No description saved.")}</p>
-      <div class="action-row">
-        ${canEditRecords() ? `<button type="button" data-edit-move="${escapeHtml(detail.identifier || detail.name)}">Edit move</button>` : ""}
+      ${canEditRecords() ? `<div class="action-row">
+        <button type="button" data-edit-move="${escapeHtml(detail.identifier || detail.name)}">Edit move</button>
         ${wikiButton("move", detail.identifier || detail.name, detail.wiki_page || detail.name)}
         <button type="button" data-check-move-errors="${escapeHtml(detail.identifier || detail.name)}">Check for Errors</button>
-        ${canEditRecords() ? `<button type="button" data-delete-move="${escapeHtml(detail.identifier || detail.name)}">Delete</button>` : ""}
-      </div>
+        <button type="button" data-delete-move="${escapeHtml(detail.identifier || detail.name)}">Delete</button>
+      </div>` : ""}
       <div id="move-learners">${moveLearners(detail)}</div>
     `;
   }
@@ -3515,6 +3516,19 @@
     `);
   }
 
+  function maybeShowWikiSetupNotice(status) {
+    if (!status || !status.live || !status.wiki_setup_notice || state.wikiSetupNoticeShown) return;
+    if (status.loot_notice) return;
+    if (document.getElementById("modal") && !document.getElementById("modal").hidden) return;
+    state.wikiSetupNoticeShown = true;
+    showModal(`
+      <h2>Wiki catalogs</h2>
+      <p>First time users should do this to get full functionality:</p>
+      <p>Dashboard &gt; Wiki &gt; Update wiki pages &amp; Import from Wiki</p>
+      <div class="action-row"><button class="primary" type="button" data-dismiss-wiki-setup="1">OK</button></div>
+    `);
+  }
+
   function renderTourNotice(status) {
     const notice = document.getElementById("tour-notice");
     if (!notice) return;
@@ -3553,6 +3567,7 @@
     const status = await GrabberApi.call("get_status");
     renderStatus(status);
     maybeShowLootNotice(status);
+    maybeShowWikiSetupNotice(status);
     if (state.view === "dashboard") {
       await loadSetup();
       applyCompactChrome();
@@ -3614,6 +3629,7 @@
         <label class="filter-check"><input type="checkbox" data-wiki-kind="pokemon" checked> Pokémon</label>
         <label class="filter-check"><input type="checkbox" data-wiki-kind="skills" checked> Skills</label>
         <label class="filter-check"><input type="checkbox" data-wiki-kind="moves" checked> Move Sets</label>
+        <label class="filter-check"><input type="checkbox" data-wiki-kind="abilities" checked> Abilities</label>
         <button type="button" data-import-wiki="1"${live ? "" : " disabled"}>Import from Wiki</button>
       </div>`;
     }
@@ -4300,7 +4316,15 @@
     }
     if (event.target.closest("[data-dismiss-loot]")) {
       hideModal();
-      GrabberApi.call("dismiss_loot_notice").catch((error) => showError(error.message));
+      GrabberApi.call("dismiss_loot_notice").then(() => {
+        if (state.status) state.status.loot_notice = false;
+        maybeShowWikiSetupNotice(state.status);
+      }).catch((error) => showError(error.message));
+      return;
+    }
+    if (event.target.closest("[data-dismiss-wiki-setup]")) {
+      hideModal();
+      GrabberApi.call("dismiss_wiki_setup_notice").catch((error) => showError(error.message));
       return;
     }
     if (event.target.closest("[data-open-note]")) {
@@ -5296,8 +5320,8 @@
       items = [
         ...(editor ? [["Edit move", `data-edit-move="${card.dataset.name}"`]] : []),
         ["Preview wiki page", `data-preview-move="${card.dataset.name}"`],
-        ["Check for errors", `data-check-move-errors="${card.dataset.name}"`],
-        ["Check Wiki", `data-check-move-wiki="${card.dataset.name}"`],
+        ...(editor ? [["Check for errors", `data-check-move-errors="${card.dataset.name}"`]] : []),
+        ...(editor ? [["Check Wiki", `data-check-move-wiki="${card.dataset.name}"`]] : []),
         ...(editor ? [["Publish to wiki", `data-publish-move="${card.dataset.name}"`]] : []),
         ...(editor ? [["Delete", `data-delete-move="${card.dataset.name}"`]] : []),
       ];
@@ -5544,6 +5568,7 @@
         const status = await GrabberApi.call("get_status");
         renderStatus(status);
         maybeShowLootNotice(status);
+        maybeShowWikiSetupNotice(status);
         if (state.view === "training") await FieldLedgerTraining.refresh(status.revision);
         else if (state.view !== "map" && !state.busy && state.view !== "dashboard" && state.browseRevision !== null && state.browseRevision !== status.revision) {
           await loadBrowse(state.view, true);

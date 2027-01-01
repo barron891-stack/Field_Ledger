@@ -151,14 +151,12 @@ def export_training(data: dict) -> dict | None:
 
 def patch_map_js(text: str) -> str:
     text = text.replace(
-        '          <button type="button" id="map-add-note">Add note</button>\n'
-        '          <button type="button" id="map-add-pin">Add marker</button>\n'
-        '          <button type="button" id="map-trace">Trace area</button>\n',
+        '          <button type="button" id="map-add-note">Add note</button>\n',
         "",
     )
     text = text.replace(
-        "Add note places a marker with your own note. Double-click an entrance to go inside.",
-        "Double-click an entrance to go inside.",
+        "Add note places a marker with your own note. See objects shows blockage, tree, and ore images. Double-click an entrance to go inside.",
+        "See objects shows blockage, tree, and ore images. Double-click an entrance to go inside.",
     )
     old_stock = '''    if (!window.GrabberApi) { paint("<p>No inventory saved for this shop yet.</p>"); return; }
     GrabberApi.call("list_shop_inventory", { store }).then((data) => {
@@ -183,8 +181,6 @@ def patch_map_js(text: str) -> str:
         raise SystemExit("Could not patch shop inventory loading in map.js")
     text = text.replace(old_stock, new_stock)
     text = text.replace('$("map-add-note").onclick', '($("map-add-note") || {}).onclick')
-    text = text.replace('$("map-add-pin").onclick', '($("map-add-pin") || {}).onclick')
-    text = text.replace('$("map-trace").onclick', '($("map-trace") || {}).onclick')
     if "list_shop_inventory" in text or "GrabberApi.call(\"list_shop_inventory\"" in text:
         raise SystemExit("Public map.js still loads shops from the local API")
     return text
@@ -200,7 +196,7 @@ def stamp_assets() -> None:
     stamped = (
         sorted((DOCS / "css").glob("*"))
         + sorted((DOCS / "js").glob("*"))
-        + [DOCS / "map" / "data.js", DOCS / "map" / "edits.js", DOCS / "map" / "outline.js", DOCS / "data" / "shops.js"]
+        + [DOCS / "map" / "data.js", DOCS / "map" / "edits.js", DOCS / "map" / "outline.js", DOCS / "map" / "pins.js", DOCS / "data" / "shops.js"]
     )
     for path in stamped:
         if path.is_file():
@@ -232,6 +228,8 @@ def validate() -> None:
     public_map = (DOCS / "js" / "map.js").read_text(encoding="utf-8")
     if 'id="map-add-note"' in public_map or 'id="map-add-pin"' in public_map or 'id="map-trace"' in public_map:
         raise SystemExit("Public map still includes editor tools")
+    if 'id="map-see-objects"' not in public_map:
+        raise SystemExit("Public map is missing See objects")
     if "list_shop_inventory" in public_map:
         raise SystemExit("Public map still loads shops from the local API")
     catalog = json.loads((DOCS / "data" / "training.json").read_text(encoding="utf-8"))
@@ -249,6 +247,9 @@ def main() -> None:
     for name in ("app.css", "map.css", "training.css"):
         shutil.copy2(WEB / "css" / name, DOCS / "css" / name)
     shutil.copy2(WEB / "logo.png", DOCS / "logo.png")
+    from grabber.map_pins import catalog
+
+    write_text(DOCS / "map" / "pins.js", "window.FL_PIN_KINDS=" + json.dumps(catalog(), ensure_ascii=False, separators=(",", ":")) + ";\n")
     write_text(DOCS / "js" / "map.js", patch_map_js((WEB / "js" / "map.js").read_text(encoding="utf-8")))
     shops = shop_payload()
     write_text(DOCS / "data" / "shops.js", "window.FL_SHOPS=" + json.dumps(shops, ensure_ascii=False, separators=(",", ":")) + ";\n")

@@ -27,8 +27,7 @@
   color: var(--green);
 }
 .map-bar button.on { border-color: #f6c453; color: #f6c453; }
-#map-add-pin.on { border-color: #7dce6a; color: #7dce6a; }
-#map-trace.on { border-color: #f6c453; color: #f6c453; }
+#map-see-objects.on { border-color: #7dce6a; color: #7dce6a; }
 #map-trace-status { min-height: 1.2em; }
 #map-canvas.place { cursor: crosshair; }
 .map-search { position: relative; }
@@ -219,6 +218,7 @@
 }
 .map-pin-list button.on, .map-pin-list button:hover { border-color: #7dce6a; color: #7dce6a; }
 .map-pin-list img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.map-pin-list small { display: block; color: var(--muted); font-size: 11px; }
 @media (max-width: 1100px) {
   .map-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 220px; }
 }

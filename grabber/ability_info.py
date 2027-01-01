@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from grabber.paths import data_dir
+from grabber.paths import data_dir, frozen, source_root
 
 CACHE_NAME = "ability_gen7.json"
 USER_AGENT = "FieldLedger/1.0 (ability lookup)"
@@ -31,9 +31,43 @@ def cache_path() -> Path:
     return data_dir() / CACHE_NAME
 
 
+def bundled_cache_path() -> Path | None:
+    """Shipped Generation 7 ability text, if this install includes it."""
+    import sys
+
+    candidates = [Path(__file__).resolve().parent / CACHE_NAME]
+    if frozen():
+        bundle = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+        candidates.extend((bundle / "grabber" / CACHE_NAME, bundle / CACHE_NAME))
+    candidates.append(source_root() / "data" / CACHE_NAME)
+    seen = set()
+    for path in candidates:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        if path.is_file():
+            return path
+    return None
+
+
+def ensure_ability_cache() -> Path:
+    """Copy the shipped ability text into the local data folder when it is missing."""
+    global _CACHE
+    dest = cache_path()
+    if dest.is_file() and dest.stat().st_size > 0:
+        return dest
+    source = bundled_cache_path()
+    if source is not None and source.resolve() != dest.resolve():
+        dest.write_bytes(source.read_bytes())
+        _CACHE = None
+    return dest
+
+
 def load_ability_info(*, fetch_missing: bool = False, names: list[str] | None = None) -> dict[str, dict]:
     """Return Gen 7 ability text keyed by casefolded ability name."""
     global _CACHE
+    ensure_ability_cache()
     if _CACHE is None:
         _CACHE = _read_cache()
     if fetch_missing and names:

@@ -850,9 +850,13 @@ def import_wiki(session, options: dict | None = None) -> dict:
             f"{_count(saved.get('items', 0), 'item')}, "
             f"{saved.get('pokemon', 0)} Pokémon, "
             f"{_count(saved.get('skills', 0), 'skill')}, "
-            f"{_count(saved.get('moves', 0), 'move')}."
+            f"{_count(saved.get('moves', 0), 'move')}, "
+            f"{_count(saved.get('abilities', 0), 'ability')}."
         )
         session.watch_message = message
+        with session._lock:
+            session._ability_index_cache = None
+            session._ability_index_revision = None
         return _ok(message)
 
 
@@ -1824,6 +1828,14 @@ def dismiss_loot_notice(session, options: dict | None = None) -> dict:
     with session._lock:
         set_setting(session.conn, "loot_duration_notice", "1")
     return _ok("Loot popup notice saved.")
+
+
+def dismiss_wiki_setup_notice(session, options: dict | None = None) -> dict:
+    from grabber.store import set_setting
+
+    with session._lock:
+        set_setting(session.conn, "wiki_setup_notice", "1")
+    return _ok("Wiki setup notice saved.")
 
 
 def dismiss_tour_notice(session, options: dict | None = None) -> dict:
